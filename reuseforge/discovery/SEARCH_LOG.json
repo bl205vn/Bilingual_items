@@ -1,0 +1,37 @@
+{
+  "protocol": "reuseforge/1.0",
+  "project_id": "BILINGUAL-ITEMS-SDV",
+  "discovery_date": "2026-11-26",
+  "queries": [
+    {
+      "source": "web_search",
+      "query": "\"Stardew Valley\" mod bilingual OR \"dual language\" OR \"two languages\" OR \"untranslated\" items tooltip Nexus GitHub",
+      "timestamp": "2026-11-26T22:19:46+07:00",
+      "findings": "Found Stardew Valley Bilingual Text (QingGo), DualSub (feelSmooth), Language Switcher (vilalotteria), Bilingual Dialogue for Android, Custom Language Bundle Fix."
+    },
+    {
+      "source": "last30days_v4.5.0",
+      "query": "Stardew Valley bilingual dual language item mod (Oct 27 - Nov 26, 2026; reddit arctic-shift + hackernews)",
+      "timestamp": "2026-11-26T22:20:34+07:00",
+      "findings": "No new universal bilingual item mod; confirmed active Custom Language demand (r/SMAPI 2026-11-22 European Portuguese mod)."
+    },
+    {
+      "source": "web_search",
+      "query": "\"Stardew Valley\" 1.6 SMAPI mod development libraries tools \"StardewXnbHack\" OR \"Pintail\" OR \"FontSettings\" OR \"FontStashSharp\" OR \"BmFont\" github",
+      "timestamp": "2026-11-26T22:46:35+07:00",
+      "findings": "Identified StardewXnbHack, Pintail, FontStashSharp (Zlib), StbTrueTypeSharp (Public Domain/MIT), BmFont."
+    },
+    {
+      "source": "web_search",
+      "query": "\"FontStashSharp\" nuget license \"MonoGame\" \"Stardew Valley\" OR \"netstandard2.0\" dependencies StbTrueTypeSharp",
+      "timestamp": "2026-11-26T23:31:29+07:00",
+      "findings": "Confirmed FontStashSharp Zlib license, netstandard2.0 target, StbTrueTypeSharp Public Domain/MIT, and FontStashSharp.MonoGame MonoGame dependency risk."
+    },
+    {
+      "source": "local_codebase_inspection",
+      "query": "Inspect doc/UntranslatedStardew, doc/ModNameTooltip-main, doc/UntranslatedItems-neoforge-26.2-1.22, Stardew_decompilers, and installed Mods/",
+      "timestamp": "2026-11-26T23:31:38+07:00",
+      "findings": "Verified ModNameTooltip MPL-2.0 + Krafs.Publicizer, CustomBitmapFont XML/ContentManager limitations, real Viethoa JSONC + _vi.xnb, real THAI JSONC + Thai.fnt (extensionless page files Thai_0/Thai_1) + BmFont.dll 1.0.0.0."
+    }
+  ]
+}

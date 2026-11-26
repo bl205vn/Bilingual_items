@@ -1,0 +1,149 @@
+{
+  "protocol": "reuseforge/1.0",
+  "project_id": "BILINGUAL-ITEMS-SDV",
+  "components": [
+    {
+      "id": "COMP-SOURCE-REGISTRY",
+      "capability_id": "CAP-001",
+      "type": "internal-module",
+      "runtime": "net6.0 / SMAPI 4.x",
+      "license": "MIT"
+    },
+    {
+      "id": "COMP-CP-PACK-SCANNER",
+      "capability_id": "CAP-001",
+      "type": "internal-module",
+      "runtime": "net6.0 / System.Text.Json (JSONC)",
+      "license": "MIT"
+    },
+    {
+      "id": "COMP-ITEM-OWNER-TRACKER",
+      "capability_id": "CAP-001",
+      "type": "internal-module",
+      "runtime": "net6.0 / SMAPI 4.x AssetRequestedEventArgs.Edit",
+      "license": "MIT (clean-room concept)"
+    },
+    {
+      "id": "COMP-ITEM-RESOLVER",
+      "capability_id": "CAP-002",
+      "type": "internal-module",
+      "runtime": "net6.0 / StardewValley 1.6.15",
+      "license": "MIT"
+    },
+    {
+      "id": "COMP-FONT-ENGINE",
+      "capability_id": "CAP-003",
+      "type": "internal-module",
+      "runtime": "net6.0 / MonoGame 3.8.0.1641",
+      "license": "MIT"
+    },
+    {
+      "id": "EXT-FONTSTASHSHARP",
+      "capability_id": "CAP-003",
+      "type": "nuget-package",
+      "runtime": "netstandard2.0",
+      "license": "Zlib + Public Domain/MIT (StbTrueTypeSharp)"
+    },
+    {
+      "id": "EXT-GAME-BMFONT",
+      "capability_id": "CAP-003",
+      "type": "game-provided-assembly",
+      "runtime": "BmFont.dll 1.0.0.0 (Private=false)",
+      "license": "Game-shipped reference"
+    },
+    {
+      "id": "COMP-PIPELINE-A-TOOLTIP",
+      "capability_id": "CAP-004",
+      "type": "harmony-patch",
+      "runtime": "Lib.Harmony 2.4.3",
+      "license": "MIT"
+    },
+    {
+      "id": "COMP-PIPELINE-B-HOVER",
+      "capability_id": "CAP-005",
+      "type": "harmony-patch",
+      "runtime": "Lib.Harmony 2.4.3",
+      "license": "MIT"
+    },
+    {
+      "id": "COMP-PIPELINE-C-DIRECT",
+      "capability_id": "CAP-006",
+      "type": "harmony-patch",
+      "runtime": "Lib.Harmony 2.4.3",
+      "license": "MIT"
+    },
+    {
+      "id": "COMP-POWERS-PATCH",
+      "capability_id": "CAP-007",
+      "type": "harmony-patch",
+      "runtime": "Lib.Harmony 2.4.3",
+      "license": "MIT"
+    },
+    {
+      "id": "COMP-PUBLIC-API-SEARCH",
+      "capability_id": "CAP-008",
+      "type": "internal-module",
+      "runtime": "net6.0 / SMAPI 4.x",
+      "license": "MIT"
+    },
+    {
+      "id": "COMP-CONFIG-GMCM",
+      "capability_id": "CAP-009",
+      "type": "integration-adapter",
+      "runtime": "IGenericModConfigMenuApi (MIT)",
+      "license": "MIT"
+    },
+    {
+      "id": "COMP-LIFECYCLE-GUARD",
+      "capability_id": "CAP-010",
+      "type": "internal-module",
+      "runtime": "net6.0 / Lib.Harmony 2.4.3",
+      "license": "MIT"
+    }
+  ],
+  "compatibility_edges": [
+    {
+      "from": "COMP-FONT-ENGINE",
+      "to": "EXT-FONTSTASHSHARP",
+      "relation": "uses-via-custom-IFontStashRenderer2-adapter",
+      "status": "compatible",
+      "notes": "Avoids FontStashSharp.MonoGame NuGet so Stardew MonoGame.Framework.dll 3.8.0.1641 has zero assembly version clash."
+    },
+    {
+      "from": "COMP-FONT-ENGINE",
+      "to": "EXT-GAME-BMFONT",
+      "relation": "references-private-false",
+      "status": "compatible",
+      "notes": "Loaded with disk fallback for XML and text .fnt files plus extensionless PNG page resolution."
+    },
+    {
+      "from": "COMP-PIPELINE-A-TOOLTIP",
+      "to": "mushymato.ModNameTooltip",
+      "relation": "coexists-without-hook-conflict",
+      "status": "compatible",
+      "notes": "Bilingual_items does NOT IL-transpile IClickableMenu.drawHoverText; ModNameTooltip transpiles drawHoverText cleanly beneath boldTitleText."
+    },
+    {
+      "from": "COMP-FONT-ENGINE",
+      "to": "Becks723.FontSettings / ELL.ThaiFontAdjuster",
+      "relation": "coexists-via-role-scope",
+      "status": "compatible",
+      "notes": "Primary runs always read active Game1 fonts; secondary runs only apply inside BilingualRenderScope."
+    },
+    {
+      "from": "COMP-PIPELINE-A-TOOLTIP",
+      "to": "StardewUI",
+      "relation": "automatic-via-drawToolTip",
+      "status": "compatible",
+      "notes": "StardewUI delegates standard item tooltips to IClickableMenu.drawToolTip."
+    },
+    {
+      "from": "COMP-ITEM-OWNER-TRACKER",
+      "to": "MPL-2.0-ModNameTooltip",
+      "relation": "clean-room-concept-extraction",
+      "status": "resolved",
+      "notes": "Zero MPL-2.0 code copied; uses public SMAPI ModRegistry/AssetRequestedEventArgs APIs without Krafs.Publicizer."
+    }
+  ],
+  "unresolved_conflicts": []
+}

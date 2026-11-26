@@ -1,0 +1,404 @@
+{
+  "protocol": "reuseforge/1.0",
+  "project_id": "BILINGUAL-ITEMS-SDV",
+  "empty_capability_sets": [
+    {
+      "capability_id": "CAP-006",
+      "reason": "No existing Stardew Valley SMAPI mod or external library implements multi-format bilingual text rendering specifically for CraftingRecipe.drawRecipeDescription ingredients, CarpenterMenu 68px building ingredients, and HUDMessage.ForItemGrab pickup toasts."
+    }
+  ],
+  "candidates": [
+    {
+      "candidate_id": "CAND-US-LANG",
+      "capability_id": "CAP-001",
+      "source_type": "reference-implementation",
+      "source_ref": "doc/UntranslatedStardew/Core/{LanguageHelper.cs,LanguageSourceRegistry.cs,RawContentProvider.cs,CustomLanguagePackReader.cs,LanguageSourceDescriptor.cs}",
+      "name": "UntranslatedStardew v1.3.0 Language & Content Loading Core",
+      "version_or_commit": "v1.3.0 (csproj 1.3.2)",
+      "claimed_capabilities": [
+        "Isolated ContentManager XNB loading without mutating CurrentLanguageCode",
+        "12 vanilla locales + default semantics",
+        "Explicit LanguageSources dictionary & C# API with path traversal checks",
+        "Bundled Kou.ViethoaSV descriptor"
+      ],
+      "initial_relevance": 0.92,
+      "known_license": "User-owned local project",
+      "evidence_refs": [
+        "doc/UntranslatedStardew/README.md",
+        "doc/UntranslatedStardew/Core/LanguageSourceRegistry.cs"
+      ],
+      "audit_required": true,
+      "open_questions": [
+        "Does it support generic Data/AdditionalLanguages CP pack auto-scanning (including JSONC comments in Viethoa/THAI) and SourceId selection?"
+      ]
+    },
+    {
+      "candidate_id": "CAND-MNT-TRACE",
+      "capability_id": "CAP-001",
+      "source_type": "github",
+      "source_ref": "doc/ModNameTooltip-main/ModNameTooltip/{ModEntry.cs,TraceContext.cs}",
+      "name": "ModNameTooltip AssetRequestedEventArgs.Edit Item-Owner Tracer",
+      "version_or_commit": "1.5.1 (GitHub:Mushymato/ModNameTooltip)",
+      "claimed_capabilities": [
+        "Traces all 13 item data assets + recipes during AssetRequestedEventArgs.Edit",
+        "Maps each modded item key to its exact owner mod UniqueID"
+      ],
+      "initial_relevance": 0.85,
+      "known_license": "MPL-2.0",
+      "evidence_refs": [
+        "doc/ModNameTooltip-main/LICENSE",
+        "doc/ModNameTooltip-main/ModNameTooltip/TraceContext.cs",
+        "doc/ModNameTooltip-main/ModNameTooltip/ModEntry.cs"
+      ],
+      "audit_required": true,
+      "open_questions": [
+        "Does MPL-2.0 file-level copyleft permit direct copying into Bilingual_items?",
+        "Does TraceContext depend on Krafs.Publicizer exposing internal SMAPI framework types?"
+      ]
+    },
+    {
+      "candidate_id": "CAND-CP-API",
+      "capability_id": "CAP-001",
+      "source_type": "package",
+      "source_ref": "https://github.com/Pathoschild/StardewMods/blob/develop/ContentPatcher/IContentPatcherAPI.cs",
+      "name": "Content Patcher Public API (IContentPatcherAPI)",
+      "version_or_commit": "2.9.x (SMAPI ModRegistry)",
+      "claimed_capabilities": [
+        "Detect installed Content Patcher packs and token evaluation status"
+      ],
+      "initial_relevance": 0.72,
+      "known_license": "MIT",
+      "evidence_refs": [
+        "doc/TECH_STACK_AND_DECISIONS_LOG.md"
+      ],
+      "audit_required": true,
+      "open_questions": [
+        "Is IContentPatcherAPI needed at runtime or is static JSONC manifest/content.json + i18n scanning sufficient?"
+      ]
+    },
+    {
+      "candidate_id": "CAND-LANGSWITCH",
+      "capability_id": "CAP-001",
+      "source_type": "github",
+      "source_ref": "https://github.com/vilalotteria/StardewValleyMod-LanguageSwitcher",
+      "name": "Language Switcher",
+      "version_or_commit": "Nexus / GitHub main",
+      "claimed_capabilities": [
+        "Toggle between 2 of the 12 official languages via hotkey"
+      ],
+      "initial_relevance": 0.25,
+      "known_license": null,
+      "evidence_refs": [
+        "doc/BILINGUAL_ITEMS_BRAINSTORM_REPORT.md"
+      ],
+      "audit_required": true,
+      "open_questions": [
+        "Does it support simultaneous display or Data/AdditionalLanguages custom languages?"
+      ]
+    },
+    {
+      "candidate_id": "CAND-US-RESOLVER",
+      "capability_id": "CAP-002",
+      "source_type": "reference-implementation",
+      "source_ref": "doc/UntranslatedStardew/Core/{ItemNameResolver.cs,ItemCacheKey.cs}",
+      "name": "UntranslatedStardew v1.3.0 Item Name Resolver & Cache Key",
+      "version_or_commit": "v1.3.0 (csproj 1.3.2)",
+      "claimed_capabilities": [
+        "Resolves all 13 item prefixes, Wallpaper/Flooring RawData=null fix, Flavored Objects + Lexicon.makePlural, upgraded Tools, and dynamic Trinket variants"
+      ],
+      "initial_relevance": 0.96,
+      "known_license": "User-owned local project",
+      "evidence_refs": [
+        "doc/UntranslatedStardew/README.md"
+      ],
+      "audit_required": true,
+      "open_questions": [
+        "Can it accept SourceId fallback chains and owner-mod i18n lookup cleanly?"
+      ]
+    },
+    {
+      "candidate_id": "CAND-US-FONT",
+      "capability_id": "CAP-003",
+      "source_type": "reference-implementation",
+      "source_ref": "doc/UntranslatedStardew/Core/{BilingualFontManager.cs,BilingualRunPlanner.cs,BilingualFontRenderer.cs,BilingualRenderScope.cs,CustomBitmapFont.cs} + Patches/FontInterceptionPatches.cs",
+      "name": "UntranslatedStardew v1.3.0 Scoped Fixed-Role Font Pipeline",
+      "version_or_commit": "v1.3.0 (csproj 1.3.2)",
+      "claimed_capabilities": [
+        "Fixed Role Fonts, Unicode NFC normalization, SecondaryFirst invariance, thread-local recursion guards, XML BMFont SpriteFont builder"
+      ],
+      "initial_relevance": 0.9,
+      "known_license": "User-owned local project",
+      "evidence_refs": [
+        "doc/UntranslatedStardew/Core/BilingualFontRenderer.cs",
+        "doc/UntranslatedStardew/Patches/FontInterceptionPatches.cs",
+        "doc/UntranslatedStardew/Core/CustomBitmapFont.cs"
+      ],
+      "audit_required": true,
+      "open_questions": [
+        "Can CustomBitmapFont load .fnt + .png directly from disk for inactive packs (e.g., Thai.fnt with extensionless 'Thai_0')?",
+        "Does it support .ttf or configurable secondary font size?"
+      ]
+    },
+    {
+      "candidate_id": "CAND-FONTSTASH",
+      "capability_id": "CAP-003",
+      "source_type": "library",
+      "source_ref": "https://github.com/FontStashSharp/FontStashSharp",
+      "name": "FontStashSharp + StbTrueTypeSharp",
+      "version_or_commit": "netstandard2.0 NuGet",
+      "claimed_capabilities": [
+        "Runtime TrueType (.ttf/.otf) and BMFont rasterization to dynamic texture atlases in C#"
+      ],
+      "initial_relevance": 0.88,
+      "known_license": "Zlib (FontStashSharp) / Public Domain or MIT (StbTrueTypeSharp)",
+      "evidence_refs": [
+        "doc/TECH_STACK_AND_DECISIONS_LOG.md"
+      ],
+      "audit_required": true,
+      "open_questions": [
+        "Does FontStashSharp.MonoGame conflict with Stardew Valley's shipped MonoGame.Framework.dll 3.8.0.1641?"
+      ]
+    },
+    {
+      "candidate_id": "CAND-BMFONT-GAME",
+      "capability_id": "CAP-003",
+      "source_type": "library",
+      "source_ref": "E:/SteamLibrary/steamapps/common/Stardew Valley/BmFont.dll",
+      "name": "BmFont.dll (Game-Shipped Assembly)",
+      "version_or_commit": "1.0.0.0+2c1637d51fdee719305acd02d605ae3ddc91d28c",
+      "claimed_capabilities": [
+        "Game-bundled BMFont XML/binary parser reference (Private=false)"
+      ],
+      "initial_relevance": 0.8,
+      "known_license": "Game-shipped assembly (unredistributed Private=false reference)",
+      "evidence_refs": [
+        "doc/UntranslatedStardew/UntranslatedStardew.csproj",
+        "doc/TECH_STACK_AND_DECISIONS_LOG.md"
+      ],
+      "audit_required": true,
+      "open_questions": [
+        "Should BmFont parsing be unified across XML .fnt and text .fnt?"
+      ]
+    },
+    {
+      "candidate_id": "CAND-US-TOOLTIP",
+      "capability_id": "CAP-004",
+      "source_type": "reference-implementation",
+      "source_ref": "doc/UntranslatedStardew/Patches/TooltipPatch.cs",
+      "name": "UntranslatedStardew TooltipPatch & DrawHoverTextScope",
+      "version_or_commit": "v1.3.0",
+      "claimed_capabilities": [
+        "Prefix/Postfix/Finalizer on IClickableMenu.drawToolTip + tracked BilingualRenderScope on drawHoverText"
+      ],
+      "initial_relevance": 0.92,
+      "known_license": "User-owned local project",
+      "evidence_refs": [
+        "doc/UntranslatedStardew/Patches/TooltipPatch.cs"
+      ],
+      "audit_required": true,
+      "open_questions": [
+        "Does TooltipPatch cover the barter requirement item (extraItemToShowIndex) in ShopMenu?"
+      ]
+    },
+    {
+      "candidate_id": "CAND-MNT-HOVERTEXT",
+      "capability_id": "CAP-004",
+      "source_type": "github",
+      "source_ref": "doc/ModNameTooltip-main/ModNameTooltip/Features/Patch_HoverText.cs",
+      "name": "ModNameTooltip IClickableMenu.drawHoverText IL Transpiler",
+      "version_or_commit": "1.5.1",
+      "claimed_capabilities": [
+        "IL transpiler injecting an extra measured line into drawHoverText"
+      ],
+      "initial_relevance": 0.4,
+      "known_license": "MPL-2.0",
+      "evidence_refs": [
+        "doc/ModNameTooltip-main/ModNameTooltip/Features/Patch_HoverText.cs"
+      ],
+      "audit_required": true,
+      "open_questions": [
+        "Violates hard constraint against IL transpiling drawHoverText and MPL-2.0?"
+      ]
+    },
+    {
+      "candidate_id": "CAND-UTI-NEOFORGE",
+      "capability_id": "CAP-004",
+      "source_type": "design-pattern",
+      "source_ref": "doc/UntranslatedItems-neoforge-26.2-1.22/research/vineflower/bre2el/uti/handler/ItemTooltipEventHandler.java",
+      "name": "UntranslatedItems NeoForge ItemTooltipEventHandler Pattern",
+      "version_or_commit": "26.2-1.22",
+      "claimed_capabilities": [
+        "Minimal non-mutating item-tooltip-only bilingual insertion pattern"
+      ],
+      "initial_relevance": 0.78,
+      "known_license": "Reference design pattern",
+      "evidence_refs": [
+        "doc/UntranslatedItems-neoforge-26.2-1.22/research/vineflower/bre2el/uti/handler/ItemTooltipEventHandler.java"
+      ],
+      "audit_required": true,
+      "open_questions": [
+        "Conceptual pattern only (Java/Minecraft); no direct C# code reuse."
+      ]
+    },
+    {
+      "candidate_id": "CAND-SDV-BILING",
+      "capability_id": "CAP-004",
+      "source_type": "github",
+      "source_ref": "https://github.com/QingGo/stardew-biling-mod",
+      "name": "Stardew Valley Bilingual Text",
+      "version_or_commit": "Nexus / GitHub main",
+      "claimed_capabilities": [
+        "Content Patcher static dual-language pairs (en-zh, de-en, ja-zh)"
+      ],
+      "initial_relevance": 0.3,
+      "known_license": null,
+      "evidence_refs": [
+        "doc/BILINGUAL_ITEMS_BRAINSTORM_REPORT.md"
+      ],
+      "audit_required": true,
+      "open_questions": [
+        "Cannot handle Custom Languages, dynamic flavored/trinket items, or modded items."
+      ]
+    },
+    {
+      "candidate_id": "CAND-DUALSUB",
+      "capability_id": "CAP-004",
+      "source_type": "other",
+      "source_ref": "https://www.nexusmods.com/stardewvalley (DualSub by feelSmooth)",
+      "name": "DualSub: Two Subtitle Languages for Language Learning",
+      "version_or_commit": "Nexus",
+      "claimed_capabilities": [
+        "Full-game dual-line subtitle pack for language learners"
+      ],
+      "initial_relevance": 0.25,
+      "known_license": null,
+      "evidence_refs": [
+        "doc/BILINGUAL_ITEMS_BRAINSTORM_REPORT.md"
+      ],
+      "audit_required": true,
+      "open_questions": [
+        "Full-game scope rather than universal Custom Language item engine."
+      ]
+    },
+    {
+      "candidate_id": "CAND-US-COLL",
+      "capability_id": "CAP-005",
+      "source_type": "reference-implementation",
+      "source_ref": "doc/UntranslatedStardew/Patches/CollectionsPagePatch.cs",
+      "name": "UntranslatedStardew CollectionsPagePatch",
+      "version_or_commit": "v1.3.0",
+      "claimed_capabilities": [
+        "Bilingual title on CollectionsPage.createDescription preserving stats and '???'"
+      ],
+      "initial_relevance": 0.85,
+      "known_license": "User-owned local project",
+      "evidence_refs": [
+        "doc/UntranslatedStardew/docs/UI-COVERAGE.md"
+      ],
+      "audit_required": true,
+      "open_questions": [
+        "Need to ensure Tab 5 Achievements, Tab 6 Secret Notes, and Tab 7 Letters are completely excluded."
+      ]
+    },
+    {
+      "candidate_id": "CAND-US-POWERS",
+      "capability_id": "CAP-007",
+      "source_type": "reference-implementation",
+      "source_ref": "doc/UntranslatedStardew/Patches/PowersTabPatch.cs",
+      "name": "UntranslatedStardew PowersTabPatch",
+      "version_or_commit": "v1.3.0",
+      "claimed_capabilities": [
+        "Bilingual hover title for unlocked Data/Powers entries preserving '???'"
+      ],
+      "initial_relevance": 0.9,
+      "known_license": "User-owned local project",
+      "evidence_refs": [
+        "doc/UntranslatedStardew/docs/UI-COVERAGE.md"
+      ],
+      "audit_required": true,
+      "open_questions": [
+        "Needs explicit GMCM EnablePowersTab toggle and SourceId integration."
+      ]
+    },
+    {
+      "candidate_id": "CAND-US-SEARCH",
+      "capability_id": "CAP-008",
+      "source_type": "reference-implementation",
+      "source_ref": "doc/UntranslatedStardew/{Core/SearchMatcher.cs,Core/CjbSearchFilter.cs,Patches/CjbItemSpawnerIntegration.cs,IUntranslatedStardewApi.cs,UntranslatedStardewApi.cs}",
+      "name": "UntranslatedStardew SearchMatcher, CJB Integration & Public API",
+      "version_or_commit": "v1.3.0",
+      "claimed_capabilities": [
+        "FormD + 'đ'/'Đ' diacritic normalization, CJBok.ItemSpawner search filter, stable public API"
+      ],
+      "initial_relevance": 0.9,
+      "known_license": "User-owned local project",
+      "evidence_refs": [
+        "doc/UntranslatedStardew/README.md"
+      ],
+      "audit_required": true,
+      "open_questions": [
+        "Needs renaming to IBilingualItemsApi and removing non-item categories (Mail/Achievement/SecretNote/SideTab)."
+      ]
+    },
+    {
+      "candidate_id": "CAND-MNT-BC",
+      "capability_id": "CAP-008",
+      "source_type": "github",
+      "source_ref": "doc/ModNameTooltip-main/ModNameTooltip/Features/Patch_BetterCrafting.cs",
+      "name": "ModNameTooltip BetterCrafting Soft-Compat Pattern",
+      "version_or_commit": "1.5.1",
+      "claimed_capabilities": [
+        "Zero-dependency AccessTools.DeclaredMethod lookup for leclair.bettercrafting"
+      ],
+      "initial_relevance": 0.65,
+      "known_license": "MPL-2.0",
+      "evidence_refs": [
+        "doc/ModNameTooltip-main/ModNameTooltip/Features/Patch_BetterCrafting.cs"
+      ],
+      "audit_required": true,
+      "open_questions": [
+        "MPL-2.0 prevents verbatim copy; pattern must be clean-room reimplemented."
+      ]
+    },
+    {
+      "candidate_id": "CAND-GMCM-API",
+      "capability_id": "CAP-009",
+      "source_type": "package",
+      "source_ref": "https://github.com/spacechase0/StardewValleyMods/blob/develop/GenericModConfigMenu/IGenericModConfigMenuApi.cs",
+      "name": "IGenericModConfigMenuApi Standard SMAPI Interface",
+      "version_or_commit": "GMCM 1.14+ (standard copy-in MIT interface)",
+      "claimed_capabilities": [
+        "In-game mod configuration UI with dynamic dropdowns, toggles, and live reload"
+      ],
+      "initial_relevance": 0.95,
+      "known_license": "MIT",
+      "evidence_refs": [
+        "doc/ModNameTooltip-main/ModNameTooltip/Integration/IGenericModConfigMenuApi.cs"
+      ],
+      "audit_required": true,
+      "open_questions": [
+        "Verify whether ModNameTooltip's copy of IGenericModConfigMenuApi is plain upstream MIT."
+      ]
+    },
+    {
+      "candidate_id": "CAND-US-VALIDATOR",
+      "capability_id": "CAP-010",
+      "source_type": "reference-implementation",
+      "source_ref": "doc/UntranslatedStardew/ModEntry.cs",
+      "name": "UntranslatedStardew Startup Signature Validator & Lifecycle Cleanup",
+      "version_or_commit": "v1.3.0",
+      "claimed_capabilities": [
+        "Reflection signature validation before Harmony patching and LocaleChanged/AssetsInvalidated disposal"
+      ],
+      "initial_relevance": 0.9,
+      "known_license": "User-owned local project",
+      "evidence_refs": [
+        "doc/UntranslatedStardew/docs/UI-COVERAGE.md"
+      ],
+      "audit_required": true,
+      "open_questions": [
+        "Needs updated signature table matching Phase 1 + Phase 2 hooks only."
+      ]
+    }
+  ]
+}

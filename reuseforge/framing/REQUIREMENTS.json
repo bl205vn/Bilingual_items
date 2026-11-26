@@ -1,0 +1,150 @@
+{
+  "protocol": "reuseforge/1.0",
+  "project_id": "BILINGUAL-ITEMS-SDV",
+  "scope": "Phase 1 + Phase 2",
+  "functional": [
+    {
+      "id": "REQ-F-001",
+      "capability_id": "CAP-001",
+      "description": "Support explicit SourceId selection for both primary and secondary item-name sources across vanilla:default, all 12 built-in vanilla locales (vanilla:en..vanilla:hu), and discovered mod/custom packs (pack:<UniqueID>[:<LanguageCode>]), enabling cross-pairing including custom-to-vanilla, vanilla-to-custom, custom-to-custom, and vanilla en vs custom/mod en."
+    },
+    {
+      "id": "REQ-F-002",
+      "capability_id": "CAP-001",
+      "description": "Implement hybrid 3-tier secondary data resolution: (1) Content Patcher pack auto-scanner inspecting Data/AdditionalLanguages, content.json edits/loads, i18n JSONs, and font assets; (2) AssetRequestedEventArgs.Edit owner-mod tracing (TraceContext pattern) mapping modded items to owner UniqueID i18n folders; (3) explicit LanguageSources and Names Content Patcher dictionary / C# API fallback."
+    },
+    {
+      "id": "REQ-F-003",
+      "capability_id": "CAP-001",
+      "description": "Execute deterministic secondary lookup fallback chain (Selected Secondary Pack -> Item Owner Mod i18n -> Optional vanilla:default) and suppress duplicate display whenever normalized secondary name equals primary name."
+    },
+    {
+      "id": "REQ-F-004",
+      "capability_id": "CAP-002",
+      "description": "Resolve secondary display names for all 13 Stardew Valley 1.6 qualified item type prefixes ((O), (BC), (B), (FL), (F), (H), (M), (P), (S), (T), (TR), (WP), (W)), including Wallpaper (WP) and Flooring (FL) whose vanilla data definitions return RawData = null, keyed independently by QualifiedItemId."
+    },
+    {
+      "id": "REQ-F-005",
+      "capability_id": "CAP-002",
+      "description": "Resolve dynamic item variants accurately: flavored/processed Objects (Wine, Jelly, Pickles, Honey, Juice, Roe, Aged Roe, Bait, Dried Fruit, Dried Mushroom, Smoked Fish respecting displayNameFormat priority and Lexicon.makePlural), upgraded Tools, and dynamic Trinkets (frog_variant_0..7, PerfectIceRod, MagicQuiver variants)."
+    },
+    {
+      "id": "REQ-F-006",
+      "capability_id": "CAP-003",
+      "description": "Render bilingual text using Fixed Role Fonts across 3 font backends (.xnb SpriteFont, .fnt+.png BMFont, .ttf/.otf TrueType) via upgraded Scoped Font Interception (no IL transpiler on IClickableMenu.drawHoverText), with Unicode NFC normalization, SecondaryFirst role invariance, and configurable secondary font size (smallFont or dialogueFont)."
+    },
+    {
+      "id": "REQ-F-007",
+      "capability_id": "CAP-004",
+      "description": "Cover all Phase 1 Pipeline A surfaces via IClickableMenu.drawToolTip plus extraItemToShowIndex barter box in drawHoverText (InventoryPage, Equipment slots, Toolbar, ItemGrabMenu, CraftingPage, ShopMenu, CollectionsPage Tab 4 Cooking, JunimoNoteMenu inventory/rewards, ProfileMenu Gift Log, ForgeMenu, TailoringMenu, DyeMenu, StardewUI), using 2-line title layout and preserving stack (' x5') and recipe suffixes."
+    },
+    {
+      "id": "REQ-F-008",
+      "capability_id": "CAP-005",
+      "description": "Cover Phase 2 Pipeline B targeted hover surfaces: CollectionsPage Tabs 0-3 ONLY (Shipped, Fish, Artifacts, Minerals; strictly excluding Tabs 5-7), JunimoNoteMenu bundle ingredientList (preserving canReadJunimoText '???' lock), MuseumMenu, StorageContainer, QuestContainerMenu, and GeodeMenu, using adaptive compact Primary (Secondary) formatting with spoiler guards."
+    },
+    {
+      "id": "REQ-F-009",
+      "capability_id": "CAP-006",
+      "description": "Cover Phase 2 Pipeline C essential surfaces: CraftingRecipe.drawRecipeDescription ingredients (compact Primary (Secondary) clamped to box width), CarpenterMenu building ingredients (2-line layout in 68px rows), and HUDMessage.ForItemGrab pickup toast (compact Primary (Secondary) with width clamp)."
+    },
+    {
+      "id": "REQ-F-010",
+      "capability_id": "CAP-007",
+      "description": "Support optional PowersTab (Data/Powers) bilingual hover title behind an explicit GMCM toggle while preserving '???' locked state and primary-language description."
+    },
+    {
+      "id": "REQ-F-011",
+      "capability_id": "CAP-008",
+      "description": "Expose public IBilingualItemsApi, Unicode FormD + Vietnamese 'đ'/'Đ'->'d'/'D' diacritic-insensitive search, soft CJBok.ItemSpawner bilingual search integration, and soft leclair.bettercrafting compatibility."
+    },
+    {
+      "id": "REQ-F-012",
+      "capability_id": "CAP-009",
+      "description": "Provide Generic Mod Config Menu (GMCM) integration with SourceId selectors, SecondaryFirst, secondary font size, optional vanilla:default fallback toggle, per-HUD group enable/disable switches, and SMAPI console diagnostic command 'bilingual_audit'."
+    }
+  ],
+  "non_functional": [
+    {
+      "id": "REQ-NF-001",
+      "capability_id": "CAP-003",
+      "description": "Execute byte-for-byte native MonoGame SpriteFont.MeasureString and SpriteBatch.DrawString passthrough when BilingualRenderScope is inactive."
+    },
+    {
+      "id": "REQ-NF-002",
+      "capability_id": "CAP-010",
+      "description": "Ensure thread-local recursion safety (IsMeasuring/IsRendering guards) and exception-safe scope/state restoration via Harmony Finalizers."
+    },
+    {
+      "id": "REQ-NF-003",
+      "capability_id": "CAP-001",
+      "description": "Isolate secondary content/font loading from Game1.content, never mutating LocalizedContentManager.CurrentLanguageCode or LocalizedContentManager.localizedAssetNames, and dispose/invalidate caches on LocaleChanged and AssetsInvalidated."
+    },
+    {
+      "id": "REQ-NF-004",
+      "capability_id": "CAP-004",
+      "description": "Clamp tooltip boxes, inline ingredient strings, and HUD toasts within screen safe area across 720p and 1080p viewports without clipping or overlapping adjacent UI rows."
+    },
+    {
+      "id": "REQ-NF-005",
+      "capability_id": "CAP-002",
+      "description": "Never mutate Item.Name, Item.DisplayName, CraftingRecipe.DisplayName, or persistent save-file fields."
+    }
+  ],
+  "operational": [
+    {
+      "id": "REQ-OP-001",
+      "capability_id": "CAP-010",
+      "description": "Validate every Harmony target method signature and reflected field at startup; if any signature mismatches, log a structured warning and disable only the affected patch without crashing Stardew Valley."
+    },
+    {
+      "id": "REQ-OP-002",
+      "capability_id": "CAP-003",
+      "description": "Emit bounded, one-time diagnostic log warnings when a secondary pack, font asset (.xnb/.fnt/.ttf), or glyph is missing instead of spamming per-frame logs."
+    },
+    {
+      "id": "REQ-OP-003",
+      "capability_id": "CAP-009",
+      "description": "Build a clean Release distribution ZIP containing only manifest.json, mod assembly/dependencies, and i18n files, excluding tests, docs, and dev tools."
+    }
+  ],
+  "verification": [
+    {
+      "id": "REQ-V-001",
+      "capability_id": "CAP-002",
+      "description": "Pass automated headless xUnit regression suite covering 13 item types, flavored items, trinkets, cache-key isolation, diacritic-insensitive search, and fallback semantics."
+    },
+    {
+      "id": "REQ-V-002",
+      "capability_id": "CAP-003",
+      "description": "Pass real-asset offline smoke tests loading vanilla 12-language XNBs plus Stardew Valley Viethoa (.xnb) and Stardew Valley - THAI (.fnt/.png) plus sample .ttf font metrics without launching GPU/game."
+    },
+    {
+      "id": "REQ-V-003",
+      "capability_id": "CAP-010",
+      "description": "Pass reflection/signature boundary tests verifying every Harmony target method and field against Stardew Valley 1.6.15.24356 assemblies."
+    },
+    {
+      "id": "REQ-V-004",
+      "capability_id": "CAP-006",
+      "description": "Pass live SMAPI manual/MCP visual checklist across Phase 1 + Phase 2 HUDs with Viethoa, THAI, CJBItemSpawner, and ModNameTooltip loaded simultaneously."
+    }
+  ],
+  "domain_specific": [
+    {
+      "id": "REQ-DS-001",
+      "capability_id": "CAP-003",
+      "description": "Coexist with ModNameTooltip (which IL-transpiles IClickableMenu.drawHoverText), FontSettings, ThaiFontAdjuster, and StardewUI without patch conflict."
+    },
+    {
+      "id": "REQ-DS-002",
+      "capability_id": "CAP-001",
+      "description": "Preserve SMAPI 'default' vs 'en' semantics strictly: 'default' resolves unsuffixed base assets/default.json, while 'en' only resolves explicit English sources without speculating untranslated mods."
+    },
+    {
+      "id": "REQ-DS-003",
+      "capability_id": "CAP-001",
+      "description": "Enforce path-traversal containment checks so custom pack / LanguageSources asset paths cannot escape their declared mod content root via '..' segments."
+    }
+  ]
+}

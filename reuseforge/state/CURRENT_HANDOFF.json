@@ -1,0 +1,268 @@
+{
+  "protocol": "reuseforge/1.0",
+  "project_id": "BILINGUAL-ITEMS-SDV",
+  "workflow_state": "PLAN_READY",
+  "domain_profile": "RF-DOM-SDV-SMAPI-1.6",
+  "current_phase": "Phase 1 + Phase 2 (Planning Complete)",
+  "current_task": "Ready for ReuseForge Execution Handoff (Gate C)",
+  "execution_mode": "undecided",
+  "inputs": [
+    {
+      "ref": "reuseforge/architecture/COMPATIBILITY_GRAPH.json",
+      "sha256": "2fcd99b30cf4f46d505b51e2b2f6ca3243a906263ee3ba4b1b9ba2e84d5d627d",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/architecture/REUSE_DECISIONS.json",
+      "sha256": "7aae186c10c5c0b7cad3ded21906667c53ba16322c562f60fe2e1837e8ac80b3",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/architecture/SYSTEM_ARCHITECTURE.md",
+      "sha256": "89e3068ee5054d5294c35d19ffe3844beab38868c2508a9ed0fa832ad5e13a6f",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/architecture/DECISION_REPORT.md",
+      "sha256": "06a65b3b98cf45e7ee52137c87faef10c8116346302c586bff90775c48d3c152",
+      "evidence_status": "SOURCE_VERIFIED"
+    }
+  ],
+  "outputs": [
+    {
+      "ref": "reuseforge/planning/PROJECT_SPEC.md",
+      "sha256": "737da97860c03607eb21cb55f44fc01c5c83d9837f3916aad23448c579224d4d",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/planning/PROJECT_CONTEXT.md",
+      "sha256": "b122dee93a39b67589f1c37870cd220299d4be01739dd2cffcb256582712c623",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/planning/SYSTEM_DESIGN.md",
+      "sha256": "6c9b80acda029ba8f901b7ff3af6371fd8e9ddecb91d07eae8e11a3441abcf96",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/planning/ACCEPTANCE_CRITERIA.md",
+      "sha256": "0692c9dc58c06cb353466ea4f4715a1e8d0fc85ad99cfbff75bf725d5b773ae2",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/planning/TECHNICAL_PLAN.md",
+      "sha256": "c55e10abf20babfc8ff64792735f71f6a6897bdb0dc27e5b09d4e020adf24ff4",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/planning/TEST_STRATEGY.md",
+      "sha256": "9ef62782dbe18c6b35bf6d2f6c8d1801fff0e2c4f00837485eb9ed432f7c26b8",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/planning/RISK_REGISTER.md",
+      "sha256": "afc3b666f417381193553ae521fd9cf44c8df0683ad1c028da7fbf5eb42883b0",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/planning/SAFETY_LOCKS.md",
+      "sha256": "aebe5a9e83bc307676743a956bba38eb3c5a67996f611a78f145889c06b85846",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/planning/BLOCKER_POLICY.md",
+      "sha256": "94953552f6841c25efc3e9e4ce50e8d33f82a2013f50115572f90160ab20b2cd",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/planning/PROVENANCE_POLICY.md",
+      "sha256": "53077ac62c606d0c376a18afe3c17d357dd8597a1308dd1fb5558d4a7f8a59f5",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/planning/ROADMAP.md",
+      "sha256": "1b9eeeb5a1e0685dbc9a83ffde0ba66cf4c05b4ef6d3436dbc5b5b32294adf08",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/planning/PHASE_GRAPH.json",
+      "sha256": "cbe15cb03bff0ca24edbc9d6f7eb2659ddbdd144118f9635ef03e0a25ea4782f",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/planning/TASK_GRAPH.json",
+      "sha256": "e4ddce408fb2152326f0cb2192754c5575ecae05261dcb8617ac20009525695f",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/planning/AGENT_ASSIGNMENTS.json",
+      "sha256": "2078bc1b38e0c141a5bc4c5fcc23d854e63d6f55229b7667ed927e9943c674db",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/planning/FILE_OWNERSHIP_PLAN.json",
+      "sha256": "c4fa89e415e7e141f9739d36102cfe2959d8293bda16ebbae822ab3d84a8593d",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/planning/REVIEW_GATES.md",
+      "sha256": "5a89821b5417f3359ce8236c04b7a9fe1e856a7eb9215139bff97e70f1852fb0",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/planning/STOP_CONDITIONS.md",
+      "sha256": "ae7a4173d763f00d7f8f798122957dcd4af36582379da24056c3e5d18835d46a",
+      "evidence_status": "SOURCE_VERIFIED"
+    }
+  ],
+  "locked_decisions": [
+    {
+      "decision_id": "RF-D-SCOPE-PHASE1-2",
+      "summary": "Scope locked to Phase 1 + Phase 2 item HUDs (plan/spec only now; implementation later); exclude NPC dialogues, events, festivals, letters, secret notes, achievements, skills, professions, and Phase 3 surfaces.",
+      "evidence_status": "USER_PROVIDED",
+      "evidence_refs": [
+        "doc/TECH_STACK_AND_DECISIONS_LOG.md",
+        "reuseforge/framing/PROJECT_BRIEF.md"
+      ]
+    },
+    {
+      "decision_id": "RF-D-CROSS-LANG-HYBRID",
+      "summary": "Support bidirectional & cross-language pairing via explicit SourceId (vanilla:*, pack:*) and hybrid 3-tier loader (CP pack scanner + TraceContext item-owner i18n + LanguageSources/Names API).",
+      "evidence_status": "USER_PROVIDED",
+      "evidence_refs": [
+        "doc/TECH_STACK_AND_DECISIONS_LOG.md",
+        "reuseforge/framing/REQUIREMENTS.json"
+      ]
+    },
+    {
+      "decision_id": "RF-D-FONT-SCOPED-3FORMATS",
+      "summary": "Use upgraded Scoped Font Interception supporting .xnb, .fnt (BmFont), and .ttf (FontStashSharp) with configurable secondary font size; no IL transpiler on IClickableMenu.drawHoverText for ModNameTooltip coexistence.",
+      "evidence_status": "USER_PROVIDED",
+      "evidence_refs": [
+        "doc/TECH_STACK_AND_DECISIONS_LOG.md",
+        "reuseforge/framing/CONSTRAINTS.json"
+      ]
+    },
+    {
+      "decision_id": "RF-D-BOUNDARY-CJB-POWERS",
+      "summary": "Include CJBok.ItemSpawner bilingual search integration and optional GMCM-toggleable PowersTab (with '???' lock preserved) in Phase 1 + Phase 2.",
+      "evidence_status": "USER_PROVIDED",
+      "evidence_refs": [
+        "doc/TECH_STACK_AND_DECISIONS_LOG.md",
+        "reuseforge/framing/CAPABILITY_GRAPH.json"
+      ]
+    },
+    {
+      "decision_id": "RF-D-HUD-ADAPTIVE-LAYOUT",
+      "summary": "Adaptive HUD formatting: 2-line titles on tooltips and CarpenterMenu (68px rows); compact clamped 'Primary (Secondary)' on narrow surfaces (CraftingRecipe ingredients, HUDMessage, JunimoNoteMenu, MuseumMenu, GeodeMenu) plus per-group GMCM toggles.",
+      "evidence_status": "USER_PROVIDED",
+      "evidence_refs": [
+        "doc/TECH_STACK_AND_DECISIONS_LOG.md",
+        "reuseforge/framing/REQUIREMENTS.json"
+      ]
+    },
+    {
+      "decision_id": "RF-D-ARCH-CAP001",
+      "summary": "CAP-001: FORK_AND_MODIFY (CAND-US-LANG, CAND-MNT-TRACE, CAND-CP-API, CAND-LANGSWITCH)",
+      "evidence_status": "IMPLEMENTATION_VERIFIED",
+      "evidence_refs": [
+        "doc/UntranslatedStardew/Core/LanguageSourceRegistry.cs",
+        "doc/ModNameTooltip-main/ModNameTooltip/TraceContext.cs",
+        "reuseforge/audit/AUDIT_REPORT.md"
+      ]
+    },
+    {
+      "decision_id": "RF-D-ARCH-CAP002",
+      "summary": "CAP-002: FORK_AND_MODIFY (CAND-US-RESOLVER)",
+      "evidence_status": "IMPLEMENTATION_VERIFIED",
+      "evidence_refs": [
+        "doc/UntranslatedStardew/README.md",
+        "reuseforge/audit/CANDIDATE_AUDITS.json"
+      ]
+    },
+    {
+      "decision_id": "RF-D-ARCH-CAP003",
+      "summary": "CAP-003: FORK_AND_MODIFY (CAND-US-FONT, CAND-FONTSTASH, CAND-BMFONT-GAME)",
+      "evidence_status": "IMPLEMENTATION_VERIFIED",
+      "evidence_refs": [
+        "doc/UntranslatedStardew/Core/BilingualFontRenderer.cs",
+        "doc/UntranslatedStardew/Core/CustomBitmapFont.cs",
+        "E:/SteamLibrary/steamapps/common/Stardew Valley/Mods/Stardew Valley - THAI/assets/Content/Fonts/Thai.fnt"
+      ]
+    },
+    {
+      "decision_id": "RF-D-ARCH-CAP004",
+      "summary": "CAP-004: FORK_AND_MODIFY (CAND-US-TOOLTIP, CAND-MNT-HOVERTEXT, CAND-UTI-NEOFORGE, CAND-SDV-BILING, CAND-DUALSUB)",
+      "evidence_status": "IMPLEMENTATION_VERIFIED",
+      "evidence_refs": [
+        "doc/UntranslatedStardew/Patches/TooltipPatch.cs",
+        "Stardew_decompilers/StardewValley.Menus/IClickableMenu.cs"
+      ]
+    },
+    {
+      "decision_id": "RF-D-ARCH-CAP005",
+      "summary": "CAP-005: FORK_AND_MODIFY (CAND-US-COLL)",
+      "evidence_status": "IMPLEMENTATION_VERIFIED",
+      "evidence_refs": [
+        "doc/UntranslatedStardew/docs/UI-COVERAGE.md",
+        "Stardew_decompilers/StardewValley.Menus/JunimoNoteMenu.cs",
+        "Stardew_decompilers/StardewValley.Menus/MuseumMenu.cs"
+      ]
+    },
+    {
+      "decision_id": "RF-D-ARCH-CAP006",
+      "summary": "CAP-006: REIMPLEMENT (none)",
+      "evidence_status": "SOURCE_VERIFIED",
+      "evidence_refs": [
+        "Stardew_decompilers/StardewValley/CraftingRecipe.cs",
+        "Stardew_decompilers/StardewValley.Menus/CarpenterMenu.cs",
+        "Stardew_decompilers/StardewValley/HUDMessage.cs"
+      ]
+    },
+    {
+      "decision_id": "RF-D-ARCH-CAP007",
+      "summary": "CAP-007: FORK_AND_MODIFY (CAND-US-POWERS)",
+      "evidence_status": "IMPLEMENTATION_VERIFIED",
+      "evidence_refs": [
+        "doc/UntranslatedStardew/docs/UI-COVERAGE.md"
+      ]
+    },
+    {
+      "decision_id": "RF-D-ARCH-CAP008",
+      "summary": "CAP-008: FORK_AND_MODIFY (CAND-US-SEARCH, CAND-MNT-BC)",
+      "evidence_status": "IMPLEMENTATION_VERIFIED",
+      "evidence_refs": [
+        "doc/UntranslatedStardew/README.md",
+        "doc/ModNameTooltip-main/ModNameTooltip/Features/Patch_BetterCrafting.cs"
+      ]
+    },
+    {
+      "decision_id": "RF-D-ARCH-CAP009",
+      "summary": "CAP-009: WRAP (CAND-GMCM-API)",
+      "evidence_status": "SOURCE_VERIFIED",
+      "evidence_refs": [
+        "doc/ModNameTooltip-main/ModNameTooltip/Integration/IGenericModConfigMenuApi.cs"
+      ]
+    },
+    {
+      "decision_id": "RF-D-ARCH-CAP010",
+      "summary": "CAP-010: FORK_AND_MODIFY (CAND-US-VALIDATOR)",
+      "evidence_status": "IMPLEMENTATION_VERIFIED",
+      "evidence_refs": [
+        "doc/UntranslatedStardew/docs/UI-COVERAGE.md"
+      ]
+    }
+  ],
+  "open_questions": [],
+  "blockers": [],
+  "approval": {
+    "required": true,
+    "approval_id": "",
+    "scope": "Gate C: Execution Handoff (Phase 1 P-01)",
+    "approved": false,
+    "approved_items": []
+  },
+  "evidence_status": "IMPLEMENTATION_VERIFIED",
+  "next_actor": "reuseforge-execution-handoff",
+  "next_action": "When ready to code (tomorrow), invoke reuseforge-execution-handoff to generate phase-scoped Gate C execution manifests and obtain explicit Gate C approval."
+}

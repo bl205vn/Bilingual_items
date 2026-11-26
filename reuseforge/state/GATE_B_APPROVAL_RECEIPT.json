@@ -1,0 +1,28 @@
+{
+  "protocol": "reuseforge/1.0",
+  "approval_id": "reuseforge:approval:BILINGUAL-ITEMS-SDV:B:001",
+  "gate": "Gate B",
+  "project_id": "BILINGUAL-ITEMS-SDV",
+  "approved": true,
+  "approved_by": "user",
+  "approved_at": "2026-11-26T23:38:12+07:00",
+  "approval_evidence": "Explicit user approval in chat: 'TUo duyệt Gate B. CÓ xem qua rồi nhá, Vẽ cả sơ đồ luôn' (2026-11-26T23:38:12+07:00)",
+  "approved_artifacts": [
+    {
+      "ref": "reuseforge/architecture/COMPATIBILITY_GRAPH.json",
+      "sha256": "2fcd99b30cf4f46d505b51e2b2f6ca3243a906263ee3ba4b1b9ba2e84d5d627d"
+    },
+    {
+      "ref": "reuseforge/architecture/REUSE_DECISIONS.json",
+      "sha256": "7aae186c10c5c0b7cad3ded21906667c53ba16322c562f60fe2e1837e8ac80b3"
+    },
+    {
+      "ref": "reuseforge/architecture/SYSTEM_ARCHITECTURE.md",
+      "sha256": "89e3068ee5054d5294c35d19ffe3844beab38868c2508a9ed0fa832ad5e13a6f"
+    },
+    {
+      "ref": "reuseforge/architecture/DECISION_REPORT.md",
+      "sha256": "06a65b3b98cf45e7ee52137c87faef10c8116346302c586bff90775c48d3c152"
+    }
+  ]
+}

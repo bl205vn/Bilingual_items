@@ -1,0 +1,54 @@
+{
+  "protocol": "reuseforge/1.0",
+  "project_id": "BILINGUAL-ITEMS-SDV",
+  "phases": [
+    {
+      "phase_id": "P-01",
+      "name": "Phase 1: MVP Core, Cross-Language 3-Backend Fonts & Pipeline A",
+      "depends_on": [],
+      "entry_gate": "Gate C (P-01)",
+      "exit_gate": "Phase 1 Review Checkpoint (T-006)",
+      "capability_ids": [
+        "CAP-001",
+        "CAP-002",
+        "CAP-003",
+        "CAP-004",
+        "CAP-009",
+        "CAP-010"
+      ],
+      "task_ids": [
+        "T-001",
+        "T-002",
+        "T-003",
+        "T-004",
+        "T-005",
+        "T-006"
+      ]
+    },
+    {
+      "phase_id": "P-02",
+      "name": "Phase 2: Pipeline B/C Item HUDs, Optional PowersTab, CJB/API & Verification",
+      "depends_on": [
+        "P-01"
+      ],
+      "entry_gate": "Gate C (P-02) after P-01 checkpoint",
+      "exit_gate": "Final Phase 2 Acceptance (T-012)",
+      "capability_ids": [
+        "CAP-005",
+        "CAP-006",
+        "CAP-007",
+        "CAP-008",
+        "CAP-009",
+        "CAP-010"
+      ],
+      "task_ids": [
+        "T-007",
+        "T-008",
+        "T-009",
+        "T-010",
+        "T-011",
+        "T-012"
+      ]
+    }
+  ]
+}

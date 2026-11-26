@@ -1,0 +1,17 @@
+# Reference source code & decompiled game
+Stardew_decompilers/
+doc/source_code/
+
+# Local tools & Python venv (workspace-only MCP)
+.tools/
+
+# Secrets (StardewValley-MCP SharedSecretBase64)
+.agents/plugins/stardew-valley-mcp/mcp_config.json
+
+# .NET / Visual Studio build outputs
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.zip

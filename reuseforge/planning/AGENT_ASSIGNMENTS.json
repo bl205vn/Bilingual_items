@@ -1,0 +1,74 @@
+{
+  "protocol": "reuseforge/1.0",
+  "project_id": "BILINGUAL-ITEMS-SDV",
+  "waves": [
+    {
+      "wave_id": "W-01",
+      "phase_id": "P-01",
+      "execution_mode": "serial",
+      "tasks": [
+        { "task_id": "T-001", "worker_profile": "senior-csharp-modder" }
+      ]
+    },
+    {
+      "wave_id": "W-02",
+      "phase_id": "P-01",
+      "execution_mode": "parallel",
+      "tasks": [
+        { "task_id": "T-002", "worker_profile": "senior-csharp-modder" },
+        { "task_id": "T-003", "worker_profile": "font-graphics-specialist" }
+      ]
+    },
+    {
+      "wave_id": "W-03",
+      "phase_id": "P-01",
+      "execution_mode": "serial",
+      "tasks": [
+        { "task_id": "T-004", "worker_profile": "senior-csharp-modder" }
+      ]
+    },
+    {
+      "wave_id": "W-04",
+      "phase_id": "P-01",
+      "execution_mode": "serial",
+      "tasks": [
+        { "task_id": "T-005", "worker_profile": "hud-patch-worker" }
+      ]
+    },
+    {
+      "wave_id": "W-05",
+      "phase_id": "P-01",
+      "execution_mode": "serial",
+      "tasks": [
+        { "task_id": "T-006", "worker_profile": "senior-csharp-modder" }
+      ]
+    },
+    {
+      "wave_id": "W-06",
+      "phase_id": "P-02",
+      "execution_mode": "parallel",
+      "tasks": [
+        { "task_id": "T-007", "worker_profile": "hud-patch-worker" },
+        { "task_id": "T-008", "worker_profile": "hud-patch-worker" },
+        { "task_id": "T-009", "worker_profile": "hud-patch-worker" },
+        { "task_id": "T-010", "worker_profile": "senior-csharp-modder" }
+      ]
+    },
+    {
+      "wave_id": "W-07",
+      "phase_id": "P-02",
+      "execution_mode": "serial",
+      "tasks": [
+        { "task_id": "T-011", "worker_profile": "senior-csharp-modder" }
+      ]
+    },
+    {
+      "wave_id": "W-08",
+      "phase_id": "P-02",
+      "execution_mode": "serial",
+      "tasks": [
+        { "task_id": "T-012", "worker_profile": "qa-verification-worker" }
+      ]
+    }
+  ]
+}

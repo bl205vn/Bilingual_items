@@ -1,0 +1,48 @@
+{
+  "protocol": "reuseforge/1.0",
+  "project_id": "BILINGUAL-ITEMS-SDV",
+  "profile_id": "RF-DOM-SDV-SMAPI-1.6",
+  "primary_domain": "software",
+  "languages": [
+    "C#"
+  ],
+  "runtimes": [
+    ".NET 6.0 (Stardew Valley 1.6.15.24356 host)",
+    "SMAPI 4.x",
+    "MonoGame/FNA"
+  ],
+  "frameworks": [
+    "SMAPI 4.x",
+    "Lib.Harmony 2.4.3",
+    "Pathoschild.Stardew.ModBuildConfig 4.4.0",
+    "Pathoschild.Stardew.ModTranslationClassBuilder 2.2.1",
+    "xUnit"
+  ],
+  "hardware": [
+    "Desktop PC GPU/CPU (runtime)",
+    "Headless CPU (offline test suite)"
+  ],
+  "os_targets": [
+    "Windows (primary)",
+    "macOS/Linux (cross-platform .NET 6 target)"
+  ],
+  "toolchains": [
+    ".NET SDK 6.0+",
+    "StardewXnbHack",
+    "stardew-graphify",
+    "StardewValley-MCP (workspace-only)"
+  ],
+  "safety_critical": false,
+  "regulated_context": [],
+  "network_constraints": [
+    "Runtime mod must operate 100% offline with zero network calls"
+  ],
+  "data_constraints": [
+    "Never mutate LocalizedContentManager.CurrentLanguageCode globally",
+    "Never mutate Item.Name or Item.DisplayName in persistent game state or save files",
+    "Never log or commit StardewValleyMCP SharedSecretBase64"
+  ],
+  "notes": [
+    "Real local verification packs installed in E:\\SteamLibrary\\steamapps\\common\\Stardew Valley\\Mods: Stardew Valley Viethoa (.xnb), Stardew Valley - THAI (.fnt/.png + ThaiFontAdjuster), ContentPatcher, GenericModConfigMenu, CJBItemSpawner, CJBCheatsMenu, EnchantmentInfo"
+  ]
+}

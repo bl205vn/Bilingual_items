@@ -1,0 +1,294 @@
+{
+  "protocol": "reuseforge/1.0",
+  "project_id": "BILINGUAL-ITEMS-SDV",
+  "capabilities": [
+    {
+      "capability_id": "CAP-001",
+      "name": "Cross-Language Source Registry and Hybrid 3-Tier Loader",
+      "purpose": "Discover, identify by explicit SourceId, and load secondary language strings and font descriptors across 12 vanilla locales, 'default', Content Patcher Data/AdditionalLanguages packs, owner-mod i18n folders via AssetRequestedEdit tracing, and explicit LanguageSources/Names APIs.",
+      "priority": "required",
+      "inputs": [
+        "Stardew Valley Content/ XNB files",
+        "Installed SMAPI & Content Patcher packs (Data/AdditionalLanguages, content.json, i18n/*.json)",
+        "AssetRequestedEventArgs.Edit provenance events (TraceContext pattern)",
+        "Explicit LanguageSources / Names registrations"
+      ],
+      "outputs": [
+        "Selectable SourceId catalog (vanilla:*, pack:*)",
+        "Isolated secondary string dictionaries and font asset descriptors",
+        "Item-to-owner-mod UniqueID index",
+        "Path-validated asset access"
+      ],
+      "dependencies": [],
+      "hard_constraints": [
+        "Never mutate LocalizedContentManager.CurrentLanguageCode or localizedAssetNames",
+        "Preserve SMAPI 'default' vs 'en' semantics",
+        "Reject asset paths escaping pack ContentRoot via '..'"
+      ],
+      "acceptance_tests": [
+        "AT-001-1: Enumerate vanilla:default, 12 vanilla locales, Stardew Valley Viethoa, and Stardew Valley - THAI as distinct SourceIds.",
+        "AT-001-2: Resolve secondary strings in both directions (Custom Primary + Vanilla Secondary, Vanilla Primary + Custom Secondary, and Custom A + Custom B) in offline tests.",
+        "AT-001-3: Trace modded item IDs to owner ModUniqueID and resolve their i18n/{lang}.json fallback.",
+        "AT-001-4: Reject any LanguageSources path containing '..' traversal."
+      ],
+      "reuse_priority": "high"
+    },
+    {
+      "capability_id": "CAP-002",
+      "name": "Stardew 1.6 Comprehensive Item Name Resolver",
+      "purpose": "Resolve secondary display names and duplicate-suppression results for all 13 Stardew 1.6 item type prefixes, flavored/processed items, upgraded tools, dynamic trinkets, Wallpaper/Flooring, and modded items without mutating Item instances.",
+      "priority": "required",
+      "inputs": [
+        "Live Item instance or QualifiedItemId",
+        "Active primary DisplayName",
+        "Secondary SourceId and fallback configuration from CAP-001"
+      ],
+      "outputs": [
+        "Resolved (primaryName, secondaryName) pair or null when identical/unavailable",
+        "Formatted bilingual title or compact inline string",
+        "Per-variant cache entry keyed by QualifiedItemId + dynamic attributes"
+      ],
+      "dependencies": [
+        "CAP-001"
+      ],
+      "hard_constraints": [
+        "Never mutate Item.Name or Item.DisplayName",
+        "Support all 13 prefixes (O),(BC),(B),(FL),(F),(H),(M),(P),(S),(T),(TR),(WP),(W) including Wallpaper/Flooring RawData=null",
+        "Respect displayNameFormat priority and Lexicon.makePlural rules"
+      ],
+      "acceptance_tests": [
+        "AT-002-1: Offline test resolves all 13 item categories plus Wallpaper/Flooring in vanilla XNBs, Viethoa, and THAI.",
+        "AT-002-2: Resolve Flavored Objects (Wine, Jelly, Pickles, Honey, Juice, Roe, Aged Roe, Bait, Dried Fruit, Dried Mushroom, Smoked Fish) and dynamic Trinkets (8 frog egg variants, PerfectIceRod, MagicQuiver variants) without cache collision.",
+        "AT-002-3: Return suppressed secondary name when primary and secondary names normalize identically."
+      ],
+      "reuse_priority": "high"
+    },
+    {
+      "capability_id": "CAP-003",
+      "name": "Multi-Format Fixed-Role Bilingual Font Engine",
+      "purpose": "Measure and render bilingual text runs with strict role-to-font binding across .xnb SpriteFont, .fnt+.png BMFont, and .ttf/.otf TrueType backends inside an active render scope.",
+      "priority": "required",
+      "inputs": [
+        "Structured bilingual text with role metadata (Primary vs Secondary)",
+        "Primary Game1 font metrics",
+        "Secondary font asset (.xnb, .fnt, or .ttf) and secondary size preference (smallFont or dialogueFont)"
+      ],
+      "outputs": [
+        "Accurate Vector2 text measurements for tooltip/menu sizing",
+        "Rendered SpriteBatch glyphs with Unicode NFC normalization and SecondaryFirst role invariance",
+        "Bounded one-time missing-glyph/font diagnostic warnings"
+      ],
+      "dependencies": [
+        "CAP-001"
+      ],
+      "hard_constraints": [
+        "Zero-overhead byte-for-byte native passthrough outside BilingualRenderScope",
+        "Do NOT IL-transpile IClickableMenu.drawHoverText (ModNameTooltip compatibility)",
+        "Thread-local recursion guard and exception-safe scope disposal"
+      ],
+      "acceptance_tests": [
+        "AT-003-1: Load and measure real .xnb (Viethoa), .fnt+.png (Thai), and sample .ttf fonts offline.",
+        "AT-003-2: Verify Strict Role Binding and SecondaryFirst invariance so ASCII secondary text uses secondary font when configured.",
+        "AT-003-3: Verify native MonoGame calls bypass planner completely when BilingualRenderScope.IsActive is false."
+      ],
+      "reuse_priority": "high"
+    },
+    {
+      "capability_id": "CAP-004",
+      "name": "Phase 1 Pipeline A Unified Item Tooltip Surface",
+      "purpose": "Provide bilingual item titles across all menus calling IClickableMenu.drawToolTip and its extraItemToShowIndex barter block using 2-line title layout.",
+      "priority": "required",
+      "inputs": [
+        "IClickableMenu.drawToolTip parameters (hoverTitle, hoveredItem, craftingIngredients)",
+        "extraItemToShowIndex in IClickableMenu.drawHoverText",
+        "Resolved bilingual names from CAP-002 and scoped rendering from CAP-003"
+      ],
+      "outputs": [
+        "2-line bilingual hover title preserving ' xN' stack counts and '(Recipe)' suffixes",
+        "Bilingual barter requirement item name in extraItemToShowIndex box",
+        "Screen safe-area clamped tooltip box"
+      ],
+      "dependencies": [
+        "CAP-002",
+        "CAP-003",
+        "CAP-010"
+      ],
+      "hard_constraints": [
+        "Preserve stack suffixes and recipe labels",
+        "Clamp tooltip box inside Utility.getSafeArea()"
+      ],
+      "acceptance_tests": [
+        "AT-004-1: Verify InventoryPage, Toolbar, ItemGrabMenu, CraftingPage, ShopMenu (including Desert Trader extraItemToShowIndex), CollectionsPage Tab 4, ProfileMenu Gift Log, ForgeMenu, TailoringMenu, and DyeMenu render 2-line bilingual titles without clipping at 720p/1080p."
+      ],
+      "reuse_priority": "high"
+    },
+    {
+      "capability_id": "CAP-005",
+      "name": "Phase 2 Pipeline B Targeted Hover Surfaces",
+      "purpose": "Add compact bilingual item names to Phase 2 menus that bypass drawToolTip and call drawHoverText directly: CollectionsPage Tabs 0-3, JunimoNoteMenu bundle ingredients, MuseumMenu, StorageContainer, QuestContainerMenu, and GeodeMenu.",
+      "priority": "required",
+      "inputs": [
+        "Menu hover state and hovered item/ingredient ID",
+        "CollectionsPage Tabs 0-3 createDescription output",
+        "JunimoNoteMenu ingredientList hoverText and canReadJunimoText flag"
+      ],
+      "outputs": [
+        "Bilingual title on CollectionsPage Tabs 0-3 while preserving primary descriptions, shipped stats, and '???'",
+        "Compact 'Primary (Secondary)' hover names on JunimoNoteMenu bundle ingredients, MuseumMenu, StorageContainer, QuestContainerMenu, and GeodeMenu"
+      ],
+      "dependencies": [
+        "CAP-002",
+        "CAP-003",
+        "CAP-010"
+      ],
+      "hard_constraints": [
+        "Strictly exclude CollectionsPage Tabs 5-7 (Achievements, Secret Notes, Letters)",
+        "Strictly preserve '???' when item/bundle is locked or unreadable"
+      ],
+      "acceptance_tests": [
+        "AT-005-1: CollectionsPage Tabs 0-3 display bilingual names for discovered entries, keep '???' for locked entries, and leave Tabs 5-7 untouched.",
+        "AT-005-2: JunimoNoteMenu shows '???' before canReadJunimoText and compact bilingual ingredient names afterward; MuseumMenu, StorageContainer, QuestContainerMenu, and GeodeMenu show bilingual item hover text."
+      ],
+      "reuse_priority": "medium"
+    },
+    {
+      "capability_id": "CAP-006",
+      "name": "Phase 2 Pipeline C Essential Direct-Draw Surfaces",
+      "purpose": "Display adaptive bilingual item names on direct-draw item surfaces: CraftingRecipe.drawRecipeDescription ingredients, CarpenterMenu building ingredients, and HUDMessage.ForItemGrab pickup toasts.",
+      "priority": "required",
+      "inputs": [
+        "CraftingRecipe.recipeList ingredient IDs",
+        "CarpenterMenu.ingredients items (68px row height)",
+        "HUDMessage.ForItemGrab Item parameter"
+      ],
+      "outputs": [
+        "Width-clamped compact 'Primary (Secondary)' ingredient names in CraftingRecipe tooltip",
+        "2-line bilingual ingredient names in CarpenterMenu",
+        "Width-clamped compact 'Primary (Secondary)' pickup toast in HUDMessage"
+      ],
+      "dependencies": [
+        "CAP-002",
+        "CAP-003",
+        "CAP-010"
+      ],
+      "hard_constraints": [
+        "Do not overlap adjacent ingredient icons/rows or overflow tooltip box width",
+        "Keep HUDMessage toast concise and clamped to safe viewport bounds"
+      ],
+      "acceptance_tests": [
+        "AT-006-1: CraftingPage recipe tooltip displays bilingual ingredient names without overflowing box width.",
+        "AT-006-2: CarpenterMenu building blueprint displays 2-line bilingual ingredient names within 68px row budget.",
+        "AT-006-3: Picking up an item triggers HUDMessage with compact bilingual item name."
+      ],
+      "reuse_priority": "medium"
+    },
+    {
+      "capability_id": "CAP-007",
+      "name": "Optional PowersTab Bilingual Hover Support",
+      "purpose": "Provide an optional GMCM-toggleable bilingual hover title for Special Items & Powers (Data/Powers) in PowersTab while keeping locked '???' states concealed.",
+      "priority": "optional",
+      "inputs": [
+        "PowersTab hovered power key and hoverText",
+        "Data/Powers strings from secondary SourceId",
+        "GMCM EnablePowersTab toggle"
+      ],
+      "outputs": [
+        "Bilingual power title in PowersTab hover tooltip when unlocked and enabled"
+      ],
+      "dependencies": [
+        "CAP-001",
+        "CAP-003",
+        "CAP-010"
+      ],
+      "hard_constraints": [
+        "Must be controllable via GMCM toggle",
+        "Must preserve '???' for locked powers"
+      ],
+      "acceptance_tests": [
+        "AT-007-1: Unlocked power renders bilingual title when toggle is on, primary-only when off, and '???' when locked."
+      ],
+      "reuse_priority": "high"
+    },
+    {
+      "capability_id": "CAP-008",
+      "name": "Public API, Diacritic Search, and Mod Compatibility",
+      "purpose": "Expose stable IBilingualItemsApi for third-party mods, diacritic-insensitive search (Unicode FormD + Vietnamese 'đ'/'Đ'), CJBok.ItemSpawner search integration, and leclair.bettercrafting soft compatibility.",
+      "priority": "preferred",
+      "inputs": [
+        "Item instance or QualifiedItemId + user search query",
+        "Optional external translation registrations",
+        "Optional loaded mod registries (CJBok.ItemSpawner, leclair.bettercrafting)"
+      ],
+      "outputs": [
+        "Stable IBilingualItemsApi instance via SMAPI ModRegistry",
+        "Filtered search matches across primary, secondary, and stripped-diacritic forms",
+        "Graceful no-op when optional mods are absent"
+      ],
+      "dependencies": [
+        "CAP-001",
+        "CAP-002"
+      ],
+      "hard_constraints": [
+        "Zero compile-time hard assembly dependency on CJBok.ItemSpawner or BetterCrafting",
+        "Thread-safe registration lifecycle with IDisposable tokens"
+      ],
+      "acceptance_tests": [
+        "AT-008-1: SearchMatcher matches 'ca noc' and 'pufferfish' to 'Cá nóc' and maps 'đ'/'Đ' to 'd'/'D'.",
+        "AT-008-2: Live CJB Item Spawner filters items by both primary and secondary/no-accent queries while preserving category tabs."
+      ],
+      "reuse_priority": "high"
+    },
+    {
+      "capability_id": "CAP-009",
+      "name": "GMCM Configuration and Console Audit Diagnostics",
+      "purpose": "Allow players to configure Primary/Secondary SourceIds, fallback behavior, SecondaryFirst order, secondary font size, and per-HUD group toggles via GMCM, plus inspect coverage via console command 'bilingual_audit'.",
+      "priority": "preferred",
+      "inputs": [
+        "ModConfig persisted in config.json",
+        "Discovered SourceId list from CAP-001",
+        "SMAPI IGenericModConfigMenuApi and console command args"
+      ],
+      "outputs": [
+        "Live-reloaded ModConfig via GMCM",
+        "Console coverage/missing-translation/font audit report"
+      ],
+      "dependencies": [
+        "CAP-001",
+        "CAP-003",
+        "CAP-004"
+      ],
+      "hard_constraints": [
+        "Mod must remain fully configurable via config.json when GMCM is not installed"
+      ],
+      "acceptance_tests": [
+        "AT-009-1: Changing SecondarySourceId, SecondaryFirst, or HUD toggles in GMCM updates rendered tooltips immediately without game restart.",
+        "AT-009-2: Running 'bilingual_audit' prints per-category counts and missing secondary entries cleanly."
+      ],
+      "reuse_priority": "high"
+    },
+    {
+      "capability_id": "CAP-010",
+      "name": "Startup Signature Validation and Lifecycle Isolation",
+      "purpose": "Validate all Harmony target methods and private/public fields against Stardew Valley 1.6.15 at startup and manage cache/font disposal across locale changes and asset invalidations.",
+      "priority": "required",
+      "inputs": [
+        "Harmony target descriptors (class, method signature, field types)",
+        "SMAPI LocaleChanged, AssetsInvalidated, and ModEntry Dispose lifecycle events"
+      ],
+      "outputs": [
+        "Per-patch safety activation status (graceful skip on mismatch)",
+        "Clean cache/font disposal and rebuild triggers"
+      ],
+      "dependencies": [],
+      "hard_constraints": [
+        "Never crash game startup if one Harmony signature mismatches; disable only affected patch and log error",
+        "Guarantee Finalizer cleanup on every scoped patch"
+      ],
+      "acceptance_tests": [
+        "AT-010-1: Reflection boundary test suite passes for every Harmony target method and field against Stardew Valley 1.6.15.24356.",
+        "AT-010-2: Simulated signature mismatch disables only the broken patch and logs one diagnostic error."
+      ],
+      "reuse_priority": "high"
+    }
+  ]
+}

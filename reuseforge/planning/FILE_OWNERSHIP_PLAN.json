@@ -1,0 +1,51 @@
+{
+  "protocol": "reuseforge/1.0",
+  "project_id": "BILINGUAL-ITEMS-SDV",
+  "exclusive_write_ownership": {
+    "T-001": ["Bilingual_items.csproj", "manifest.json", "i18n/**", "tests/BilingualItems.Tests/BilingualItems.Tests.csproj"],
+    "T-002": ["Core/Sources/**", "tests/BilingualItems.Tests/Sources/**"],
+    "T-003": ["Core/Fonts/**", "Patches/FontInterceptionPatches.cs", "tests/BilingualItems.Tests/Fonts/**"],
+    "T-004": ["Core/Resolution/ItemCacheKey.cs", "Core/Resolution/ItemNameResolver.cs", "Core/Resolution/PowerNameResolver.cs", "tests/BilingualItems.Tests/Resolution/**"],
+    "T-005": ["Patches/PipelineA_TooltipPatch.cs", "tests/BilingualItems.Tests/Patches/PipelineATests.cs"],
+    "T-006": ["Integration/IGenericModConfigMenuApi.cs", "Integration/DiagnosticCommands.cs", "tests/BilingualItems.Tests/Integration/**"],
+    "T-007": ["Patches/PipelineB_CollectionsPatch.cs", "Patches/PipelineB_JunimoNotePatch.cs", "tests/BilingualItems.Tests/Patches/PipelineB_CollectionsJunimoTests.cs"],
+    "T-008": ["Patches/PipelineB_MuseumGeodeStoragePatch.cs", "tests/BilingualItems.Tests/Patches/PipelineB_MuseumGeodeStorageTests.cs"],
+    "T-009": ["Patches/PipelineC_CraftingRecipePatch.cs", "Patches/PipelineC_CarpenterMenuPatch.cs", "Patches/PipelineC_HudMessagePatch.cs", "tests/BilingualItems.Tests/Patches/PipelineC_DirectDrawTests.cs"],
+    "T-010": ["Patches/Optional_PowersTabPatch.cs", "Patches/Compat_CjbAndBetterCrafting.cs", "Core/Resolution/SearchMatcher.cs", "PublicApi/**", "tests/BilingualItems.Tests/SearchAndApiTests.cs"],
+    "T-012": ["tests/BilingualItems.Tests/RealAssetSmokeTests.cs", "reuseforge/runtime/**"]
+  },
+  "shared_serial_files": [
+    { "path": "ModConfig.cs", "writers_in_order": ["T-001", "T-011"] },
+    { "path": "Patches/PatchSignatureValidator.cs", "writers_in_order": ["T-005", "T-011"] },
+    { "path": "ModEntry.cs", "writers_in_order": ["T-006", "T-011"] },
+    { "path": "Integration/GmcmRegistrar.cs", "writers_in_order": ["T-006", "T-011"] }
+  ],
+  "generated_artifacts": [
+    "bin/**",
+    "obj/**",
+    "tests/BilingualItems.Tests/bin/**",
+    "tests/BilingualItems.Tests/obj/**"
+  ],
+  "read_only_protected_paths": [
+    "Stardew_decompilers/**",
+    "doc/**",
+    "reuseforge/framing/**",
+    "reuseforge/discovery/**",
+    "reuseforge/audit/**",
+    "reuseforge/architecture/**"
+  ],
+  "parallel_wave_conflict_proof": [
+    {
+      "wave_id": "W-02",
+      "tasks": ["T-002", "T-003"],
+      "overlapping_write_paths": [],
+      "proof": "T-002 writes exclusively to Core/Sources/** and Tests/Sources/**; T-003 writes exclusively to Core/Fonts/**, Patches/FontInterceptionPatches.cs, and Tests/Fonts/**."
+    },
+    {
+      "wave_id": "W-06",
+      "tasks": ["T-007", "T-008", "T-009", "T-010"],
+      "overlapping_write_paths": [],
+      "proof": "Each task owns distinct patch filenames, PublicApi/** (T-010 only), SearchMatcher.cs (T-010 only), and distinct test files."
+    }
+  ]
+}

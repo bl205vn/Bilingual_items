@@ -1,0 +1,32 @@
+{
+  "protocol": "reuseforge/1.0",
+  "approval_id": "reuseforge:approval:BILINGUAL-ITEMS-SDV:A:001",
+  "gate": "Gate A",
+  "project_id": "BILINGUAL-ITEMS-SDV",
+  "approved": true,
+  "approved_by": "user",
+  "approved_at": "2026-11-26T23:30:55+07:00",
+  "approval_evidence": "Explicit user approval in chat: 'Đúng thì tui duyệt sang bước kế tiếp' (2026-11-26T23:30:55+07:00)",
+  "approved_artifacts": [
+    {
+      "ref": "reuseforge/framing/DOMAIN_PROFILE.json",
+      "sha256": "00f9aa3b61fdce9a69ce88a79cbb1974fa1d63555da30ada79df7caa747c8f83"
+    },
+    {
+      "ref": "reuseforge/framing/PROJECT_BRIEF.md",
+      "sha256": "377f527601ce310fd95e72e907f4e01d03b2d2bd1083dbab12addc69335cf7f3"
+    },
+    {
+      "ref": "reuseforge/framing/REQUIREMENTS.json",
+      "sha256": "487b5367617287379578b47ac6f0b803f4dc27a39896dbe436da18614b3f8d75"
+    },
+    {
+      "ref": "reuseforge/framing/CONSTRAINTS.json",
+      "sha256": "769929b25a338a66e1cab069ab7d3acd70683a4fd73a751c3741438a5c78d8ff"
+    },
+    {
+      "ref": "reuseforge/framing/CAPABILITY_GRAPH.json",
+      "sha256": "d853d09e62d27c938ee3252d37894f6f97a831b8fff51932ffc193730886338a"
+    }
+  ]
+}

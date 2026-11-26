@@ -1,0 +1,46 @@
+{
+  "protocol": "reuseforge/1.0",
+  "project_id": "BILINGUAL-ITEMS-SDV",
+  "hard_constraints": {
+    "runtime_toolchain_platform": [
+      "TargetFramework must be net6.0 matching Stardew Valley 1.6.15.24356 and SMAPI 4.x host.",
+      "Must compile cleanly with Pathoschild.Stardew.ModBuildConfig 4.4.0 and Lib.Harmony 2.4.3.",
+      "Do not modify read-only decompiled reference game source under Stardew_decompilers/."
+    ],
+    "data": [
+      "Never mutate LocalizedContentManager.CurrentLanguageCode or LocalizedContentManager.localizedAssetNames globally.",
+      "Never mutate persistent Item.Name, Item.DisplayName, or saved Quest/Collection fields.",
+      "Preserve spoiler concealment ('???') for locked PowersTab entries, unread Junimo bundle items, and undiscovered CollectionsPage items."
+    ],
+    "license_provenance": [
+      "Any reused third-party font/helper library (e.g., FontStashSharp, BmFont) must carry an OSS license compatible with MIT/SMAPI mod distribution and preserve attribution.",
+      "Custom language assets read from user-installed third-party packs remain read-only at runtime."
+    ],
+    "safety": [
+      "Runtime mod must perform zero network requests.",
+      "External LanguageSources/CP-pack asset paths must be validated against directory traversal ('..') outside pack ContentRoot.",
+      "Never commit or log StardewValleyMCP SharedSecretBase64."
+    ],
+    "resource": [
+      "Font atlases and ContentManager caches must be bounded and properly disposed on LocaleChanged, AssetsInvalidated, and mod unload."
+    ],
+    "deployment": [
+      "Release ZIP must exclude tests, docs, .tools, Stardew_decompilers, and reuseforge control-plane files.",
+      "StardewValley-MCP integration must remain workspace-only under .agents/plugins/stardew-valley-mcp/."
+    ],
+    "interface": [
+      "Must NOT use an IL Transpiler on IClickableMenu.drawHoverText so ModNameTooltip coexistence remains intact.",
+      "Public mod API (IBilingualItemsApi) must expose stable wrapper references across config reloads."
+    ],
+    "organizational": [
+      "Strict Phase 1 + Phase 2 scope lock: NO NPC dialogues, events, festivals, movie posters, letters, secret notes, achievements, skills, professions, or Phase 3 surfaces (Billboard, QuestLog, SpecialOrdersBoard, LibraryMuseum plaque, PondQueryMenu, ShippingMenu, ItemListMenu, MasteryTrackerMenu).",
+      "Follow ReuseForge 1.0 lifecycle gates: no mod source implementation before Gate A, Gate B, and Gate C approvals."
+    ]
+  },
+  "preferences": [
+    "Maximize code reuse of proven core modules from doc/UntranslatedStardew (ItemNameResolver, ItemCacheKey, RawContentProvider, BilingualRunPlanner, SearchMatcher) and TraceContext pattern from doc/ModNameTooltip-main.",
+    "Use StardewXnbHack as primary XNB fixture unpacker for offline tests; keep lybell-art/xnb-js optional.",
+    "Expose per-HUD group toggles and font-size selector cleanly in Generic Mod Config Menu (GMCM).",
+    "Maintain SOLID separation and TDD-ready interfaces between resolution, font rendering, and Harmony HUD patches."
+  ]
+}
