@@ -155,4 +155,29 @@ public sealed class RunPlannerAndScopeTests
         Assert.Equal(0f, plan.Runs[0].Offset.Y);
         Assert.Equal(6f, plan.Runs[1].Offset.Y);
     }
+
+    [Fact]
+    public void ResolveSecondaryScale_SupportsSmallMatchPrimaryAndLargeOptically()
+    {
+        var primary = new MockFontHandle("Primary", 36, 10f, "A", new FontOpticalMetrics(4f, 28f)); // VisualHeight = 24
+        var crispSmall = new MockFontHandle("CrispSmall", 24, 8f, "A", new FontOpticalMetrics(3f, 21f)); // VisualHeight = 18 (0.75x -> crisp 1f)
+        var tallerSecondary = new MockFontHandle("Taller", 40, 10f, "A", new FontOpticalMetrics(4f, 34f)); // VisualHeight = 30
+        var shorterSecondary = new MockFontHandle("Shorter", 28, 9f, "A", new FontOpticalMetrics(3f, 23f)); // VisualHeight = 20
+
+        // Small: crisp SmallFont stays 1f; tall secondary scales down to 0.78x
+        Assert.Equal(1f, BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Small, primary, crispSmall, isDialogue: true));
+        Assert.Equal(0.78f, BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Small, primary, primary, isDialogue: true), precision: 3);
+
+        // MatchPrimary: matched stays 1f; taller (30 vs 24 -> 0.80f) downscales; shorter (20 vs 24 -> 1.20f) upscales
+        Assert.Equal(1f, BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.MatchPrimary, primary, primary, isDialogue: true));
+        Assert.Equal(0.80f, BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.MatchPrimary, primary, tallerSecondary, isDialogue: true), precision: 3);
+        Assert.Equal(1.20f, BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.MatchPrimary, primary, shorterSecondary, isDialogue: true), precision: 3);
+
+        // Large: identical height upscales to 1.22x
+        Assert.Equal(1.22f, BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Large, primary, primary, isDialogue: true), precision: 3);
+
+        // Non-dialogue small surfaces always stay 1f
+        Assert.Equal(1f, BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Large, primary, primary, isDialogue: false));
+        Assert.Equal(1f, BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.MatchPrimary, primary, tallerSecondary, isDialogue: false));
+    }
 }

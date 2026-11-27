@@ -7,7 +7,7 @@
   "gmcm.secondary-first.name": "Đặt tên phụ lên trên",
   "gmcm.secondary-first.tooltip": "Hiển thị tên phụ ở dòng trên, tên chính ở dòng dưới.",
   "gmcm.secondary-size.name": "Cỡ chữ dòng phụ",
-  "gmcm.secondary-size.tooltip": "Cỡ chữ dùng để vẽ dòng tên phụ (Small hoặc Dialogue).",
+  "gmcm.secondary-size.tooltip": "Chọn cỡ chữ dòng phụ so với ngôn ngữ chính (Nhỏ, Bằng ngôn ngữ chính hoặc Lớn).",
   "gmcm.diacritic-search.name": "Tìm kiếm không phân biệt dấu",
   "gmcm.diacritic-search.tooltip": "Bỏ qua dấu tiếng Việt và nhận diện 'đ'/'Đ' như 'd'/'D' khi lọc vật phẩm.",
 
@@ -15,6 +15,7 @@
   "gmcm.custom-font.name": "Đường dẫn font phụ tùy chỉnh",
   "gmcm.custom-font.tooltip": "Đường dẫn tùy chọn tới tệp .ttf, .otf hoặc .fnt cho ngôn ngữ phụ.",
 
-  "gmcm.size.small": "Nhỏ (Small)",
-  "gmcm.size.dialogue": "Lớn (Dialogue)"
+  "gmcm.size.small": "Nhỏ",
+  "gmcm.size.match-primary": "Bằng ngôn ngữ chính",
+  "gmcm.size.large": "Lớn"
 }

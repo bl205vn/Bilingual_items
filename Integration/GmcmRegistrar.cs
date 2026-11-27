@@ -49,15 +49,25 @@ public sealed class GmcmRegistrar
         var sources = _catalog.GetAvailableSources();
         var displayById = sources.ToDictionary(s => s.Id.Value, s => s.DisplayName, StringComparer.OrdinalIgnoreCase);
 
-        string currentCanonical = SourceId.Parse(_getConfig().SecondaryLanguage).Value;
+        SourceId parsedCurrent = SourceId.Parse(_getConfig().SecondaryLanguage);
+        string currentCanonical = IsUnsupportedVanilla(parsedCurrent) ? SourceId.VanillaDefault.Value : parsedCurrent.Value;
         string[] secondaryAllowed = BuildSecondaryChoices(sources, currentCanonical);
-        string[] sizeAllowed = new[] { nameof(SecondaryFontSizeMode.Small), nameof(SecondaryFontSizeMode.Dialogue) };
+        string[] sizeAllowed = new[]
+        {
+            nameof(SecondaryFontSizeMode.Small),
+            nameof(SecondaryFontSizeMode.MatchPrimary),
+            nameof(SecondaryFontSizeMode.Large)
+        };
 
         gmcm.AddSectionTitle(_manifest, () => _t("gmcm.section.general"));
 
         gmcm.AddTextOption(
             _manifest,
-            () => SourceId.Parse(_getConfig().SecondaryLanguage).Value,
+            () =>
+            {
+                SourceId current = SourceId.Parse(_getConfig().SecondaryLanguage);
+                return IsUnsupportedVanilla(current) ? SourceId.VanillaDefault.Value : current.Value;
+            },
             v => _getConfig().SecondaryLanguage = v,
             () => _t("gmcm.secondary-language.name"),
             () => _t("gmcm.secondary-language.tooltip"),
@@ -83,15 +93,23 @@ public sealed class GmcmRegistrar
             () => _getConfig().SecondaryFontSize.ToString(),
             v =>
             {
-                if (Enum.TryParse<SecondaryFontSizeMode>(v, ignoreCase: true, out var parsed))
+                if (v != null && v.Trim().Equals("Dialogue", StringComparison.OrdinalIgnoreCase))
+                    _getConfig().SecondaryFontSize = SecondaryFontSizeMode.Large;
+                else if (Enum.TryParse<SecondaryFontSizeMode>(v, ignoreCase: true, out var parsed)
+                         && Enum.IsDefined(typeof(SecondaryFontSizeMode), parsed))
                     _getConfig().SecondaryFontSize = parsed;
             },
             () => _t("gmcm.secondary-size.name"),
             () => _t("gmcm.secondary-size.tooltip"),
             allowedValues: sizeAllowed,
-            formatAllowedValue: v => v.Equals(nameof(SecondaryFontSizeMode.Dialogue), StringComparison.OrdinalIgnoreCase)
-                ? _t("gmcm.size.dialogue")
-                : _t("gmcm.size.small"));
+            formatAllowedValue: v =>
+            {
+                if (v.Equals(nameof(SecondaryFontSizeMode.MatchPrimary), StringComparison.OrdinalIgnoreCase))
+                    return _t("gmcm.size.match-primary");
+                if (v.Equals(nameof(SecondaryFontSizeMode.Large), StringComparison.OrdinalIgnoreCase))
+                    return _t("gmcm.size.large");
+                return _t("gmcm.size.small");
+            });
 
         gmcm.AddBoolOption(
             _manifest,
@@ -110,11 +128,18 @@ public sealed class GmcmRegistrar
             () => _t("gmcm.custom-font.tooltip"));
     }
 
+    private static bool IsUnsupportedVanilla(SourceId id) =>
+        id.Kind == SourceKind.VanillaLocale && !SourceId.IsBuiltInLanguage(id.LanguageCode);
+
     private static string[] BuildSecondaryChoices(IReadOnlyList<SourceDescriptor> sources, string current)
     {
         var choices = sources.Select(s => s.Id.Value).ToList();
-        if (!string.IsNullOrWhiteSpace(current) && !choices.Contains(current, StringComparer.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(current)
+            && !IsUnsupportedVanilla(SourceId.Parse(current))
+            && !choices.Contains(current, StringComparer.OrdinalIgnoreCase))
+        {
             choices.Add(current);
+        }
         return choices.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 }

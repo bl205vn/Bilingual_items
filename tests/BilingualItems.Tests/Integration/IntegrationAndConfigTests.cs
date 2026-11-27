@@ -29,6 +29,7 @@ public sealed class IntegrationAndConfigTests
     private sealed class FakeGmcmApi : IGenericModConfigMenuApi
     {
         public List<string> RegisteredFields { get; } = new();
+        public Dictionary<string, string[]?> TextAllowedValues { get; } = new();
         public Action? ResetCallback { get; private set; }
         public Action? SaveCallback { get; private set; }
 
@@ -41,7 +42,12 @@ public sealed class IntegrationAndConfigTests
         public void AddSectionTitle(IManifest mod, Func<string> text, Func<string>? tooltip = null) => RegisteredFields.Add("section:" + text());
         public void AddParagraph(IManifest mod, Func<string> text) { }
         public void AddBoolOption(IManifest mod, Func<bool> getValue, Action<bool> setValue, Func<string> name, Func<string>? tooltip = null, string? fieldId = null) => RegisteredFields.Add("bool:" + name());
-        public void AddTextOption(IManifest mod, Func<string> getValue, Action<string> setValue, Func<string> name, Func<string>? tooltip = null, string[]? allowedValues = null, Func<string, string>? formatAllowedValue = null, string? fieldId = null) => RegisteredFields.Add("text:" + name());
+        public void AddTextOption(IManifest mod, Func<string> getValue, Action<string> setValue, Func<string> name, Func<string>? tooltip = null, string[]? allowedValues = null, Func<string, string>? formatAllowedValue = null, string? fieldId = null)
+        {
+            string key = name();
+            RegisteredFields.Add("text:" + key);
+            TextAllowedValues[key] = allowedValues;
+        }
         public void AddNumberOption(IManifest mod, Func<int> getValue, Action<int> setValue, Func<string> name, Func<string>? tooltip = null, int? min = null, int? max = null, int? interval = null, Func<int, string>? formatValue = null, string? fieldId = null) { }
         public void AddKeybind(IManifest mod, Func<SButton> getValue, Action<SButton> setValue, Func<string> name, Func<string>? tooltip = null, string? fieldId = null) { }
         public void OnFieldChanged(IManifest mod, Action<string, object> onChange) { }
@@ -52,7 +58,7 @@ public sealed class IntegrationAndConfigTests
     public void GmcmRegistrar_RegistersAllOptionsAndAppliesResetAndSaveLive()
     {
         using var catalog = new SourceCatalog(null, string.Empty);
-        var config = new ModConfig { SecondaryFirst = true, HideDuplicateNames = false };
+        var config = new ModConfig { SecondaryFirst = true, HideDuplicateNames = false, SecondaryLanguage = "vanilla:th" };
         int saveCount = 0;
 
         var registrar = new GmcmRegistrar(
@@ -71,10 +77,33 @@ public sealed class IntegrationAndConfigTests
         Assert.Contains("text:gmcm.secondary-size.name", fakeGmcm.RegisteredFields);
         Assert.Contains("bool:gmcm.diacritic-search.name", fakeGmcm.RegisteredFields);
 
+        Assert.DoesNotContain("vanilla:th", fakeGmcm.TextAllowedValues["gmcm.secondary-language.name"]!, StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(
+            new[] { "Small", "MatchPrimary", "Large" },
+            fakeGmcm.TextAllowedValues["gmcm.secondary-size.name"]);
+
         fakeGmcm.ResetCallback?.Invoke();
         Assert.False(config.SecondaryFirst);
         Assert.Equal("default", config.SecondaryLanguage);
         Assert.Equal(1, saveCount);
+    }
+
+    [Fact]
+    public void ModConfig_MigrateLegacyConfigJson_UpgradesDialogueAndUnsupportedThaiSafely()
+    {
+        string legacyJson = "{\"SecondaryFontSize\":\"Dialogue\",\"SecondaryLanguage\":\"vanilla:th\"}";
+        string migrated = ModConfig.MigrateLegacyConfigJson(legacyJson, out bool changed);
+
+        Assert.True(changed);
+        Assert.Contains("\"Large\"", migrated);
+        Assert.Contains("\"default\"", migrated);
+        Assert.DoesNotContain("\"Dialogue\"", migrated, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"vanilla:th\"", migrated, StringComparison.OrdinalIgnoreCase);
+
+        string currentJson = "{\"SecondaryFontSize\":\"MatchPrimary\",\"SecondaryLanguage\":\"vanilla:ja\"}";
+        string unchanged = ModConfig.MigrateLegacyConfigJson(currentJson, out bool changedSecond);
+        Assert.False(changedSecond);
+        Assert.Equal(currentJson, unchanged);
     }
 
     [Fact]

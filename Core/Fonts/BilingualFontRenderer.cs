@@ -41,7 +41,9 @@ public static class BilingualFontRenderer
         {
             IBilingualFontHandle primary = manager.GetPrimaryHandle(font);
             IBilingualFontHandle? secondary = manager.GetSecondaryHandle(font);
-            TextRunPlan? plan = BilingualRunPlanner.Plan(text, primary, secondary, ResolveSecondaryScale(manager));
+            bool isDialogue = BilingualFontManager.IsDialogueFont(font);
+            float secondaryScale = ResolveSecondaryScale(manager.SecondaryFontSize, primary, secondary, isDialogue);
+            TextRunPlan? plan = BilingualRunPlanner.Plan(text, primary, secondary, secondaryScale);
             if (plan == null)
                 return false;
 
@@ -88,7 +90,9 @@ public static class BilingualFontRenderer
         {
             IBilingualFontHandle primary = manager.GetPrimaryHandle(font);
             IBilingualFontHandle? secondary = manager.GetSecondaryHandle(font);
-            plan = BilingualRunPlanner.Plan(text, primary, secondary, ResolveSecondaryScale(manager));
+            bool isDialogue = BilingualFontManager.IsDialogueFont(font);
+            float secondaryScale = ResolveSecondaryScale(manager.SecondaryFontSize, primary, secondary, isDialogue);
+            plan = BilingualRunPlanner.Plan(text, primary, secondary, secondaryScale);
         }
         finally
         {
@@ -140,6 +144,45 @@ public static class BilingualFontRenderer
         return TryDrawString(spriteBatch, font, text.ToString(), position, color, rotation, origin, scale, effects, layerDepth);
     }
 
-    private static float ResolveSecondaryScale(BilingualFontManager manager) =>
-        manager.SecondaryFontSize == SecondaryFontSizeMode.Small ? 1f : 1f;
+    internal static float ResolveSecondaryScale(
+        SecondaryFontSizeMode mode,
+        IBilingualFontHandle primary,
+        IBilingualFontHandle? secondary,
+        bool isDialogue)
+    {
+        if (!isDialogue || secondary == null || secondary is TrueTypeFontHandle)
+            return 1f;
+
+        float pH = primary.OpticalMetrics.VisualHeight;
+        float sH = secondary.OpticalMetrics.VisualHeight;
+        if (pH <= 0.5f || sH <= 0.5f)
+            return mode == SecondaryFontSizeMode.Large ? 1.20f : 1f;
+
+        switch (mode)
+        {
+            case SecondaryFontSizeMode.Small:
+            {
+                float ratio = sH / pH;
+                if (ratio >= 0.68f && ratio <= 0.86f)
+                    return 1f;
+                return Math.Clamp((pH * 0.78f) / sH, 0.65f, 1.0f);
+            }
+            case SecondaryFontSizeMode.MatchPrimary:
+            {
+                float raw = pH / sH;
+                if (MathF.Abs(raw - 1f) <= 0.06f)
+                    return 1f;
+                return Math.Clamp(raw, 0.72f, 1.28f);
+            }
+            case SecondaryFontSizeMode.Large:
+            {
+                float ratio = sH / pH;
+                if (ratio >= 1.16f && ratio <= 1.28f)
+                    return 1f;
+                return Math.Clamp((pH * 1.22f) / sH, 1.05f, 1.35f);
+            }
+            default:
+                return 1f;
+        }
+    }
 }

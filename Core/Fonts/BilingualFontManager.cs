@@ -85,8 +85,8 @@ public sealed class BilingualFontManager : IDisposable
             return testHandle;
 
         // For tooltip bold titles (isDialogue == true), honor SecondaryFontSizeMode so Small uses SmallFont
-        // and Dialogue uses DialogueFont. For small-font surfaces, keep SmallFont so narrow slots don't blow up.
-        FontRoleKind targetRole = (isDialogue && _fontSizeMode == SecondaryFontSizeMode.Dialogue)
+        // and MatchPrimary/Large use DialogueFont. For small-font surfaces, keep SmallFont so narrow slots don't blow up.
+        FontRoleKind targetRole = (isDialogue && _fontSizeMode != SecondaryFontSizeMode.Small)
             ? FontRoleKind.DialogueFont
             : FontRoleKind.SmallFont;
 
@@ -162,7 +162,9 @@ public sealed class BilingualFontManager : IDisposable
     private IBilingualFontHandle? LoadHandle(FontRoleKind role, SpriteFont referencePrimary)
     {
         float targetPixelSize = role == FontRoleKind.DialogueFont
-            ? Math.Max(28f, referencePrimary.LineSpacing * 1.0f)
+            ? (_fontSizeMode == SecondaryFontSizeMode.Large
+                ? Math.Max(30f, referencePrimary.LineSpacing * 1.20f)
+                : Math.Max(24f, referencePrimary.LineSpacing * 0.96f))
             : Math.Max(18f, (Game1.smallFont?.LineSpacing ?? 24) * 0.92f);
 
         if (!string.IsNullOrWhiteSpace(_customFontPath) && File.Exists(_customFontPath))

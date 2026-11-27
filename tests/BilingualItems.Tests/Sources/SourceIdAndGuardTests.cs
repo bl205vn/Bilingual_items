@@ -81,4 +81,15 @@ public sealed class SourceIdAndGuardTests
             Directory.Delete(tempMod, recursive: true);
         }
     }
+
+    [Fact]
+    public void EnumerateBuiltInLocaleCodes_ExcludesUnsupportedThaiAndContains13SupportedLocales()
+    {
+        string[] codes = SourceId.EnumerateBuiltInLocaleCodes().ToArray();
+
+        Assert.DoesNotContain("th", codes, StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(13, codes.Length);
+        foreach (string code in codes)
+            Assert.True(SourceId.IsBuiltInLanguage(code));
+    }
 }

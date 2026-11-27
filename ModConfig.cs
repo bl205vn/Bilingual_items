@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
 namespace BilingualItems;
 
 /// <summary>
@@ -6,7 +9,8 @@ namespace BilingualItems;
 public enum SecondaryFontSizeMode
 {
     Small = 0,
-    Dialogue = 1
+    MatchPrimary = 1,
+    Large = 2
 }
 
 /// <summary>
@@ -60,4 +64,57 @@ public sealed class ModConfig
     /// Hide the secondary line when normalized primary and secondary names match identically.
     /// </summary>
     public bool HideDuplicateNames { get; set; } = true;
+
+    /// <summary>
+    /// Migrates legacy config values ("Dialogue" -> "Large", "vanilla:th"/"th" -> "default") before SMAPI reads config.json.
+    /// </summary>
+    internal static string MigrateLegacyConfigJson(string rawJson, out bool changed)
+    {
+        changed = false;
+        if (string.IsNullOrWhiteSpace(rawJson))
+            return rawJson;
+
+        try
+        {
+            JsonNode? root = JsonNode.Parse(
+                rawJson,
+                documentOptions: new JsonDocumentOptions
+                {
+                    CommentHandling = JsonCommentHandling.Skip,
+                    AllowTrailingCommas = true
+                });
+
+            if (root is not JsonObject obj)
+                return rawJson;
+
+            if (obj["SecondaryFontSize"] is JsonValue sizeVal
+                && sizeVal.TryGetValue<string>(out string? sizeStr)
+                && sizeStr.Trim().Equals("Dialogue", StringComparison.OrdinalIgnoreCase))
+            {
+                obj["SecondaryFontSize"] = nameof(SecondaryFontSizeMode.Large);
+                changed = true;
+            }
+
+            if (obj["SecondaryLanguage"] is JsonValue langVal
+                && langVal.TryGetValue<string>(out string? langStr))
+            {
+                string trimmed = langStr.Trim();
+                if (trimmed.Equals("vanilla:th", StringComparison.OrdinalIgnoreCase)
+                    || trimmed.Equals("th", StringComparison.OrdinalIgnoreCase))
+                {
+                    obj["SecondaryLanguage"] = "default";
+                    changed = true;
+                }
+            }
+
+            return changed
+                ? obj.ToJsonString(new JsonSerializerOptions { WriteIndented = true })
+                : rawJson;
+        }
+        catch (JsonException)
+        {
+            changed = false;
+            return rawJson;
+        }
+    }
 }

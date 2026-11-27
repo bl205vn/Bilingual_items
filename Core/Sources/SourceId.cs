@@ -158,7 +158,7 @@ public readonly record struct SourceId
             : null;
 
     public static IEnumerable<string> EnumerateBuiltInLocaleCodes() =>
-        new[] { "default", "en", "ja", "ru", "zh", "pt", "es", "de", "th", "fr", "ko", "it", "tr", "hu" };
+        new[] { "default", "en", "ja", "ru", "zh", "pt", "es", "de", "fr", "ko", "it", "tr", "hu" };
 
     public override string ToString() => Value;
 }

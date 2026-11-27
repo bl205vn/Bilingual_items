@@ -27,6 +27,7 @@ public sealed class ModEntry : Mod, IDisposable
 
     public override void Entry(IModHelper helper)
     {
+        MigrateLegacyConfigFile(helper);
         _config = helper.ReadConfig<ModConfig>();
         string gameContentRoot = Path.Combine(Constants.GamePath, "Content");
 
@@ -147,6 +148,25 @@ public sealed class ModEntry : Mod, IDisposable
             SourceId.Parse(_config.SecondaryLanguage),
             _config.SecondaryFontSize,
             ResolveCustomFontPath(_config.CustomSecondaryFontPath));
+    }
+
+    private void MigrateLegacyConfigFile(IModHelper helper)
+    {
+        try
+        {
+            string configPath = Path.Combine(helper.DirectoryPath, "config.json");
+            if (!File.Exists(configPath))
+                return;
+
+            string raw = File.ReadAllText(configPath);
+            string migrated = ModConfig.MigrateLegacyConfigJson(raw, out bool changed);
+            if (changed)
+                File.WriteAllText(configPath, migrated);
+        }
+        catch (Exception ex)
+        {
+            Monitor.Log($"Failed migrating legacy config.json values: {ex.Message}", LogLevel.Warn);
+        }
     }
 
     private string ResolveCustomFontPath(string? configuredPath)

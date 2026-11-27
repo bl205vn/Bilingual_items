@@ -7,7 +7,7 @@
   "gmcm.secondary-first.name": "Secondary Name First",
   "gmcm.secondary-first.tooltip": "Place the secondary name above the primary name.",
   "gmcm.secondary-size.name": "Secondary Font Size",
-  "gmcm.secondary-size.tooltip": "Font size role used when drawing the secondary line.",
+  "gmcm.secondary-size.tooltip": "Choose the secondary line size relative to the primary font (Small, Match Primary, or Large).",
   "gmcm.diacritic-search.name": "Diacritic-Insensitive Search",
   "gmcm.diacritic-search.tooltip": "Ignore accents and match Vietnamese 'đ'/'Đ' as 'd'/'D' when filtering.",
 
@@ -16,5 +16,6 @@
   "gmcm.custom-font.tooltip": "Optional .ttf, .otf, or .fnt font file path for the secondary language.",
 
   "gmcm.size.small": "Small",
-  "gmcm.size.dialogue": "Dialogue"
+  "gmcm.size.match-primary": "Match Primary",
+  "gmcm.size.large": "Large"
 }
