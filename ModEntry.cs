@@ -136,6 +136,7 @@ public sealed class ModEntry : Mod, IDisposable
         BilingualRenderScope.Reset();
         BilingualStringTracker.Clear();
         BilingualRunPlanner.ClearCache();
+        PipelineA_TooltipPatch.InvalidateCaches();
         Optional_QuestLogObjectivePatch.InvalidateCaches();
         PipelineC_CarpenterMenuPatch.InvalidateCaches();
         PipelineC_CraftingRecipePatch.InvalidateCaches();
@@ -153,6 +154,7 @@ public sealed class ModEntry : Mod, IDisposable
         {
             _catalog?.Invalidate();
             _itemResolver?.InvalidateCache();
+            PipelineA_TooltipPatch.InvalidateCaches();
             Optional_QuestLogObjectivePatch.InvalidateCaches();
             PipelineC_CarpenterMenuPatch.InvalidateCaches();
             PipelineC_CraftingRecipePatch.InvalidateCaches();
@@ -191,6 +193,7 @@ public sealed class ModEntry : Mod, IDisposable
     private void SaveAndApplyConfig()
     {
         Helper.WriteConfig(_config);
+        PipelineA_TooltipPatch.InvalidateCaches();
         Optional_QuestLogObjectivePatch.InvalidateCaches();
         PipelineC_CarpenterMenuPatch.InvalidateCaches();
         PipelineC_CraftingRecipePatch.InvalidateCaches();

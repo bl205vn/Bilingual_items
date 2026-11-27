@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.RegularExpressions;
 using BilingualItems.Core.Fonts;
@@ -21,6 +22,21 @@ namespace BilingualItems.Patches;
 public static class PipelineA_TooltipPatch
 {
     private static readonly Regex CountSuffixRegex = new(@"(\s+x\d+)$", RegexOptions.Compiled);
+    private const int MaxBarterMemoEntries = 128;
+
+    private readonly record struct BarterMemoKey(
+        string ItemId,
+        int Amount,
+        string LiveLocale,
+        string SecondaryLang,
+        bool FallbackToEn,
+        bool HideDuplicates,
+        int FontMode,
+        int FontGeneration);
+
+    private static readonly ConcurrentDictionary<BarterMemoKey, List<(string VanillaKey, StructuredTextComposition Comp)>> BarterCache = new();
+
+    public static void InvalidateCaches() => BarterCache.Clear();
 
     private static IItemNameResolver? _resolver;
     private static Func<ModConfig>? _getConfig;
@@ -108,13 +124,43 @@ public static class PipelineA_TooltipPatch
             string.IsNullOrWhiteSpace(extraItemToShowIndex))
             return;
 
+        string liveLocale = _getLiveLocale?.Invoke() ?? "en";
+        int fontGen = BilingualFontManager.Instance?.FlushAndGetGeneration() ?? 0;
+        var memoKey = new BarterMemoKey(
+            extraItemToShowIndex,
+            extraItemToShowAmount,
+            liveLocale,
+            cfg.SecondaryLanguage ?? string.Empty,
+            cfg.FallbackToVanillaEnglish,
+            cfg.HideDuplicateNames,
+            (int)cfg.SecondaryFontSize,
+            fontGen);
+
+        if (!BarterCache.TryGetValue(memoKey, out List<(string VanillaKey, StructuredTextComposition Comp)>? cached))
+        {
+            cached = BuildBarterCacheEntries(extraItemToShowIndex, extraItemToShowAmount, cfg);
+            if (BarterCache.Count >= MaxBarterMemoEntries)
+                BarterCache.Clear();
+            BarterCache[memoKey] = cached;
+        }
+
+        for (int i = 0; i < cached.Count; i++)
+            BilingualRenderScope.RegisterScopedSubstitution(cached[i].VanillaKey, cached[i].Comp);
+    }
+
+    private static List<(string VanillaKey, StructuredTextComposition Comp)> BuildBarterCacheEntries(
+        string extraItemToShowIndex,
+        int extraItemToShowAmount,
+        ModConfig cfg)
+    {
+        var entries = new List<(string VanillaKey, StructuredTextComposition Comp)>(2);
         SourceId secSource = SourceId.Parse(cfg.SecondaryLanguage);
-        string? secondaryName = _resolver.ResolveById(extraItemToShowIndex, secSource);
+        string? secondaryName = _resolver!.ResolveById(extraItemToShowIndex, secSource);
         if (string.IsNullOrWhiteSpace(secondaryName) && cfg.FallbackToVanillaEnglish && !secSource.IsBaseOrEnglish)
             secondaryName = _resolver.ResolveById(extraItemToShowIndex, SourceId.VanillaEnglish);
 
         if (string.IsNullOrWhiteSpace(secondaryName))
-            return;
+            return entries;
 
         // 1. Vanilla sizing path uses "(O)" + extraItemToShowIndex with Lexicon.makePlural when amount > 1
         var sizeData = ItemRegistry.GetDataOrErrorItem("(O)" + extraItemToShowIndex);
@@ -124,7 +170,7 @@ public static class PipelineA_TooltipPatch
                 ? SafeLexiconMakePlural(sizeData.DisplayName)
                 : sizeData.DisplayName;
             if (!cfg.HideDuplicateNames || !ItemNameResolver.AreEquivalentNames(sizeObjName, secondaryName))
-                RegisterSingleBarterVariant(extraItemToShowAmount, sizeObjName, secondaryName);
+                TryAddBarterVariant(entries, extraItemToShowAmount, sizeObjName, secondaryName);
         }
 
         // 2. Vanilla draw path uses extraItemToShowIndex directly (singular)
@@ -132,8 +178,10 @@ public static class PipelineA_TooltipPatch
         if (drawData != null && !drawData.IsErrorItem && !string.IsNullOrWhiteSpace(drawData.DisplayName))
         {
             if (!cfg.HideDuplicateNames || !ItemNameResolver.AreEquivalentNames(drawData.DisplayName, secondaryName))
-                RegisterSingleBarterVariant(extraItemToShowAmount, drawData.DisplayName, secondaryName);
+                TryAddBarterVariant(entries, extraItemToShowAmount, drawData.DisplayName, secondaryName);
         }
+
+        return entries;
     }
 
     public static StructuredTextComposition? BuildBarterComposition(string fullReq, string primaryDisplay, string secondaryName)
@@ -150,8 +198,8 @@ public static class PipelineA_TooltipPatch
 
         if (string.IsNullOrWhiteSpace(suffix))
         {
-            // Wrap secondary item name onto its own line without parentheses so narrow barter boxes stay clean
-            // and apply slight upward shift + bottom padding so line 3 clears the vanilla box border cleanly.
+            // Wrap secondary item name onto its own line without parentheses and compact height (~98-102px)
+            // so vanilla's right-column icon (boxTop + 16) sits visually centered vertically without a SpriteBatch hook.
             string firstChunk = prefix + primaryDisplay;
             string secondChunk = secondaryName.Trim();
             return new StructuredTextComposition(
@@ -162,9 +210,10 @@ public static class PipelineA_TooltipPatch
                     new(firstChunk.Length + 1, secondChunk.Length, FontRole.Secondary)
                 })
             {
-                DrawOffsetY = -4f,
-                InterLinePadOverride = 3f,
-                ExtraBottomPadding = 12f
+                DrawOffsetY = -6f,
+                InterLinePadOverride = 1f,
+                SecondaryScaleFactor = 0.88f,
+                ExtraBottomPadding = 4f
             };
         }
 
@@ -204,7 +253,11 @@ public static class PipelineA_TooltipPatch
         }
     }
 
-    private static void RegisterSingleBarterVariant(int amount, string primaryDisplay, string secondaryName)
+    private static void TryAddBarterVariant(
+        List<(string VanillaKey, StructuredTextComposition Comp)> entries,
+        int amount,
+        string primaryDisplay,
+        string secondaryName)
     {
         if (Game1.content == null)
             return;
@@ -214,7 +267,14 @@ public static class PipelineA_TooltipPatch
             string fullReq = Game1.content.LoadString("Strings\\UI:ItemHover_Requirements", amount, primaryDisplay);
             StructuredTextComposition? comp = BuildBarterComposition(fullReq, primaryDisplay, secondaryName);
             if (comp != null)
-                BilingualRenderScope.RegisterScopedSubstitution(fullReq, comp);
+            {
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    if (string.Equals(entries[i].VanillaKey, fullReq, StringComparison.Ordinal))
+                        return;
+                }
+                entries.Add((fullReq, comp));
+            }
         }
         catch { /* headless tests without Game1.content */ }
     }

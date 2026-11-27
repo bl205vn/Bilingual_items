@@ -2,6 +2,8 @@ namespace BilingualItems.Core.Fonts;
 
 public readonly record struct RoleSpan(int Start, int Length, FontRole Role);
 
+public readonly record struct RubyAnnotation(int BaseStart, int BaseLength, string GlossText, FontRole GlossRole);
+
 /// <summary>
 /// Describes a composed bilingual string with explicit <see cref="RoleSpan"/> boundaries,
 /// allowing fixed-role rendering even when primary and secondary share ASCII characters.
@@ -28,6 +30,12 @@ public sealed class StructuredTextComposition
 
     /// <summary>Optional character ranges treated as unbreakable phrase tokens during word-wrapping.</summary>
     public IReadOnlyList<(int Start, int Length)>? AtomicPhraseRanges { get; init; }
+
+    /// <summary>Optional ruby gloss annotations drawn directly beneath (or aligned with) base spans.</summary>
+    public IReadOnlyList<RubyAnnotation>? RubyAnnotations { get; init; }
+
+    /// <summary>When true, requests the explicit secondary DialogueFont handle even under Small font-size mode.</summary>
+    public bool UseExplicitDialogueSecondary { get; init; }
 
     public StructuredTextComposition(string fullText, IReadOnlyList<RoleSpan> spans)
     {

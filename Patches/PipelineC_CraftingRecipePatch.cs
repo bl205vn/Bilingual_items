@@ -206,15 +206,26 @@ public static class PipelineC_CraftingRecipePatch
             if (manager != null && font != null)
             {
                 IBilingualFontHandle primaryHandle = manager.GetPrimaryHandle(font);
-                IBilingualFontHandle? secondaryHandle = manager.GetSecondaryHandle(font);
-                bool isDialogue = BilingualFontManager.IsDialogueFont(font);
+                bool forceDialogue = composition.UseExplicitDialogueSecondary;
+                IBilingualFontHandle? secondaryHandle = forceDialogue
+                    ? manager.GetSecondaryHandleForRole(FontRoleKind.DialogueFont, font)
+                    : manager.GetSecondaryHandle(font);
+                bool isDialogue = forceDialogue || BilingualFontManager.IsDialogueFont(font);
                 float secondaryScale = BilingualFontRenderer.ResolveSecondaryScale(
                     manager.SecondaryFontSize,
                     primaryHandle,
                     secondaryHandle,
                     isDialogue);
 
-                TextRunPlan? plan = BilingualRunPlanner.PlanComposition(composition, primaryHandle, secondaryHandle, secondaryScale);
+                IBilingualFontHandle? rubyPrimary = composition.RubyAnnotations is { Count: > 0 } ? manager.GetPrimarySmallHandle() : null;
+                IBilingualFontHandle? rubySecondary = composition.RubyAnnotations is { Count: > 0 } ? manager.GetSecondarySmallHandle(font) : null;
+                TextRunPlan? plan = BilingualRunPlanner.PlanComposition(
+                    composition,
+                    primaryHandle,
+                    secondaryHandle,
+                    secondaryScale,
+                    rubyPrimary,
+                    rubySecondary);
                 if (plan != null)
                 {
                     float h = useVisualHeight && plan.VisualHeight > 0f ? plan.VisualHeight : plan.TotalSize.Y;

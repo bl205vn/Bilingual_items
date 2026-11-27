@@ -41,11 +41,17 @@ public static class BilingualFontRenderer
         IsMeasuring.Value = true;
         try
         {
+            BilingualStringTracker.ResolveEffectiveText(text, out StructuredTextComposition? resolvedComp);
             IBilingualFontHandle primary = manager.GetPrimaryHandle(font);
-            IBilingualFontHandle? secondary = manager.GetSecondaryHandle(font);
-            bool isDialogue = BilingualFontManager.IsDialogueFont(font);
+            bool forceDialogue = resolvedComp?.UseExplicitDialogueSecondary == true;
+            IBilingualFontHandle? secondary = forceDialogue
+                ? manager.GetSecondaryHandleForRole(Core.Sources.FontRoleKind.DialogueFont, font)
+                : manager.GetSecondaryHandle(font);
+            bool isDialogue = forceDialogue || BilingualFontManager.IsDialogueFont(font);
             float secondaryScale = ResolveSecondaryScale(manager.SecondaryFontSize, primary, secondary, isDialogue);
-            TextRunPlan? plan = BilingualRunPlanner.Plan(text, primary, secondary, secondaryScale);
+            IBilingualFontHandle? rubyPrimary = resolvedComp?.RubyAnnotations is { Count: > 0 } ? manager.GetPrimarySmallHandle() : null;
+            IBilingualFontHandle? rubySecondary = resolvedComp?.RubyAnnotations is { Count: > 0 } ? manager.GetSecondarySmallHandle(font) : null;
+            TextRunPlan? plan = BilingualRunPlanner.Plan(text, primary, secondary, secondaryScale, rubyPrimary, rubySecondary);
             if (plan == null)
                 return false;
 
@@ -92,11 +98,17 @@ public static class BilingualFontRenderer
         IsMeasuring.Value = true;
         try
         {
+            BilingualStringTracker.ResolveEffectiveText(text, out StructuredTextComposition? resolvedComp);
             IBilingualFontHandle primary = manager.GetPrimaryHandle(font);
-            IBilingualFontHandle? secondary = manager.GetSecondaryHandle(font);
-            bool isDialogue = BilingualFontManager.IsDialogueFont(font);
+            bool forceDialogue = resolvedComp?.UseExplicitDialogueSecondary == true;
+            IBilingualFontHandle? secondary = forceDialogue
+                ? manager.GetSecondaryHandleForRole(Core.Sources.FontRoleKind.DialogueFont, font)
+                : manager.GetSecondaryHandle(font);
+            bool isDialogue = forceDialogue || BilingualFontManager.IsDialogueFont(font);
             float secondaryScale = ResolveSecondaryScale(manager.SecondaryFontSize, primary, secondary, isDialogue);
-            plan = BilingualRunPlanner.Plan(text, primary, secondary, secondaryScale);
+            IBilingualFontHandle? rubyPrimary = resolvedComp?.RubyAnnotations is { Count: > 0 } ? manager.GetPrimarySmallHandle() : null;
+            IBilingualFontHandle? rubySecondary = resolvedComp?.RubyAnnotations is { Count: > 0 } ? manager.GetSecondarySmallHandle(font) : null;
+            plan = BilingualRunPlanner.Plan(text, primary, secondary, secondaryScale, rubyPrimary, rubySecondary);
         }
         finally
         {
@@ -111,8 +123,10 @@ public static class BilingualFontRenderer
         IsRendering.Value = true;
         try
         {
-            foreach (FontTextRun run in plan.Runs)
+            IReadOnlyList<FontTextRun> runs = plan.Runs;
+            for (int i = 0; i < runs.Count; i++)
             {
+                FontTextRun run = runs[i];
                 float offX = run.Offset.X;
                 float offY = run.Offset.Y;
                 if ((effects & SpriteEffects.FlipHorizontally) != 0)

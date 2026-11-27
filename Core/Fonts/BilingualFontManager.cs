@@ -33,10 +33,17 @@ public sealed class BilingualFontManager : IDisposable
     private volatile IBilingualFontHandle? _secondaryDialogueHandle;
     private volatile bool _attemptedSmall;
     private volatile bool _attemptedDialogue;
+    private volatile int _generation;
     private volatile bool _pendingInvalidation;
     private volatile bool _disposed;
 
     public SecondaryFontSizeMode SecondaryFontSize => _fontSizeMode;
+    public int Generation => _generation;
+    public int FlushAndGetGeneration()
+    {
+        FlushPendingInvalidationIfSafe();
+        return _generation;
+    }
 
     public BilingualFontManager(
         ISourceCatalog catalog,
@@ -73,6 +80,12 @@ public sealed class BilingualFontManager : IDisposable
     public IBilingualFontHandle GetPrimaryHandle(SpriteFont primaryFont) =>
         _primaryWrapCache.GetOrAdd(primaryFont, f => new XnbSpriteFontHandle(f));
 
+    public IBilingualFontHandle? GetPrimarySmallHandle() =>
+        Game1.smallFont != null ? GetPrimaryHandle(Game1.smallFont) : null;
+
+    public IBilingualFontHandle? GetSecondarySmallHandle(SpriteFont? fallbackRef = null) =>
+        GetSecondaryHandleForRole(FontRoleKind.SmallFont, fallbackRef ?? Game1.smallFont);
+
     public IBilingualFontHandle? GetSecondaryHandle(SpriteFont primaryFont)
     {
         if (_disposed || primaryFont == null)
@@ -90,6 +103,20 @@ public sealed class BilingualFontManager : IDisposable
             ? FontRoleKind.DialogueFont
             : FontRoleKind.SmallFont;
 
+        return GetSecondaryHandleForRole(targetRole, primaryFont);
+    }
+
+    public IBilingualFontHandle? GetSecondaryHandleForRole(FontRoleKind targetRole, SpriteFont? referencePrimary)
+    {
+        if (_disposed)
+            return null;
+
+        FlushPendingInvalidationIfSafe();
+
+        bool isDialogue = targetRole == FontRoleKind.DialogueFont;
+        if (referencePrimary != null && _testOverrides.TryGetValue((referencePrimary, isDialogue), out var testHandle))
+            return testHandle;
+
         if (targetRole == FontRoleKind.DialogueFont)
         {
             if (_attemptedDialogue)
@@ -103,16 +130,20 @@ public sealed class BilingualFontManager : IDisposable
 
         lock (_syncLock)
         {
+            SpriteFont? effectiveRef = referencePrimary ?? (isDialogue ? Game1.dialogueFont : Game1.smallFont);
+            if (effectiveRef == null)
+                return null;
+
             if (targetRole == FontRoleKind.DialogueFont)
             {
                 if (_attemptedDialogue) return _secondaryDialogueHandle;
-                _secondaryDialogueHandle = LoadHandle(FontRoleKind.DialogueFont, primaryFont);
+                _secondaryDialogueHandle = LoadHandle(FontRoleKind.DialogueFont, effectiveRef);
                 _attemptedDialogue = true;
                 return _secondaryDialogueHandle;
             }
 
             if (_attemptedSmall) return _secondarySmallHandle;
-            _secondarySmallHandle = LoadHandle(FontRoleKind.SmallFont, primaryFont);
+            _secondarySmallHandle = LoadHandle(FontRoleKind.SmallFont, effectiveRef);
             _attemptedSmall = true;
             return _secondarySmallHandle;
         }
@@ -164,6 +195,7 @@ public sealed class BilingualFontManager : IDisposable
                 cm.Unload();
             BilingualRunPlanner.ClearCache();
             BilingualStringTracker.Clear();
+            Interlocked.Increment(ref _generation);
         }
     }
 

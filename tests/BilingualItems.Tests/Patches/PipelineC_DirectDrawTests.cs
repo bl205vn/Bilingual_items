@@ -246,13 +246,14 @@ public sealed class PipelineC_DirectDrawTests
     [Fact]
     public void CarpenterMenu_BuildCarpenterIngredientComposition_Respects66pxHeightBoundAndSecondaryFirst()
     {
-        // Short ingredient fits 1-line compact cleanly within maxWidth
-        StructuredTextComposition? shortCompact = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+        // Uniform 2-line vertical layout: even short ingredients stack on 2 lines cleanly without parentheses
+        StructuredTextComposition? shortStacked = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Đá", "Stone", secondaryFirst: false, hideDuplicates: true, measuredTwoLineHeight: 62f, maxWidth: 340f);
-        Assert.NotNull(shortCompact);
-        Assert.Equal("Đá (Stone)", shortCompact!.FullText);
-        Assert.Equal(FontRole.Primary, shortCompact.GetRoleAt(0));
-        Assert.Equal(FontRole.Secondary, shortCompact.GetRoleAt("Đá ".Length));
+        Assert.NotNull(shortStacked);
+        Assert.Equal("Đá\nStone", shortStacked!.FullText);
+        Assert.DoesNotContain("(", shortStacked.FullText);
+        Assert.Equal(FontRole.Primary, shortStacked.GetRoleAt(0));
+        Assert.Equal(FontRole.Secondary, shortStacked.GetRoleAt("Đá\n".Length));
 
         // Long 1-line name ("Thạch anh Tinh luyện (Refined Quartz)") exceeds maxWidth -> compact 2-line within 66px
         StructuredTextComposition? twoLinePrimaryFirst = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
@@ -288,8 +289,8 @@ public sealed class PipelineC_DirectDrawTests
         Assert.Equal(FontRole.Primary, twoLineSecondaryFirst.GetRoleAt("Refined Quartz\n".Length));
         Assert.Equal(PipelineC_CarpenterMenuPatch.CompactTwoLineFallbackSecondaryScale, twoLineSecondaryFirst.SecondaryScaleFactor);
 
-        // If 2-line height STILL exceeds 66px even at fallback scale -> falls back to width-clamped 1-line compact
-        StructuredTextComposition? compactFallback = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+        // If 2-line height STILL exceeds 66px on every rung -> return null (vanilla primary only, zero 1-line parens fallback)
+        StructuredTextComposition? heightOverflow = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Hardwood",
             "Gỗ cứng rất dài vượt quá chiều rộng",
             secondaryFirst: true,
@@ -298,11 +299,29 @@ public sealed class PipelineC_DirectDrawTests
             maxRowHeight: 66f,
             maxWidth: 220f,
             measureWidth: s => s.Length * 10f);
-        Assert.NotNull(compactFallback);
-        Assert.DoesNotContain("\n", compactFallback!.FullText);
-        Assert.StartsWith("Hardwood (", compactFallback.FullText);
-        Assert.EndsWith("...)", compactFallback.FullText);
-        Assert.True(compactFallback.FullText.Length * 10f <= 220f);
+        Assert.Null(heightOverflow);
+
+        // Both primary & secondary overflowing width on tightest height-fitting rung clamp grapheme-safely without parentheses!
+        StructuredTextComposition? bothClamped = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+            "Thạch anh Siêu dài Tiếng Việt",
+            "VeryLongSecondaryMaterialNameHere",
+            secondaryFirst: false,
+            hideDuplicates: true,
+            c =>
+            {
+                string[] lines = c.FullText.Split('\n');
+                float maxW = lines.Max(l => l.Length * 12f);
+                return new Vector2(maxW, lines.Length > 1 ? 54f : 32f);
+            },
+            maxRowHeight: 66f,
+            maxWidth: 200f);
+        Assert.NotNull(bothClamped);
+        Assert.Contains("\n", bothClamped!.FullText);
+        Assert.DoesNotContain("(", bothClamped.FullText);
+        string[] clampedLines = bothClamped.FullText.Split('\n');
+        Assert.EndsWith("...", clampedLines[0]);
+        Assert.EndsWith("...", clampedLines[1]);
+        Assert.True(clampedLines.Max(l => l.Length * 12f) <= 200f);
 
         // Duplicate and "???" guards
         Assert.Null(PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(

@@ -369,4 +369,78 @@ public sealed class RunPlannerAndScopeTests
         Assert.NotSame(plan, otherPlan);
         Assert.Equal(0.90f, otherPlan!.Runs[0].ScaleMultiplier, precision: 3);
     }
+
+    [Fact]
+    public void Planner_PlacesRubyAnnotationsCenteredBelowBase_ReservesHeightAndFastPathsPlainText()
+    {
+        BilingualRunPlanner.ClearCache();
+        BilingualStringTracker.Clear();
+
+        var primaryDialogue = new MockFontHandle("PrimaryDlg", 44, 12f, "A Dừa.", new FontOpticalMetrics(4f, 32f));
+        var primarySmall = new MockFontHandle("PrimarySmall", 24, 8f, "Dừa", new FontOpticalMetrics(2f, 18f));
+        var secondarySmall = new MockFontHandle("SecondarySmall", 24, 9f, "Coconut", new FontOpticalMetrics(2f, 19f));
+        var secondaryDialogue = new MockFontHandle("SecondaryDlg", 44, 11f, "Coconut", new FontOpticalMetrics(4f, 31f));
+
+        // Fast-path returns null when composition == null and primary supports every glyph, even if secondaryHandle != null
+        Assert.Null(BilingualRunPlanner.Plan("Dừa.", primaryDialogue, secondaryDialogue));
+
+        // Ruby wider than base: "Dừa" (3*12=36) vs "Coconut" (7*9=63) -> slotW=63, base shifted +14, ruby at slot start
+        string baseText = "A Dừa.";
+        int baseStart = "A ".Length;
+        var rubyComp = new StructuredTextComposition(baseText, new[] { new RoleSpan(0, baseText.Length, FontRole.Primary) })
+        {
+            RubyAnnotations = new[] { new RubyAnnotation(baseStart, "Dừa".Length, "Coconut", FontRole.Secondary) }
+        };
+
+        TextRunPlan? plan = BilingualRunPlanner.PlanComposition(
+            rubyComp,
+            primaryDialogue,
+            secondaryDialogue,
+            secondaryScale: 1f,
+            rubyPrimaryHandle: primarySmall,
+            rubySecondaryHandle: secondarySmall);
+
+        Assert.NotNull(plan);
+        Assert.Contains(plan!.Runs, r => r.Text == "Coconut" && ReferenceEquals(r.Handle, secondarySmall));
+        FontTextRun? baseItemRun = plan.Runs.FirstOrDefault(r => r.Text == "Dừa");
+        FontTextRun? rubyRun = plan.Runs.FirstOrDefault(r => r.Text == "Coconut");
+        FontTextRun? punctRun = plan.Runs.FirstOrDefault(r => r.Text == ".");
+        Assert.NotNull(baseItemRun);
+        Assert.NotNull(rubyRun);
+        Assert.NotNull(punctRun);
+
+        // "A " = 24px -> slot starts at 24px; base center shift = round((63-36)/2) = 14 -> base at 38px, "." after slot at 24+63 = 87px
+        Assert.Equal(38f, baseItemRun!.Offset.X, precision: 1);
+        Assert.Equal(24f, rubyRun!.Offset.X, precision: 1);
+        Assert.Equal(87f, punctRun!.Offset.X, precision: 1);
+
+        // Ruby sits at ceiling(maxInkBottom(32) + 2) = 34f; height reserves >= 34 + 24 = 58f (> 44f base line height)
+        Assert.Equal(34f, rubyRun.Offset.Y, precision: 1);
+        Assert.True(plan.TotalSize.Y >= 58f);
+
+        // Distinct ruby handles produce distinct cached plans
+        var altRubySmall = new MockFontHandle("AltSecSmall", 28, 10f, "Coconut", new FontOpticalMetrics(2f, 20f));
+        TextRunPlan? altPlan = BilingualRunPlanner.PlanComposition(
+            rubyComp,
+            primaryDialogue,
+            secondaryDialogue,
+            secondaryScale: 1f,
+            rubyPrimaryHandle: primarySmall,
+            rubySecondaryHandle: altRubySmall);
+        Assert.NotSame(plan, altPlan);
+    }
+
+    [Fact]
+    public void FontManager_GenerationIncrementsOnInvalidate()
+    {
+        using var catalog = new BilingualItems.Core.Sources.SourceCatalog(null, string.Empty);
+        var manager = new BilingualItems.Core.Fonts.BilingualFontManager(
+            catalog,
+            () => null,
+            BilingualItems.Core.Sources.SourceId.VanillaEnglish);
+        int g0 = manager.Generation;
+        manager.Invalidate();
+        int g1 = manager.FlushAndGetGeneration();
+        Assert.Equal(g0 + 1, g1);
+    }
 }

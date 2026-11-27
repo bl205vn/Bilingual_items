@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text;
 using BilingualItems.Core.Fonts;
 using BilingualItems.Core.Resolution;
@@ -46,7 +47,9 @@ public static class PipelineC_CarpenterMenuPatch
         int MaxWidthRounded,
         bool SecondaryFirst,
         bool HideDuplicates,
-        int FontMode);
+        int FontMode,
+        int FontGeneration,
+        bool IsMagical);
 
     private static readonly ConcurrentDictionary<CarpenterMemoKey, StructuredTextComposition?> IngredientCache = new();
 
@@ -140,7 +143,8 @@ public static class PipelineC_CarpenterMenuPatch
         bool hideDuplicates,
         Func<StructuredTextComposition, Vector2> measureComposition,
         float maxRowHeight = DefaultMaxRowHeight,
-        float maxWidth = DefaultMaxRowWidth)
+        float maxWidth = DefaultMaxRowWidth,
+        bool isMagical = false)
     {
         if (string.IsNullOrWhiteSpace(primaryName) || string.IsNullOrWhiteSpace(secondaryName))
             return null;
@@ -156,13 +160,12 @@ public static class PipelineC_CarpenterMenuPatch
         Func<StructuredTextComposition, Vector2> measureFn =
             measureComposition ?? (static c => new Vector2(c.FullText.Length * 12f, 32f));
 
-        // Step A: Full 1-line compact when it cleanly fits within available width and row height.
-        StructuredTextComposition fullCompact = StructuredTextComposition.CreateCompact(string.Empty, primary, secondary);
-        Vector2 fullCompactSize = measureFn(fullCompact);
-        if (fullCompactSize.X <= maxWidth && fullCompactSize.Y <= maxRowHeight)
-            return fullCompact;
+        // Account for shadow clearance (+4px on Wizard MagicalConstruction draws at iconY+24, +3px standard)
+        // except when caller explicitly uses a generous custom maxRowHeight without live font metrics.
+        float shadowReserve = isMagical ? 4f : 0f;
+        float heightBudget = Math.Max(1f, maxRowHeight - shadowReserve);
 
-        // Step B: Compact 2-line layout respecting SecondaryFirst inside the 68px row pitch.
+        // Uniform 2-line vertical layout without parentheses across all CarpenterMenu ingredients.
         // Pass 1: Prefer unclipped full 2-line across progressive scale rungs.
         for (int i = 0; i < TwoLineLadder.Length; i++)
         {
@@ -177,13 +180,14 @@ public static class PipelineC_CarpenterMenuPatch
                 rung.InterLinePad);
 
             Vector2 size = measureFn(candidate);
-            if (size.Y <= maxRowHeight && size.X <= maxWidth)
+            if (size.Y <= heightBudget && size.X <= maxWidth)
                 return candidate;
         }
 
-        // Pass 2: If ultra-long names still exceed maxWidth at every rung whose height fits,
-        // clamp only the secondary line on the tightest height-fitting rung so secondary is never dropped.
-        for (int i = 0; i < TwoLineLadder.Length; i++)
+        // Pass 2: If ultra-long mod names still exceed maxWidth on every height-fitting rung,
+        // apply grapheme-safe "..." clamping to whichever line(s) overflow on the tightest height-fitting rung,
+        // returning null (vanilla primary only, ZERO parentheses) if still unrecoverable.
+        for (int i = TwoLineLadder.Length - 1; i >= 0; i--)
         {
             StructuredTextComposition? clampedTwoLine = TryBuildCompactTwoLine(
                 primary,
@@ -191,26 +195,14 @@ public static class PipelineC_CarpenterMenuPatch
                 secondaryFirst,
                 TwoLineLadder[i],
                 measureFn,
-                maxRowHeight,
+                heightBudget,
                 maxWidth);
 
             if (clampedTwoLine != null)
                 return clampedTwoLine;
         }
 
-        // Step C: Fallback to width-clamped 1-line compact if 2-line still cannot fit height/width.
-        StructuredTextComposition? compact = PipelineC_CraftingRecipePatch.BuildClampedCompactComposition(
-            primary,
-            secondary,
-            maxWidth,
-            measureFn,
-            hideDuplicates: false);
-
-        if (compact == null)
-            return null;
-
-        Vector2 compactSize = measureFn(compact);
-        return compactSize.X <= maxWidth && compactSize.Y <= maxRowHeight ? compact : null;
+        return null;
     }
 
     private static StructuredTextComposition CreateCompactTwoLineComposition(
@@ -244,42 +236,71 @@ public static class PipelineC_CarpenterMenuPatch
         float maxRowHeight,
         float maxWidth)
     {
-        // If primary line alone already overflows height/width, clamping secondary won't fix primary width.
-        StructuredTextComposition primaryOnlyCheck = CreateCompactTwoLineComposition(
-            primary, ".", secondaryFirst, rung.PrimaryScale, rung.SecondaryScale, rung.DrawOffsetY, rung.InterLinePad);
-        Vector2 primaryCheckSize = measureFn(primaryOnlyCheck);
-        if (primaryCheckSize.Y > maxRowHeight || primaryCheckSize.X > maxWidth)
+        StructuredTextComposition minimalProbe = CreateCompactTwoLineComposition(
+            ".", ".", secondaryFirst, rung.PrimaryScale, rung.SecondaryScale, rung.DrawOffsetY, rung.InterLinePad);
+        Vector2 minimalSize = measureFn(minimalProbe);
+        if (minimalSize.Y > maxRowHeight || minimalSize.X > maxWidth)
             return null;
 
-        int bestLen = 0;
+        // Clamp only overflowing line(s) independently at grapheme cluster boundaries.
+        string fittedPrimary = FitTwoLinePartGraphemeSafe(
+            primary,
+            candidate =>
+            {
+                StructuredTextComposition c = CreateCompactTwoLineComposition(
+                    candidate, ".", secondaryFirst, rung.PrimaryScale, rung.SecondaryScale, rung.DrawOffsetY, rung.InterLinePad);
+                Vector2 sz = measureFn(c);
+                return sz.Y <= maxRowHeight && sz.X <= maxWidth;
+            }) ?? string.Empty;
+
+        if (fittedPrimary.Length == 0)
+            return null;
+
+        string fittedSecondary = FitTwoLinePartGraphemeSafe(
+            secondary,
+            candidate =>
+            {
+                StructuredTextComposition c = CreateCompactTwoLineComposition(
+                    fittedPrimary, candidate, secondaryFirst, rung.PrimaryScale, rung.SecondaryScale, rung.DrawOffsetY, rung.InterLinePad);
+                Vector2 sz = measureFn(c);
+                return sz.Y <= maxRowHeight && sz.X <= maxWidth;
+            }) ?? string.Empty;
+
+        if (fittedSecondary.Length == 0)
+            return null;
+
+        StructuredTextComposition finalComp = CreateCompactTwoLineComposition(
+            fittedPrimary, fittedSecondary, secondaryFirst, rung.PrimaryScale, rung.SecondaryScale, rung.DrawOffsetY, rung.InterLinePad);
+        Vector2 finalSize = measureFn(finalComp);
+        return finalSize.X <= maxWidth && finalSize.Y <= maxRowHeight ? finalComp : null;
+    }
+
+    private static string? FitTwoLinePartGraphemeSafe(string value, Func<string, bool> fits)
+    {
+        if (fits(value))
+            return value;
+
+        int[] boundaries = StringInfo.ParseCombiningCharacters(value);
+        if (boundaries.Length == 0)
+            return null;
+
+        int bestBoundaryIdx = -1;
         int lo = 1;
-        int hi = secondary.Length - 1;
+        int hi = boundaries.Length - 1;
         while (lo <= hi)
         {
             int mid = lo + ((hi - lo) / 2);
-            if (mid < secondary.Length && char.IsHighSurrogate(secondary[mid - 1]) && char.IsLowSurrogate(secondary[mid]))
-            {
-                if (mid + 1 <= hi)
-                    mid++;
-                else if (mid - 1 >= lo)
-                    mid--;
-                else
-                    break;
-            }
-
-            string prefix = secondary[..mid].TrimEnd();
+            int charEnd = boundaries[mid];
+            string prefix = value[..charEnd].TrimEnd();
             if (prefix.Length == 0)
             {
                 lo = mid + 1;
                 continue;
             }
 
-            StructuredTextComposition candidate = CreateCompactTwoLineComposition(
-                primary, prefix + "...", secondaryFirst, rung.PrimaryScale, rung.SecondaryScale, rung.DrawOffsetY, rung.InterLinePad);
-            Vector2 candSize = measureFn(candidate);
-            if (candSize.Y <= maxRowHeight && candSize.X <= maxWidth)
+            if (fits(prefix + "..."))
             {
-                bestLen = mid;
+                bestBoundaryIdx = mid;
                 lo = mid + 1;
             }
             else
@@ -288,17 +309,11 @@ public static class PipelineC_CarpenterMenuPatch
             }
         }
 
-        if (bestLen < 1)
+        if (bestBoundaryIdx < 1)
             return null;
 
-        string clampedSec = secondary[..bestLen].TrimEnd();
-        if (clampedSec.Length == 0)
-            return null;
-
-        StructuredTextComposition finalComp = CreateCompactTwoLineComposition(
-            primary, clampedSec + "...", secondaryFirst, rung.PrimaryScale, rung.SecondaryScale, rung.DrawOffsetY, rung.InterLinePad);
-        Vector2 finalSize = measureFn(finalComp);
-        return finalSize.X <= maxWidth && finalSize.Y <= maxRowHeight ? finalComp : null;
+        string clipped = value[..boundaries[bestBoundaryIdx]].TrimEnd();
+        return clipped.Length > 0 ? clipped + "..." : null;
     }
 
     public static class CarpenterDrawPatch
@@ -315,12 +330,17 @@ public static class PipelineC_CarpenterMenuPatch
                 if (cfg == null || !cfg.ShowSecondaryInTooltip || __instance.onFarm || __instance.ingredients == null || __instance.ingredients.Count == 0)
                     return;
 
-                __state = BilingualRenderScope.Begin();
-
                 string liveLocale = _getLiveLocale?.Invoke() ?? "en";
                 SourceId primarySource = _catalog.ResolvePrimarySource("auto", liveLocale);
                 SourceId secondarySource = SourceId.Parse(cfg.SecondaryLanguage);
                 float maxWidth = ComputeAvailableIngredientWidth(__instance);
+                bool isMagical = __instance.Blueprint?.MagicalConstruction == true;
+                int fontGeneration = BilingualFontManager.Instance?.FlushAndGetGeneration() ?? 0;
+
+                // Resolve per DisplayName and detect collisions if two distinct ingredients share a DisplayName
+                // yet produce different compositions.
+                var resolvedByKey = new Dictionary<string, StructuredTextComposition?>(StringComparer.Ordinal);
+                var conflictedKeys = new HashSet<string>(StringComparer.Ordinal);
 
                 foreach (Item item in __instance.ingredients)
                 {
@@ -328,7 +348,7 @@ public static class PipelineC_CarpenterMenuPatch
                         continue;
 
                     string displayName = item.DisplayName;
-                    if (string.IsNullOrWhiteSpace(displayName) || displayName.Trim() == "???")
+                    if (string.IsNullOrWhiteSpace(displayName) || displayName.Trim() == "???" || conflictedKeys.Contains(displayName))
                         continue;
 
                     BilingualNamePair pair = _resolver.Resolve(item, primarySource, secondarySource, cfg.FallbackToVanillaEnglish, cfg.HideDuplicateNames);
@@ -343,26 +363,60 @@ public static class PipelineC_CarpenterMenuPatch
                         (int)MathF.Round(maxWidth),
                         cfg.SecondaryFirst,
                         cfg.HideDuplicateNames,
-                        (int)cfg.SecondaryFontSize);
+                        (int)cfg.SecondaryFontSize,
+                        fontGeneration,
+                        isMagical);
 
                     if (!IngredientCache.TryGetValue(memoKey, out StructuredTextComposition? comp))
                     {
+                        float rowHeightBudget = DefaultMaxRowHeight - (isMagical ? 4f : 3f);
                         comp = BuildCarpenterIngredientComposition(
                             primaryName,
                             pair.Secondary,
                             cfg.SecondaryFirst,
                             cfg.HideDuplicateNames,
                             static c => PipelineC_CraftingRecipePatch.MeasureCompositionVisualSize(Game1.dialogueFont, c, 12f),
-                            DefaultMaxRowHeight,
-                            maxWidth);
+                            rowHeightBudget,
+                            maxWidth,
+                            isMagical);
 
                         if (IngredientCache.Count >= MaxMemoEntries)
                             IngredientCache.Clear();
                         IngredientCache[memoKey] = comp;
                     }
 
-                    if (comp != null)
-                        BilingualRenderScope.RegisterScopedSubstitution(displayName, comp);
+                    if (resolvedByKey.TryGetValue(displayName, out StructuredTextComposition? existing))
+                    {
+                        if (!string.Equals(existing?.FullText, comp?.FullText, StringComparison.Ordinal))
+                        {
+                            resolvedByKey.Remove(displayName);
+                            conflictedKeys.Add(displayName);
+                        }
+                    }
+                    else
+                    {
+                        resolvedByKey[displayName] = comp;
+                    }
+                }
+
+                bool hasAny = false;
+                foreach (var kvp in resolvedByKey)
+                {
+                    if (kvp.Value != null)
+                    {
+                        hasAny = true;
+                        break;
+                    }
+                }
+
+                if (!hasAny)
+                    return;
+
+                __state = BilingualRenderScope.Begin();
+                foreach (var kvp in resolvedByKey)
+                {
+                    if (kvp.Value != null)
+                        BilingualRenderScope.RegisterScopedSubstitution(kvp.Key, kvp.Value);
                 }
             }
             catch (Exception ex)

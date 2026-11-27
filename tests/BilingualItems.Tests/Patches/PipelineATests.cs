@@ -43,9 +43,10 @@ public sealed class PipelineATests
             "Yêu cầu 1\nCà-rốt Hang", "Cà-rốt Hang", "Cave Carrot");
         Assert.NotNull(vi);
         Assert.Equal("Yêu cầu 1\nCà-rốt Hang\nCave Carrot", vi!.FullText);
-        Assert.Equal(-4f, vi.DrawOffsetY);
-        Assert.Equal(3f, vi.InterLinePadOverride);
-        Assert.Equal(12f, vi.ExtraBottomPadding);
+        Assert.Equal(-6f, vi.DrawOffsetY);
+        Assert.Equal(1f, vi.InterLinePadOverride);
+        Assert.Equal(0.88f, vi.SecondaryScaleFactor, precision: 3);
+        Assert.Equal(4f, vi.ExtraBottomPadding);
 
         StructuredTextComposition? ja = PipelineA_TooltipPatch.BuildBarterComposition(
             "1つの\n洞窟ニンジンが必要", "洞窟ニンジン", "Cave Carrot");

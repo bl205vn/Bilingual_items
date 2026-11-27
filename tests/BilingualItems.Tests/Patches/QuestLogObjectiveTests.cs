@@ -214,6 +214,14 @@ public sealed class QuestLogObjectiveTests
         var slq = new SecretLostItemQuest { ItemId = { Value = "(O)107" } };
         Assert.Equal(new[] { "(O)107" }, Optional_QuestLogObjectivePatch.ExtractQuestItemIds(slq));
 
+        // Read-only Basic Mr. Qi story quests ("2" Rainbow Shell, "3" Beets; skip "4" sand dragon riddle)
+        var qi2 = new StardewValley.Quests.Quest { id = { Value = "2" } };
+        var qi3 = new StardewValley.Quests.Quest { id = { Value = "3" } };
+        var qi4 = new StardewValley.Quests.Quest { id = { Value = "4" } };
+        Assert.Equal(new[] { "(O)394" }, Optional_QuestLogObjectivePatch.ExtractQuestItemIds(qi2));
+        Assert.Equal(new[] { "(O)284" }, Optional_QuestLogObjectivePatch.ExtractQuestItemIds(qi3));
+        Assert.Empty(Optional_QuestLogObjectivePatch.ExtractQuestItemIds(qi4));
+
         var order = new SpecialOrder();
         order.preSelectedItems["TargetFish"] = "(O)128";
         order.itemToRemoveOnEnd.Value = "(O)867";
@@ -221,10 +229,111 @@ public sealed class QuestLogObjectiveTests
         collectObj.acceptableContextTagSets.Add("id_o_390");
         order.objectives.Add(collectObj);
 
+        Assert.Equal(new[] { "(O)390" }, Optional_QuestLogObjectivePatch.ExtractObjectiveItemIds(collectObj));
         IReadOnlyList<string> orderIds = Optional_QuestLogObjectivePatch.ExtractQuestItemIds(order);
         Assert.Contains("(O)128", orderIds);
         Assert.Contains("(O)867", orderIds);
         Assert.Contains("(O)390", orderIds);
+    }
+
+    [Fact]
+    public void BuildQuestRubyObjectiveComposition_HandlesSecondaryFirstCjkAndWrapping()
+    {
+        static float MeasureRubyMonospace(StructuredTextComposition comp)
+        {
+            string[] lines = comp.FullText.Split('\n');
+            float maxW = 0f;
+            int offset = 0;
+            foreach (string line in lines)
+            {
+                float w = line.Length * 11f;
+                if (comp.RubyAnnotations != null)
+                {
+                    foreach (RubyAnnotation ann in comp.RubyAnnotations)
+                    {
+                        if (ann.BaseStart >= offset && ann.BaseStart + ann.BaseLength <= offset + line.Length)
+                        {
+                            float baseW = ann.BaseLength * 11f;
+                            float rubyW = ann.GlossText.Length * 8f * comp.SecondaryScaleFactor;
+                            if (rubyW > baseW)
+                                w += rubyW - baseW;
+                        }
+                    }
+                }
+                if (w > maxW) maxW = w;
+                offset += line.Length + 1;
+            }
+            return maxW;
+        }
+
+        // 1. SecondaryFirst = false (Image 6: Void Essence): base sentence stays completely intact on 1 line, ruby below item!
+        StructuredTextComposition? viBase = Optional_QuestLogObjectivePatch.BuildQuestRubyObjectiveComposition(
+            "Mang cho Phù thủy một cục Tinh chất Hư không.",
+            new[] { ("Tinh chất Hư không", "Void Essence") },
+            secondaryFirst: false,
+            hideDuplicates: true,
+            maxWidth: 640f,
+            MeasureRubyMonospace);
+
+        Assert.NotNull(viBase);
+        Assert.Equal("Mang cho Phù thủy một cục Tinh chất Hư không.", viBase!.FullText);
+        Assert.False(viBase.UseExplicitDialogueSecondary);
+        Assert.NotNull(viBase.RubyAnnotations);
+        RubyAnnotation viAnn = Assert.Single(viBase.RubyAnnotations!);
+        Assert.Equal("Tinh chất Hư không", viBase.FullText.Substring(viAnn.BaseStart, viAnn.BaseLength));
+        Assert.Equal("Void Essence", viAnn.GlossText);
+        Assert.Equal(FontRole.Secondary, viAnn.GlossRole);
+
+        // 2. SecondaryFirst = true: English replaces item inline (FontRole.Secondary), Vietnamese primary moves to ruby below!
+        StructuredTextComposition? enBase = Optional_QuestLogObjectivePatch.BuildQuestRubyObjectiveComposition(
+            "Mang cho Phù thủy một cục Tinh chất Hư không.",
+            new[] { ("Tinh chất Hư không", "Void Essence") },
+            secondaryFirst: true,
+            hideDuplicates: true,
+            maxWidth: 640f,
+            MeasureRubyMonospace);
+
+        Assert.NotNull(enBase);
+        Assert.Equal("Mang cho Phù thủy một cục Void Essence.", enBase!.FullText);
+        Assert.True(enBase.UseExplicitDialogueSecondary);
+        RubyAnnotation enAnn = Assert.Single(enBase.RubyAnnotations!);
+        Assert.Equal("Void Essence", enBase.FullText.Substring(enAnn.BaseStart, enAnn.BaseLength));
+        Assert.Equal("Tinh chất Hư không", enAnn.GlossText);
+        Assert.Equal(FontRole.Primary, enAnn.GlossRole);
+        Assert.Equal(FontRole.Secondary, enBase.GetRoleAt(enAnn.BaseStart));
+        Assert.Equal(FontRole.Primary, enBase.GetRoleAt(enBase.FullText.Length - 1));
+
+        // 3. Multilingual CJK without spaces (Japanese + Chinese) matches & wraps cleanly without stray spaces!
+        StructuredTextComposition? jaComp = Optional_QuestLogObjectivePatch.BuildQuestRubyObjectiveComposition(
+            "パースニップを1個収穫する。",
+            new[] { ("パースニップ", "Parsnip") },
+            secondaryFirst: false,
+            hideDuplicates: true,
+            maxWidth: 640f,
+            MeasureRubyMonospace);
+        Assert.NotNull(jaComp);
+        Assert.Equal("パースニップを1個収穫する。", jaComp!.FullText);
+        RubyAnnotation jaAnn = Assert.Single(jaComp.RubyAnnotations!);
+        Assert.Equal("パースニップ", jaComp.FullText.Substring(jaAnn.BaseStart, jaAnn.BaseLength));
+        Assert.Equal("Parsnip", jaAnn.GlossText);
+
+        StructuredTextComposition? zhWrapped = Optional_QuestLogObjectivePatch.BuildQuestRubyObjectiveComposition(
+            "收获1个防风草。",
+            new[] { ("防风草", "Parsnip") },
+            secondaryFirst: false,
+            hideDuplicates: true,
+            maxWidth: 90f,
+            MeasureRubyMonospace);
+        Assert.NotNull(zhWrapped);
+        Assert.Contains("\n", zhWrapped!.FullText);
+        RubyAnnotation zhAnn = Assert.Single(zhWrapped.RubyAnnotations!);
+        Assert.Equal("防风草", zhWrapped.FullText.Substring(zhAnn.BaseStart, zhAnn.BaseLength));
+
+        // 4. Duplicate names or "???" return null
+        Assert.Null(Optional_QuestLogObjectivePatch.BuildQuestRubyObjectiveComposition(
+            "Harvest 1 Parsnip.", new[] { ("Parsnip", "parsnip") }, false, true, 640f, MeasureRubyMonospace));
+        Assert.Null(Optional_QuestLogObjectivePatch.BuildQuestRubyObjectiveComposition(
+            "Find ???", new[] { ("???", "Secret") }, false, true, 640f, MeasureRubyMonospace));
     }
 
     [Fact]
