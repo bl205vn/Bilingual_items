@@ -3,6 +3,7 @@ using BilingualItems.Core.Resolution;
 using BilingualItems.Core.Sources;
 using BilingualItems.Integration;
 using BilingualItems.Patches;
+using BilingualItems.PublicApi;
 using HarmonyLib;
 using StardewModdingAPI;
 using StardewModdingAPI.Events;
@@ -11,8 +12,8 @@ using StardewValley;
 namespace BilingualItems;
 
 /// <summary>
-/// SMAPI entrypoint orchestrating Phase 1 Bilingual Items lifecycle, sources, fonts,
-/// validated Harmony patches, GMCM configuration, and diagnostic commands.
+/// SMAPI entrypoint orchestrating Bilingual Items lifecycle, sources, fonts,
+/// validated Phase 1 + Phase 2 Harmony patches, compat hooks, GMCM configuration, public API, and diagnostic commands.
 /// </summary>
 public sealed class ModEntry : Mod, IDisposable
 {
@@ -21,9 +22,13 @@ public sealed class ModEntry : Mod, IDisposable
     private SourceCatalog? _catalog;
     private ItemOwnerTracker? _ownerTracker;
     private ItemNameResolver? _itemResolver;
+    private PowerNameResolver? _powerResolver;
+    private BilingualItemsApi? _publicApi;
     private BilingualFontManager? _fontManager;
     private DiagnosticCommands? _diagnostics;
     private PatchValidationReport? _patchReport;
+
+    public override object GetApi() => _publicApi!;
 
     public override void Entry(IModHelper helper)
     {
@@ -34,6 +39,13 @@ public sealed class ModEntry : Mod, IDisposable
         _ownerTracker = new ItemOwnerTracker();
         _catalog = new SourceCatalog(() => Game1.content?.ServiceProvider, gameContentRoot, _ownerTracker);
         _itemResolver = new ItemNameResolver(_catalog, _ownerTracker);
+        _powerResolver = new PowerNameResolver(_catalog);
+        _publicApi = new BilingualItemsApi(
+            _itemResolver,
+            _catalog,
+            () => _config,
+            () => LocalizedContentManager.CurrentLanguageString ?? "en");
+
         _fontManager = new BilingualFontManager(
             _catalog,
             () => Game1.content?.ServiceProvider,
@@ -42,23 +54,37 @@ public sealed class ModEntry : Mod, IDisposable
             ResolveCustomFontPath(_config.CustomSecondaryFontPath),
             msg => Monitor.Log(msg, LogLevel.Warn));
 
-        PipelineA_TooltipPatch.Configure(
+        Func<string> getLiveLocale = () => LocalizedContentManager.CurrentLanguageString ?? "en";
+        Action<string> warnOnce = msg => Monitor.Log(msg, LogLevel.Warn);
+
+        PipelineA_TooltipPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, warnOnce);
+        PipelineB_CollectionsPatch.Configure(_itemResolver, _catalog, () => _config, () => _config.ShowCollectionsAndBundles, warnOnce);
+        PipelineB_JunimoNotePatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowCollectionsAndBundles, warnOnce);
+        PipelineB_MuseumGeodeStoragePatch.Configure(
             _itemResolver,
             _catalog,
             () => _config,
-            () => LocalizedContentManager.CurrentLanguageString ?? "en",
-            msg => Monitor.Log(msg, LogLevel.Warn));
+            getLiveLocale,
+            () => _config.ShowMuseumAndContainers,
+            () => _config.ShowMuseumPlaque,
+            warnOnce);
+        PipelineC_CraftingRecipePatch.Configure(_itemResolver, _catalog, () => _config, () => _config.ShowCraftingIngredients, warnOnce);
+        PipelineC_CarpenterMenuPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowCarpenterIngredients, warnOnce);
+        PipelineC_HudMessagePatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowHudMessage, warnOnce);
+        Optional_PowersTabPatch.Configure(_powerResolver, _catalog, () => _config, () => _config.ShowPowersTab, warnOnce);
+        Optional_QuestLogObjectivePatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowQuestObjective, warnOnce);
+        Compat_CjbAndBetterCrafting.Configure(_itemResolver, _catalog, () => _config);
 
         _diagnostics = new DiagnosticCommands(
             _catalog,
             () => _config,
-            () => LocalizedContentManager.CurrentLanguageString ?? "en",
+            getLiveLocale,
             () => _patchReport);
 
         _harmony = new Harmony(ModManifest.UniqueID);
         _patchReport = PatchSignatureValidator.ApplyValidatedPatches(
             _harmony,
-            PatchSignatureValidator.BuildPhase1Descriptors(),
+            PatchSignatureValidator.BuildAllDescriptors(),
             warn => Monitor.Log(warn, LogLevel.Warn));
 
         Monitor.Log($"Initialized with {_patchReport.AppliedPatches.Count} active patches, {_patchReport.DisabledPatches.Count} disabled.", LogLevel.Info);
@@ -76,6 +102,9 @@ public sealed class ModEntry : Mod, IDisposable
     private void OnGameLaunched(object? sender, GameLaunchedEventArgs e)
     {
         RefreshInstalledModsAndPacks();
+
+        Compat_CjbAndBetterCrafting.TryApply(_harmony, Helper.ModRegistry, Monitor);
+        Compat_CjbAndBetterCrafting.TryCheckBetterCrafting(Helper.ModRegistry, Monitor);
 
         var gmcm = Helper.ModRegistry.GetApi<IGenericModConfigMenuApi>("spacechase0.GenericModConfigMenu");
         if (gmcm != null && _catalog != null)

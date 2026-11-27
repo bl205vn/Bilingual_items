@@ -1,0 +1,375 @@
+using System.Reflection;
+using BilingualItems.Core.Fonts;
+using BilingualItems.Core.Resolution;
+using BilingualItems.Core.Sources;
+using BilingualItems.Patches;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using StardewValley;
+using StardewValley.Menus;
+using Xunit;
+using Object = StardewValley.Object;
+
+namespace BilingualItems.Tests.Patches;
+
+public sealed class PipelineC_DirectDrawTests
+{
+    private static SourceCatalog BuildTestCatalog()
+    {
+        var catalog = new SourceCatalog(null, string.Empty);
+
+        catalog.ExternalRegistry.RegisterModTranslations("Test.ViPack", new Dictionary<string, string>
+        {
+            ["Strings/Objects:388_Name@vi"] = "Gỗ",
+            ["Strings/Objects:390_Name@vi"] = "Đá",
+            ["Strings/Objects:24_Name@vi"] = "Củ cải trắng siêu dài để kiểm tra cắt chữ",
+            ["Strings/Objects:258_Name@vi"] = "Việt quất"
+        },
+        new SourceDescriptor
+        {
+            Id = SourceId.Parse("api:Test.ViPack:vi"),
+            DisplayName = "Test VI",
+            LanguageCode = "vi",
+            PackId = "Test.ViPack"
+        });
+
+        catalog.ExternalRegistry.RegisterModTranslations("Test.En", new Dictionary<string, string>
+        {
+            ["Strings/Objects:388_Name@en"] = "Wood",
+            ["Strings/Objects:390_Name@en"] = "Stone",
+            ["Strings/Objects:433_Name@en"] = "Coffee Bean",
+            ["Strings/Objects:433_Name@default"] = "Coffee Bean",
+            ["Strings/Objects:74_Name@en"] = "Prismatic Shard"
+        });
+
+        return catalog;
+    }
+
+    [Fact]
+    public void Stardew1615_ReflectionSignatures_And_PatchHandlers_AreValid()
+    {
+        var descriptors = new PatchTargetDescriptor[]
+        {
+            new(
+                "CraftingRecipe.drawRecipeDescription",
+                typeof(CraftingRecipe),
+                nameof(CraftingRecipe.drawRecipeDescription),
+                new[] { typeof(SpriteBatch), typeof(Vector2), typeof(int), typeof(IList<Item>) },
+                typeof(PipelineC_CraftingRecipePatch.DrawRecipeDescriptionPatch),
+                HasPrefix: true,
+                HasPostfix: true,
+                HasFinalizer: true),
+
+            new(
+                "CarpenterMenu.draw",
+                typeof(CarpenterMenu),
+                nameof(CarpenterMenu.draw),
+                new[] { typeof(SpriteBatch) },
+                typeof(PipelineC_CarpenterMenuPatch.CarpenterDrawPatch),
+                HasPrefix: true,
+                HasPostfix: true,
+                HasFinalizer: true),
+
+            new(
+                "HUDMessage.draw",
+                typeof(HUDMessage),
+                nameof(HUDMessage.draw),
+                new[] { typeof(SpriteBatch), typeof(int), typeof(int).MakeByRefType() },
+                typeof(PipelineC_HudMessagePatch.HudMessageDrawPatch),
+                HasPrefix: true,
+                HasPostfix: true,
+                HasFinalizer: true)
+        };
+
+        foreach (PatchTargetDescriptor desc in descriptors)
+        {
+            bool valid = PatchSignatureValidator.TryValidateTarget(desc, out MethodInfo? target, out string? error);
+            Assert.True(valid, error ?? $"Failed to validate {desc.Name}");
+            Assert.NotNull(target);
+        }
+
+        MethodInfo? forItemGained = typeof(HUDMessage).GetMethod(
+            nameof(HUDMessage.ForItemGained),
+            BindingFlags.Public | BindingFlags.Static,
+            binder: null,
+            types: new[] { typeof(Item), typeof(int), typeof(string) },
+            modifiers: null);
+        Assert.NotNull(forItemGained);
+        Assert.Equal(typeof(HUDMessage), forItemGained!.ReturnType);
+    }
+
+    [Fact]
+    public void CraftingRecipe_BuildClampedCompactIngredient_ClampsWithEllipsisAndPreservesRoleSpans()
+    {
+        static float MonospaceWidth(string s) => s.Length * 10f;
+
+        // Fits completely
+        StructuredTextComposition? full = PipelineC_CraftingRecipePatch.BuildClampedCompactIngredient(
+            "Wood", "Gỗ", maxWidth: 200f, MonospaceWidth, hideDuplicates: true);
+        Assert.NotNull(full);
+        Assert.Equal("Wood (Gỗ)", full!.FullText);
+        Assert.Equal(FontRole.Primary, full.GetRoleAt(0));
+        Assert.Equal(FontRole.Secondary, full.GetRoleAt("Wood ".Length));
+        Assert.Equal(FontRole.Secondary, full.GetRoleAt(full.FullText.Length - 1));
+
+        // Clamped with "..."
+        // "Parsnip (Củ cải...)" -> length 19 => 190f
+        StructuredTextComposition? clamped = PipelineC_CraftingRecipePatch.BuildClampedCompactIngredient(
+            "Parsnip", "Củ cải trắng rất dài", maxWidth: 190f, MonospaceWidth, hideDuplicates: true);
+        Assert.NotNull(clamped);
+        Assert.EndsWith("...)", clamped!.FullText);
+        Assert.StartsWith("Parsnip (", clamped.FullText);
+        Assert.True(MonospaceWidth(clamped.FullText) <= 190f);
+
+        int secStart = "Parsnip ".Length;
+        Assert.Equal(FontRole.Primary, clamped.GetRoleAt(0));
+        Assert.Equal(FontRole.Primary, clamped.GetRoleAt(secStart - 1));
+        for (int i = secStart; i < clamped.FullText.Length; i++)
+            Assert.Equal(FontRole.Secondary, clamped.GetRoleAt(i));
+
+        // Too narrow even for 1 char + "..."
+        StructuredTextComposition? overflow = PipelineC_CraftingRecipePatch.BuildClampedCompactIngredient(
+            "Parsnip", "Củ cải trắng", maxWidth: 90f, MonospaceWidth, hideDuplicates: true);
+        Assert.Null(overflow);
+
+        // Duplicate suppression and spoiler guard
+        Assert.Null(PipelineC_CraftingRecipePatch.BuildClampedCompactIngredient(
+            "Coffee Bean", "coffee bean", maxWidth: 300f, MonospaceWidth, hideDuplicates: true));
+        Assert.NotNull(PipelineC_CraftingRecipePatch.BuildClampedCompactIngredient(
+            "Coffee Bean", "coffee bean", maxWidth: 300f, MonospaceWidth, hideDuplicates: false));
+        Assert.Null(PipelineC_CraftingRecipePatch.BuildClampedCompactIngredient(
+            "???", "Mystery", maxWidth: 300f, MonospaceWidth, hideDuplicates: true));
+    }
+
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("-2")]
+    [InlineData("-3")]
+    [InlineData("-4")]
+    [InlineData("-5")]
+    [InlineData("-6")]
+    [InlineData("-777")]
+    public void CraftingRecipe_NegativeCategoryKeys_AreSkippedUnlessResolved(string categoryKey)
+    {
+        SourceCatalog catalog = BuildTestCatalog();
+        using var resolver = new ItemNameResolver(catalog);
+        SourceId viSource = SourceId.Parse("api:Test.ViPack:vi");
+
+        string? unresolved = PipelineC_CraftingRecipePatch.ResolveIngredientSecondary(
+            categoryKey, resolver, viSource, fallbackToVanillaEnglish: true);
+        Assert.Null(unresolved);
+
+        // When explicitly mapped in catalog, negative category keys can still resolve.
+        catalog.ExternalRegistry.RegisterModTranslations("Test.CatOverride", new Dictionary<string, string>
+        {
+            [$"Item:(O){categoryKey}@vi"] = "Nguyên liệu nhóm"
+        },
+        new SourceDescriptor
+        {
+            Id = SourceId.Parse("api:Test.CatOverride:vi"),
+            DisplayName = "Cat Override",
+            LanguageCode = "vi",
+            PackId = "Test.CatOverride"
+        });
+        resolver.InvalidateCache();
+
+        string? resolved = PipelineC_CraftingRecipePatch.ResolveIngredientSecondary(
+            categoryKey, resolver, SourceId.Parse("api:Test.CatOverride:vi"), fallbackToVanillaEnglish: false);
+        Assert.Equal("Nguyên liệu nhóm", resolved);
+    }
+
+    [Fact]
+    public void CraftingRecipe_ResolveIngredientSecondary_FallsBackToVanillaEnglish()
+    {
+        SourceCatalog catalog = BuildTestCatalog();
+        using var resolver = new ItemNameResolver(catalog);
+        SourceId viSource = SourceId.Parse("api:Test.ViPack:vi");
+
+        Assert.Equal("Gỗ", PipelineC_CraftingRecipePatch.ResolveIngredientSecondary("388", resolver, viSource, fallbackToVanillaEnglish: true));
+        Assert.Equal("Prismatic Shard", PipelineC_CraftingRecipePatch.ResolveIngredientSecondary("74", resolver, viSource, fallbackToVanillaEnglish: true));
+        Assert.Null(PipelineC_CraftingRecipePatch.ResolveIngredientSecondary("74", resolver, viSource, fallbackToVanillaEnglish: false));
+    }
+
+    [Fact]
+    public void CarpenterMenu_BuildCarpenterIngredientComposition_Respects66pxHeightBoundAndSecondaryFirst()
+    {
+        // Fits within 66f (68px row pitch) -> 2-line composition respecting SecondaryFirst
+        StructuredTextComposition? twoLinePrimaryFirst = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+            "Wood", "Gỗ", secondaryFirst: false, hideDuplicates: true, measuredTwoLineHeight: 62f);
+        Assert.NotNull(twoLinePrimaryFirst);
+        Assert.Equal("Wood\nGỗ", twoLinePrimaryFirst!.FullText);
+        Assert.Equal(FontRole.Primary, twoLinePrimaryFirst.GetRoleAt(0));
+        Assert.Equal(FontRole.Secondary, twoLinePrimaryFirst.GetRoleAt("Wood\n".Length));
+
+        StructuredTextComposition? twoLineSecondaryFirst = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+            "Wood", "Gỗ", secondaryFirst: true, hideDuplicates: true, measuredTwoLineHeight: 66f);
+        Assert.NotNull(twoLineSecondaryFirst);
+        Assert.Equal("Gỗ\nWood", twoLineSecondaryFirst!.FullText);
+        Assert.Equal(FontRole.Secondary, twoLineSecondaryFirst.GetRoleAt(0));
+        Assert.Equal(FontRole.Primary, twoLineSecondaryFirst.GetRoleAt("Gỗ\n".Length));
+
+        // Exceeds 66f (e.g. 67f or 86f dialogueFont * 2) -> falls back to width-clamped compact Primary (Secondary)
+        StructuredTextComposition? compactFallback = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+            "Hardwood",
+            "Gỗ cứng rất dài vượt quá chiều rộng",
+            secondaryFirst: true,
+            hideDuplicates: true,
+            measuredTwoLineHeight: 68f,
+            maxRowHeight: 66f,
+            maxWidth: 220f,
+            measureWidth: s => s.Length * 10f);
+        Assert.NotNull(compactFallback);
+        Assert.DoesNotContain("\n", compactFallback!.FullText);
+        Assert.StartsWith("Hardwood (", compactFallback.FullText);
+        Assert.EndsWith("...)", compactFallback.FullText);
+        Assert.True(compactFallback.FullText.Length * 10f <= 220f);
+
+        // Duplicate and "???" guards
+        Assert.Null(PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+            "Wood", "wood", secondaryFirst: false, hideDuplicates: true, measuredTwoLineHeight: 50f));
+        Assert.Null(PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+            "???", "Wood", secondaryFirst: false, hideDuplicates: true, measuredTwoLineHeight: 50f));
+
+        // 2-line width overflow falls back to compact; compact height overflow returns null (leaves vanilla row)
+        StructuredTextComposition? wideTwoLineFallback = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+            "Stone",
+            "VeryLongSecondaryMaterialName",
+            secondaryFirst: false,
+            hideDuplicates: true,
+            c => new Vector2(c.FullText.Length * 12f, c.FullText.Contains('\n') ? 56f : 32f),
+            maxRowHeight: 66f,
+            maxWidth: 200f);
+        Assert.NotNull(wideTwoLineFallback);
+        Assert.DoesNotContain("\n", wideTwoLineFallback!.FullText);
+        Assert.True(wideTwoLineFallback.FullText.Length * 12f <= 200f);
+
+        Assert.Null(PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+            "Stone",
+            "Đá",
+            secondaryFirst: false,
+            hideDuplicates: true,
+            c => new Vector2(100f, 70f),
+            maxRowHeight: 66f,
+            maxWidth: 300f));
+    }
+
+    [Fact]
+    public void HudMessage_BuildHudMessageComposition_And_DrawPatchGuards_WorkWithoutMutation()
+    {
+        // Pure helper tests
+        StructuredTextComposition? compact = PipelineC_HudMessagePatch.BuildHudMessageComposition(
+            "Wood", "Gỗ", hideDuplicates: true, maxWidth: 200f, measureWidth: s => s.Length * 10f);
+        Assert.NotNull(compact);
+        Assert.Equal("Wood (Gỗ)", compact!.FullText);
+
+        Assert.Null(PipelineC_HudMessagePatch.BuildHudMessageComposition(
+            "Coffee Bean", "coffee bean", hideDuplicates: true));
+        Assert.Null(PipelineC_HudMessagePatch.BuildHudMessageComposition(
+            "???", "Mystery", hideDuplicates: true));
+
+        // Patch hook tests
+        SourceCatalog catalog = BuildTestCatalog();
+        using var resolver = new ItemNameResolver(catalog);
+        var cfg = new ModConfig
+        {
+            SecondaryLanguage = "api:Test.ViPack:vi",
+            ShowSecondaryInTooltip = true,
+            HideDuplicateNames = true,
+            FallbackToVanillaEnglish = true
+        };
+        bool enabled = true;
+
+        PipelineC_HudMessagePatch.Configure(resolver, catalog, () => cfg, () => "en", () => enabled);
+        BilingualRenderScope.Reset();
+
+        try
+        {
+            // 1. noIcon = true -> skipped
+            var noIconMsg = new HUDMessage("Wood") { noIcon = true, messageSubject = new FakeNamedItem("Wood", "(O)388") };
+            PipelineC_HudMessagePatch.HudMessageDrawPatch.Prefix(noIconMsg, out IDisposable? s1);
+            Assert.Null(s1);
+            Assert.False(BilingualRenderScope.IsActive);
+
+            // 2. messageSubject = null -> skipped
+            var nullSubjectMsg = new HUDMessage("Wood") { noIcon = false, messageSubject = null };
+            PipelineC_HudMessagePatch.HudMessageDrawPatch.Prefix(nullSubjectMsg, out IDisposable? s2);
+            Assert.Null(s2);
+            Assert.False(BilingualRenderScope.IsActive);
+
+            // 3. Duplicate guard -> skipped
+            var dupItem = new FakeNamedItem("Coffee Bean", "(O)433");
+            var dupMsg = new HUDMessage("Coffee Bean") { noIcon = false, messageSubject = dupItem, type = "Coffee Bean" };
+            PipelineC_HudMessagePatch.HudMessageDrawPatch.Prefix(dupMsg, out IDisposable? s3);
+            Assert.Null(s3);
+            Assert.False(BilingualRenderScope.IsActive);
+
+            // 4. Valid HUDMessage -> opens scope, registers substitution, NEVER mutates message or type (LOCK-02)
+            var woodItem = new FakeNamedItem("Wood", "(O)388");
+            var woodMsg = new HUDMessage("Wood") { noIcon = false, messageSubject = woodItem, type = "WoodTypeKey" };
+            PipelineC_HudMessagePatch.HudMessageDrawPatch.Prefix(woodMsg, out IDisposable? s4);
+            try
+            {
+                Assert.NotNull(s4);
+                Assert.True(BilingualRenderScope.IsActive);
+                Assert.Equal("Wood", woodMsg.message);
+                Assert.Equal("WoodTypeKey", woodMsg.type);
+                Assert.True(BilingualRenderScope.TryGetScopedSubstitution("Wood", out StructuredTextComposition? resolved));
+                Assert.Equal("Wood (Gỗ)", resolved!.FullText);
+            }
+            finally
+            {
+                PipelineC_HudMessagePatch.HudMessageDrawPatch.Finalizer(s4, new InvalidOperationException("simulated"));
+            }
+
+            Assert.False(BilingualRenderScope.IsActive);
+
+            // 5. Disabled callback -> skipped
+            enabled = false;
+            PipelineC_HudMessagePatch.HudMessageDrawPatch.Prefix(woodMsg, out IDisposable? s5);
+            Assert.Null(s5);
+            Assert.False(BilingualRenderScope.IsActive);
+        }
+        finally
+        {
+            BilingualRenderScope.Reset();
+        }
+    }
+
+    [Fact]
+    public void CraftingRecipeAndCarpenter_Finalizers_CleanlyDisposeScope()
+    {
+        SourceCatalog catalog = BuildTestCatalog();
+        using var resolver = new ItemNameResolver(catalog);
+        var cfg = new ModConfig { SecondaryLanguage = "api:Test.ViPack:vi", ShowSecondaryInTooltip = true };
+
+        PipelineC_CraftingRecipePatch.Configure(resolver, catalog, () => cfg, () => false);
+        BilingualRenderScope.Reset();
+
+        // When disabled, Prefix returns null state and leaves scope inactive
+        PipelineC_CraftingRecipePatch.DrawRecipeDescriptionPatch.Prefix(null!, 300, out IDisposable? disabledState);
+        Assert.Null(disabledState);
+        Assert.False(BilingualRenderScope.IsActive);
+
+        // Finalizer safely disposes an active scope cookie even when an exception occurs
+        IDisposable cookie = BilingualRenderScope.Begin();
+        Assert.True(BilingualRenderScope.IsActive);
+        Exception ex = new InvalidOperationException("draw failed");
+        Exception? returned = PipelineC_CarpenterMenuPatch.CarpenterDrawPatch.Finalizer(cookie, ex);
+        Assert.Same(ex, returned);
+        Assert.False(BilingualRenderScope.IsActive);
+    }
+
+    private sealed class FakeNamedItem : Object
+    {
+        private readonly string _displayName;
+
+        public FakeNamedItem(string displayName, string qualifiedId)
+        {
+            _displayName = displayName;
+            ItemId = qualifiedId.StartsWith("(O)", StringComparison.Ordinal) ? qualifiedId[3..] : qualifiedId;
+        }
+
+        public override string DisplayName => _displayName;
+        public override string Name => _displayName;
+    }
+}

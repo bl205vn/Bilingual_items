@@ -86,6 +86,55 @@ public static class PatchSignatureValidator
             typeof(PipelineA_TooltipPatch.DrawHoverTextStringBuilderPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true)
     };
 
+    public static IReadOnlyList<PatchTargetDescriptor> BuildPhase2Descriptors()
+    {
+        var list = new List<PatchTargetDescriptor>
+        {
+            new("CollectionsPage.createDescription", typeof(CollectionsPage), nameof(CollectionsPage.createDescription),
+                new[] { typeof(string) },
+                typeof(PipelineB_CollectionsPatch.CreateDescriptionPatch), HasPrefix: false, HasPostfix: true, HasFinalizer: false),
+
+            new("JunimoNoteMenu.performHoverAction", typeof(JunimoNoteMenu), nameof(JunimoNoteMenu.performHoverAction),
+                new[] { typeof(int), typeof(int) },
+                typeof(PipelineB_JunimoNotePatch.PerformHoverActionPatch), HasPrefix: false, HasPostfix: true, HasFinalizer: false)
+        };
+
+        list.AddRange(PipelineB_MuseumGeodeStoragePatch.BuildDescriptors());
+
+        list.AddRange(new PatchTargetDescriptor[]
+        {
+            new("CraftingRecipe.drawRecipeDescription", typeof(CraftingRecipe), nameof(CraftingRecipe.drawRecipeDescription),
+                new[] { typeof(SpriteBatch), typeof(Vector2), typeof(int), typeof(IList<Item>) },
+                typeof(PipelineC_CraftingRecipePatch.DrawRecipeDescriptionPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true),
+
+            new("CarpenterMenu.draw", typeof(CarpenterMenu), nameof(CarpenterMenu.draw),
+                new[] { typeof(SpriteBatch) },
+                typeof(PipelineC_CarpenterMenuPatch.CarpenterDrawPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true),
+
+            new("HUDMessage.draw", typeof(HUDMessage), nameof(HUDMessage.draw),
+                new[] { typeof(SpriteBatch), typeof(int), typeof(int).MakeByRefType() },
+                typeof(PipelineC_HudMessagePatch.HudMessageDrawPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true),
+
+            new("PowersTab.performHoverAction", typeof(PowersTab), nameof(PowersTab.performHoverAction),
+                new[] { typeof(int), typeof(int) },
+                typeof(Optional_PowersTabPatch.PerformHoverActionPatch), HasPrefix: false, HasPostfix: true, HasFinalizer: false),
+
+            new("QuestLog.draw", typeof(QuestLog), nameof(QuestLog.draw),
+                new[] { typeof(SpriteBatch) },
+                typeof(Optional_QuestLogObjectivePatch.QuestLogDrawPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true)
+        });
+
+        return list;
+    }
+
+    public static IReadOnlyList<PatchTargetDescriptor> BuildAllDescriptors()
+    {
+        var all = new List<PatchTargetDescriptor>();
+        all.AddRange(BuildPhase1Descriptors());
+        all.AddRange(BuildPhase2Descriptors());
+        return all;
+    }
+
     public static bool TryValidateTarget(PatchTargetDescriptor descriptor, out MethodInfo? target, out string? error)
     {
         error = null;

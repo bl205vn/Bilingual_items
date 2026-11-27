@@ -1,0 +1,508 @@
+using System.Collections;
+using System.Reflection;
+using System.Text;
+using System.Text.RegularExpressions;
+using BilingualItems.Core.Fonts;
+using BilingualItems.Core.Resolution;
+using BilingualItems.Core.Sources;
+using StardewValley;
+using StardewValley.Menus;
+using StardewValley.Quests;
+using StardewValley.SpecialOrders;
+using StardewValley.SpecialOrders.Objectives;
+
+namespace BilingualItems.Patches;
+
+/// <summary>
+/// Phase 2 optional Harmony patch on <see cref="QuestLog.draw"/> that attaches compact bilingual
+/// secondary item names strictly to QuestLog objective lines (<c>_objectiveText</c>),
+/// leaving quest titles and narrative prose untouched and never mutating quest data (LOCK-02).
+/// </summary>
+public static class Optional_QuestLogObjectivePatch
+{
+    private static readonly FieldInfo? QuestPageField =
+        typeof(QuestLog).GetField("questPage", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly FieldInfo? ShownQuestField =
+        typeof(QuestLog).GetField("_shownQuest", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly FieldInfo? ObjectiveTextField =
+        typeof(QuestLog).GetField("_objectiveText", BindingFlags.Instance | BindingFlags.NonPublic);
+
+    private static readonly Dictionary<string, string> ContextIdPrefixMap = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["o"] = "(O)",
+        ["bc"] = "(BC)",
+        ["bo"] = "(BC)",
+        ["f"] = "(F)",
+        ["w"] = "(W)",
+        ["h"] = "(H)",
+        ["b"] = "(B)",
+        ["s"] = "(S)",
+        ["p"] = "(P)",
+        ["t"] = "(T)",
+        ["tr"] = "(TR)",
+        ["m"] = "(M)"
+    };
+
+    private static IItemNameResolver? _resolver;
+    private static ISourceCatalog? _catalog;
+    private static Func<ModConfig>? _getConfig;
+    private static Func<string>? _getLiveLocale;
+    private static Func<bool>? _isEnabled;
+    private static Action<string>? _warnOnce;
+    private static bool _loggedError;
+
+    public static void Configure(
+        IItemNameResolver resolver,
+        ISourceCatalog catalog,
+        Func<ModConfig> getConfig,
+        Func<string> getLiveLocale,
+        Func<bool> isEnabled,
+        Action<string>? warnOnce = null)
+    {
+        _resolver = resolver;
+        _catalog = catalog;
+        _getConfig = getConfig;
+        _getLiveLocale = getLiveLocale;
+        _isEnabled = isEnabled;
+        _warnOnce = warnOnce;
+        _loggedError = false;
+    }
+
+    /// <summary>
+    /// Builds a <see cref="StructuredTextComposition"/> for a quest objective line by appending
+    /// <c> ({Secondary})</c> after matched primary item names in a single non-overlapping pass,
+    /// preferring the longest primary match at each position and preventing duplicate appends.
+    /// </summary>
+    public static StructuredTextComposition? BuildQuestObjectiveComposition(
+        string? objectiveText,
+        IReadOnlyList<(string Primary, string Secondary)> candidates,
+        bool hideDuplicates)
+    {
+        if (string.IsNullOrWhiteSpace(objectiveText) || candidates == null || candidates.Count == 0)
+            return null;
+
+        var validCandidates = new List<(string Primary, string Secondary)>();
+        var seenPrimaries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach ((string rawPrimary, string rawSecondary) in candidates)
+        {
+            if (string.IsNullOrWhiteSpace(rawPrimary) || string.IsNullOrWhiteSpace(rawSecondary))
+                continue;
+
+            string primary = rawPrimary.Trim();
+            string secondary = rawSecondary.Trim();
+
+            if (hideDuplicates && ItemNameResolver.AreEquivalentNames(primary, secondary))
+                continue;
+
+            if (seenPrimaries.Add(primary))
+                validCandidates.Add((primary, secondary));
+        }
+
+        if (validCandidates.Count == 0)
+            return null;
+
+        // Longest Primary first so tie-breaks at the same index favor longer item names.
+        validCandidates.Sort((a, b) => b.Primary.Length.CompareTo(a.Primary.Length));
+
+        var regexes = new List<Regex>(validCandidates.Count);
+        for (int i = 0; i < validCandidates.Count; i++)
+            regexes.Add(BuildFlexibleWhitespaceRegex(validCandidates[i].Primary));
+
+        var sb = new StringBuilder(objectiveText.Length + 32);
+        var spans = new List<RoleSpan>();
+        int cursor = 0;
+        bool modified = false;
+
+        while (cursor < objectiveText.Length)
+        {
+            int bestIndex = -1;
+            int bestMatchLen = 0;
+            string bestSecondary = string.Empty;
+
+            for (int i = 0; i < validCandidates.Count; i++)
+            {
+                Match m = regexes[i].Match(objectiveText, cursor);
+                while (m.Success && !IsWordBoundaryMatch(objectiveText, m.Index, m.Length, validCandidates[i].Primary))
+                    m = regexes[i].Match(objectiveText, m.Index + 1);
+
+                if (!m.Success)
+                    continue;
+
+                if (bestIndex < 0 || m.Index < bestIndex ||
+                    (m.Index == bestIndex && m.Length > bestMatchLen))
+                {
+                    bestIndex = m.Index;
+                    bestMatchLen = m.Length;
+                    bestSecondary = validCandidates[i].Secondary;
+                }
+            }
+
+            if (bestIndex < 0)
+                break;
+
+            int matchEnd = bestIndex + bestMatchLen;
+            string suffixChunk = $"({bestSecondary})";
+            string alreadyAppended = " " + suffixChunk;
+
+            bool isAlreadyFollowed = matchEnd + alreadyAppended.Length <= objectiveText.Length &&
+                objectiveText.AsSpan(matchEnd, alreadyAppended.Length)
+                    .Equals(alreadyAppended.AsSpan(), StringComparison.OrdinalIgnoreCase);
+
+            if (isAlreadyFollowed)
+            {
+                int copyEnd = matchEnd + alreadyAppended.Length;
+                AppendSpan(sb, spans, objectiveText.Substring(cursor, copyEnd - cursor), FontRole.Primary);
+                cursor = copyEnd;
+                continue;
+            }
+
+            // Primary segment covers everything up to matchEnd plus the separating space " "
+            // (matching StructuredTextComposition.CreateCompact).
+            string beforeAndMatch = objectiveText.Substring(cursor, matchEnd - cursor) + " ";
+            AppendSpan(sb, spans, beforeAndMatch, FontRole.Primary);
+            AppendSpan(sb, spans, suffixChunk, FontRole.Secondary);
+            modified = true;
+            cursor = matchEnd;
+        }
+
+        if (!modified)
+            return null;
+
+        if (cursor < objectiveText.Length)
+            AppendSpan(sb, spans, objectiveText[cursor..], FontRole.Primary);
+
+        return new StructuredTextComposition(sb.ToString(), spans);
+    }
+
+    /// <summary>
+    /// Extracts referenced item IDs from standard <see cref="Quest"/> subclasses and <see cref="SpecialOrder"/>s
+    /// without mutating any quest or order state.
+    /// </summary>
+    public static IReadOnlyList<string> ExtractQuestItemIds(object? quest)
+    {
+        if (quest == null)
+            return Array.Empty<string>();
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var ids = new List<string>();
+
+        switch (quest)
+        {
+            case FishingQuest fq:
+                AddItemId(fq.ItemId?.Value, seen, ids);
+                break;
+            case ItemDeliveryQuest dq:
+                AddItemId(dq.ItemId?.Value, seen, ids);
+                break;
+            case ResourceCollectionQuest rq:
+                AddItemId(rq.ItemId?.Value, seen, ids);
+                break;
+            case ItemHarvestQuest hq:
+                AddItemId(hq.ItemId?.Value, seen, ids);
+                break;
+            case CraftingQuest cq:
+                AddItemId(cq.ItemId?.Value, seen, ids);
+                break;
+            case LostItemQuest lq:
+                AddItemId(lq.ItemId?.Value, seen, ids);
+                break;
+            case SpecialOrder order:
+                if (order.preSelectedItems != null)
+                {
+                    foreach (string val in order.preSelectedItems.Values)
+                        AddItemId(val, seen, ids);
+                }
+
+                AddItemId(order.itemToRemoveOnEnd?.Value, seen, ids);
+
+                if (order.objectives != null)
+                {
+                    foreach (OrderObjective objective in order.objectives)
+                        ExtractContextTagsFromObjective(objective, seen, ids);
+                }
+                break;
+        }
+
+        return ids;
+    }
+
+    private static Regex BuildFlexibleWhitespaceRegex(string primary)
+    {
+        string[] parts = Regex.Split(primary.Trim(), @"\s+");
+        string pattern = string.Join(@"\s+", parts.Where(p => p.Length > 0).Select(Regex.Escape));
+        return new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
+
+    private static bool IsWordBoundaryMatch(string text, int start, int length, string pattern)
+    {
+        if (pattern.Length == 0 || length <= 0)
+            return false;
+
+        if (char.IsLetterOrDigit(pattern[0]) && start > 0 && char.IsLetterOrDigit(text[start - 1]))
+            return false;
+
+        int end = start + length;
+        if (char.IsLetterOrDigit(pattern[^1]) && end < text.Length && char.IsLetterOrDigit(text[end]))
+            return false;
+
+        return true;
+    }
+
+    private static void AppendSpan(StringBuilder sb, List<RoleSpan> spans, string text, FontRole role)
+    {
+        if (text.Length == 0)
+            return;
+
+        int start = sb.Length;
+        sb.Append(text);
+
+        if (spans.Count > 0 && spans[^1].Role == role && spans[^1].Start + spans[^1].Length == start)
+        {
+            RoleSpan prev = spans[^1];
+            spans[^1] = new RoleSpan(prev.Start, prev.Length + text.Length, role);
+        }
+        else
+        {
+            spans.Add(new RoleSpan(start, text.Length, role));
+        }
+    }
+
+    private static void AddItemId(string? rawId, HashSet<string> seen, List<string> ids)
+    {
+        if (string.IsNullOrWhiteSpace(rawId))
+            return;
+
+        string trimmed = rawId.Trim();
+        // Skip negative category IDs (e.g. "-75" in ItemHarvestQuest)
+        if (trimmed.StartsWith("-", StringComparison.Ordinal))
+            return;
+
+        if (seen.Add(trimmed))
+            ids.Add(trimmed);
+    }
+
+    private static void ExtractContextTagsFromObjective(OrderObjective? objective, HashSet<string> seen, List<string> ids)
+    {
+        if (objective == null)
+            return;
+
+        FieldInfo? field = objective.GetType().GetField(
+            "acceptableContextTagSets",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+        if (field?.GetValue(objective) is not IEnumerable tagSets)
+            return;
+
+        foreach (object? entry in tagSets)
+        {
+            if (entry is not string tagSet || string.IsNullOrWhiteSpace(tagSet))
+                continue;
+
+            string[] tokens = tagSet.Split(new[] { ',', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (string rawToken in tokens)
+            {
+                string token = rawToken.Trim();
+                if (token.StartsWith("!", StringComparison.Ordinal))
+                    continue;
+
+                if (token.StartsWith("id_", StringComparison.OrdinalIgnoreCase))
+                {
+                    TryExtractFromIdTag(token[3..], seen, ids);
+                }
+                else if (token.StartsWith("item_", StringComparison.OrdinalIgnoreCase))
+                {
+                    TryExtractFromItemNameTag(token[5..], seen, ids);
+                }
+            }
+        }
+    }
+
+    private static void TryExtractFromIdTag(string remainder, HashSet<string> seen, List<string> ids)
+    {
+        if (string.IsNullOrWhiteSpace(remainder))
+            return;
+
+        int underscore = remainder.IndexOf('_');
+        if (underscore > 0 && underscore < remainder.Length - 1)
+        {
+            string typeCode = remainder[..underscore];
+            string itemPart = remainder[(underscore + 1)..];
+            if (ContextIdPrefixMap.TryGetValue(typeCode, out string? prefix))
+            {
+                AddItemId(prefix + itemPart, seen, ids);
+                return;
+            }
+        }
+
+        AddItemId(remainder, seen, ids);
+    }
+
+    private static void TryExtractFromItemNameTag(string sanitizedName, HashSet<string> seen, List<string> ids)
+    {
+        if (string.IsNullOrWhiteSpace(sanitizedName))
+            return;
+
+        try
+        {
+            if (Game1.objectData == null)
+                return;
+
+            foreach (var kvp in Game1.objectData)
+            {
+                string? internalName = kvp.Value?.Name;
+                if (string.IsNullOrWhiteSpace(internalName))
+                    continue;
+
+                string candidateTag = ItemContextTagManager.SanitizeContextTag(internalName);
+                if (string.Equals(candidateTag, sanitizedName, StringComparison.OrdinalIgnoreCase))
+                    AddItemId("(O)" + kvp.Key, seen, ids);
+            }
+        }
+        catch
+        {
+            // Safe no-op in headless unit tests where Game1.objectData is uninitialized.
+        }
+    }
+
+    private static string? TryGetFallbackLiveDisplayName(string itemId)
+    {
+        try
+        {
+            var data = ItemRegistry.GetData(itemId);
+            return data != null && !data.IsErrorItem ? data.DisplayName : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    internal static class QuestLogDrawPatch
+    {
+        public static void Prefix(QuestLog __instance, out IDisposable? __state)
+        {
+            __state = null;
+            try
+            {
+                if (_isEnabled == null || !_isEnabled())
+                    return;
+
+                ModConfig? cfg = _getConfig?.Invoke();
+                if (cfg == null || !cfg.ShowSecondaryInTooltip || _resolver == null || _catalog == null)
+                    return;
+
+                if (QuestPageField == null || ShownQuestField == null || ObjectiveTextField == null)
+                    return;
+
+                int questPage = (int)(QuestPageField.GetValue(__instance) ?? -1);
+                if (questPage == -1)
+                    return;
+
+                if (ShownQuestField.GetValue(__instance) is not IQuest shownQuest || shownQuest.ShouldDisplayAsComplete())
+                    return;
+
+                if (ObjectiveTextField.GetValue(__instance) is not List<string> objectiveLines || objectiveLines.Count == 0)
+                    return;
+
+                IReadOnlyList<string> itemIds = ExtractQuestItemIds(shownQuest);
+                if (itemIds.Count == 0)
+                    return;
+
+                string liveLocale = _getLiveLocale?.Invoke() ?? "en";
+                SourceId primarySource = _catalog.ResolvePrimarySource("auto", liveLocale);
+                SourceId secondarySource = SourceId.Parse(cfg.SecondaryLanguage);
+
+                var candidates = new List<(string Primary, string Secondary)>();
+                foreach (string id in itemIds)
+                {
+                    string? primary = _resolver.ResolveById(id, primarySource) ?? TryGetFallbackLiveDisplayName(id);
+                    string? secondary = _resolver.ResolveById(id, secondarySource);
+                    if (string.IsNullOrWhiteSpace(secondary) && cfg.FallbackToVanillaEnglish && !secondarySource.IsBaseOrEnglish)
+                        secondary = _resolver.ResolveById(id, SourceId.VanillaEnglish);
+
+                    if (!string.IsNullOrWhiteSpace(primary) && !string.IsNullOrWhiteSpace(secondary))
+                    {
+                        candidates.Add((primary, secondary));
+                        string pluralPrimary = ItemNameResolver.LexiconPluralize(primary);
+                        if (!string.Equals(pluralPrimary, primary, StringComparison.OrdinalIgnoreCase))
+                            candidates.Add((pluralPrimary, secondary));
+                    }
+                }
+
+                if (candidates.Count == 0)
+                    return;
+
+                string? questTitle = TrySafeRead(() => shownQuest.GetName());
+                string? questDesc = TrySafeRead(() => shownQuest.GetDescription());
+                int descWrapWidth = Math.Max(1, __instance.width - 128);
+                string? parsedDesc = !string.IsNullOrWhiteSpace(questDesc)
+                    ? TrySafeRead(() => Game1.parseText(questDesc, Game1.dialogueFont, descWrapWidth))
+                    : null;
+
+                __state = BilingualRenderScope.Begin();
+
+                int wrapWidth = Math.Max(1, __instance.width - 192);
+                for (int i = 0; i < objectiveLines.Count; i++)
+                {
+                    string rawLine = objectiveLines[i];
+                    if (string.IsNullOrWhiteSpace(rawLine))
+                        continue;
+
+                    string parsedText = Game1.parseText(rawLine, Game1.dialogueFont, wrapWidth);
+                    if (!MatchesTitleOrProse(parsedText, questTitle, questDesc, parsedDesc))
+                    {
+                        StructuredTextComposition? parsedComp = BuildQuestObjectiveComposition(
+                            parsedText,
+                            candidates,
+                            cfg.HideDuplicateNames);
+
+                        if (parsedComp != null)
+                            BilingualRenderScope.RegisterScopedSubstitution(parsedText, parsedComp);
+                    }
+
+                    if (!string.Equals(rawLine, parsedText, StringComparison.Ordinal) &&
+                        !MatchesTitleOrProse(rawLine, questTitle, questDesc, parsedDesc))
+                    {
+                        StructuredTextComposition? rawComp = BuildQuestObjectiveComposition(
+                            rawLine,
+                            candidates,
+                            cfg.HideDuplicateNames);
+
+                        if (rawComp != null)
+                            BilingualRenderScope.RegisterScopedSubstitution(rawLine, rawComp);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                __state?.Dispose();
+                __state = null;
+                if (!_loggedError)
+                {
+                    _loggedError = true;
+                    _warnOnce?.Invoke($"Optional QuestLog.draw error: {ex.Message}");
+                }
+            }
+        }
+
+        public static void Postfix(IDisposable? __state) => __state?.Dispose();
+
+        public static Exception? Finalizer(IDisposable? __state, Exception? __exception)
+        {
+            __state?.Dispose();
+            return __exception;
+        }
+
+        private static bool MatchesTitleOrProse(string text, string? title, string? desc, string? parsedDesc) =>
+            string.Equals(text, title, StringComparison.Ordinal) ||
+            string.Equals(text, desc, StringComparison.Ordinal) ||
+            string.Equals(text, parsedDesc, StringComparison.Ordinal);
+
+        private static string? TrySafeRead(Func<string?> getter)
+        {
+            try { return getter(); }
+            catch { return null; }
+        }
+    }
+}

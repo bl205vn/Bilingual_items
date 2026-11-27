@@ -35,6 +35,8 @@ public static class BilingualFontRenderer
         if (manager == null)
             return false;
 
+        manager.FlushPendingInvalidationIfSafe();
+
         bool prev = IsMeasuring.Value;
         IsMeasuring.Value = true;
         try
@@ -82,6 +84,8 @@ public static class BilingualFontRenderer
         BilingualFontManager? manager = BilingualFontManager.Instance;
         if (manager == null)
             return false;
+
+        manager.FlushPendingInvalidationIfSafe();
 
         TextRunPlan? plan;
         bool prevMeasure = IsMeasuring.Value;

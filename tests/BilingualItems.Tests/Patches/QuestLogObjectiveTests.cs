@@ -1,0 +1,241 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using BilingualItems.Core.Fonts;
+using BilingualItems.Core.Resolution;
+using BilingualItems.Core.Sources;
+using BilingualItems.Patches;
+using Microsoft.Xna.Framework.Graphics;
+using StardewValley.Menus;
+using StardewValley.Quests;
+using StardewValley.SpecialOrders;
+using StardewValley.SpecialOrders.Objectives;
+using Xunit;
+
+namespace BilingualItems.Tests.Patches;
+
+public sealed class QuestLogObjectiveTests
+{
+    [Fact]
+    public void ReflectionSignatures_MatchStardew1615PowersTabAndQuestLogTargets()
+    {
+        MethodInfo? powersHover = typeof(PowersTab).GetMethod(
+            "performHoverAction",
+            BindingFlags.Instance | BindingFlags.Public,
+            binder: null,
+            types: new[] { typeof(int), typeof(int) },
+            modifiers: null);
+
+        Assert.NotNull(powersHover);
+        Assert.Equal(typeof(void), powersHover!.ReturnType);
+
+        MethodInfo? questDraw = typeof(QuestLog).GetMethod(
+            "draw",
+            BindingFlags.Instance | BindingFlags.Public,
+            binder: null,
+            types: new[] { typeof(SpriteBatch) },
+            modifiers: null);
+
+        Assert.NotNull(questDraw);
+        Assert.Equal(typeof(void), questDraw!.ReturnType);
+
+        FieldInfo? questPageField = typeof(QuestLog).GetField("questPage", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(questPageField);
+        Assert.Equal(typeof(int), questPageField!.FieldType);
+
+        FieldInfo? shownQuestField = typeof(QuestLog).GetField("_shownQuest", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(shownQuestField);
+        Assert.Equal(typeof(IQuest), shownQuestField!.FieldType);
+
+        FieldInfo? objectiveTextField = typeof(QuestLog).GetField("_objectiveText", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(objectiveTextField);
+        Assert.Equal(typeof(List<string>), objectiveTextField!.FieldType);
+    }
+
+    [Fact]
+    public void TryBuildPowersTitleComposition_RespectsSpoilerLockAndOrdering()
+    {
+        // LOCK-03 spoiler guards
+        Assert.Null(Optional_PowersTabPatch.TryBuildPowersTitleComposition("???", "Chìa khóa thị trấn", secondaryFirst: false, hideDuplicates: true));
+        Assert.Null(Optional_PowersTabPatch.TryBuildPowersTitleComposition("Key to the Town", "???", secondaryFirst: false, hideDuplicates: true));
+        Assert.Null(Optional_PowersTabPatch.TryBuildPowersTitleComposition("Key to the Town", "key to the town", secondaryFirst: false, hideDuplicates: true));
+
+        StructuredTextComposition? normal = Optional_PowersTabPatch.TryBuildPowersTitleComposition(
+            "Chìa khóa thị trấn",
+            "Key to the Town",
+            secondaryFirst: false,
+            hideDuplicates: true);
+
+        Assert.NotNull(normal);
+        Assert.Equal("Chìa khóa thị trấn\nKey to the Town", normal!.FullText);
+        Assert.Equal(FontRole.Primary, normal.GetRoleAt(0));
+        Assert.Equal(FontRole.Secondary, normal.GetRoleAt("Chìa khóa thị trấn\n".Length));
+
+        StructuredTextComposition? swapped = Optional_PowersTabPatch.TryBuildPowersTitleComposition(
+            "Chìa khóa thị trấn",
+            "Key to the Town",
+            secondaryFirst: true,
+            hideDuplicates: true);
+
+        Assert.NotNull(swapped);
+        Assert.Equal("Key to the Town\nChìa khóa thị trấn", swapped!.FullText);
+        Assert.Equal(FontRole.Secondary, swapped.GetRoleAt(0));
+        Assert.Equal(FontRole.Primary, swapped.GetRoleAt("Key to the Town\n".Length));
+    }
+
+    [Fact]
+    public void PowersTabPostfix_SkipsLockedSpoilerQuestionMarks()
+    {
+        using var catalog = new SourceCatalog(null, string.Empty);
+        catalog.ExternalRegistry.RegisterModTranslations("Test.En", new Dictionary<string, string>
+        {
+            ["Strings/1_6_Strings:Power_KeyToTheTown_Name@en"] = "Key to the Town"
+        });
+        var powerResolver = new PowerNameResolver(catalog);
+        var cfg = new ModConfig { SecondaryLanguage = "vanilla:en", ShowSecondaryInTooltip = true };
+
+        Optional_PowersTabPatch.Configure(powerResolver, catalog, () => cfg, () => true);
+
+        var uninitTab = (PowersTab)RuntimeHelpers.GetUninitializedObject(typeof(PowersTab));
+        typeof(IClickableMenu).GetField("hoverText", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)?
+            .SetValue(uninitTab, "???");
+        // PowersTab stores hoverText as an internal/public field on itself or IClickableMenu; set via property/field if present
+        FieldInfo? hoverField = typeof(PowersTab).GetField("hoverText", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+        hoverField?.SetValue(uninitTab, "???");
+
+        Optional_PowersTabPatch.PerformHoverActionPatch.Postfix(uninitTab, 0, 0);
+        string? after = hoverField?.GetValue(uninitTab) as string;
+        Assert.Equal("???", after);
+    }
+
+    [Fact]
+    public void BuildQuestObjectiveComposition_AppendsSecondaryWithExactRoleSpans()
+    {
+        var candidates = new List<(string Primary, string Secondary)>
+        {
+            ("Cá Chép", "Carp")
+        };
+
+        StructuredTextComposition? comp = Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+            "Đã bắt 0/5 con Cá Chép",
+            candidates,
+            hideDuplicates: true);
+
+        Assert.NotNull(comp);
+        Assert.Equal("Đã bắt 0/5 con Cá Chép (Carp)", comp!.FullText);
+
+        // Preceding text + space are Primary; "(Carp)" is Secondary (matching StructuredTextComposition.CreateCompact)
+        Assert.Equal(FontRole.Primary, comp.GetRoleAt(0));
+        int spaceIdx = "Đã bắt 0/5 con Cá Chép".Length;
+        Assert.Equal(FontRole.Primary, comp.GetRoleAt(spaceIdx));
+        int secStart = "Đã bắt 0/5 con Cá Chép ".Length;
+        Assert.Equal(FontRole.Secondary, comp.GetRoleAt(secStart));
+        Assert.Equal(FontRole.Secondary, comp.GetRoleAt(comp.FullText.Length - 1));
+    }
+
+    [Fact]
+    public void BuildQuestObjectiveComposition_HandlesMultiMatchLongestFirstNoDoubleAppendAndDuplicates()
+    {
+        var candidates = new List<(string Primary, string Secondary)>
+        {
+            ("Egg", "Trứng"),
+            ("Large Egg", "Trứng lớn"),
+            ("Parsnip", "Củ cải trắng")
+        };
+
+        // Longest match first: "Large Egg" wins over "Egg"
+        StructuredTextComposition? longest = Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+            "Deliver 1 Large Egg and 2 Parsnip",
+            candidates,
+            hideDuplicates: true);
+
+        Assert.NotNull(longest);
+        Assert.Equal("Deliver 1 Large Egg (Trứng lớn) and 2 Parsnip (Củ cải trắng)", longest!.FullText);
+        int largeSecIdx = "Deliver 1 Large Egg ".Length;
+        Assert.Equal(FontRole.Secondary, longest.GetRoleAt(largeSecIdx));
+        int andIdx = "Deliver 1 Large Egg (Trứng lớn)".Length;
+        Assert.Equal(FontRole.Primary, longest.GetRoleAt(andIdx));
+        int parsnipSecIdx = "Deliver 1 Large Egg (Trứng lớn) and 2 Parsnip ".Length;
+        Assert.Equal(FontRole.Secondary, longest.GetRoleAt(parsnipSecIdx));
+
+        // Prevents double append when "(Secondary)" already follows
+        Assert.Null(Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+            "Đã bắt 0/5 con Cá Chép (Carp)",
+            new[] { ("Cá Chép", "Carp") },
+            hideDuplicates: true));
+
+        // Duplicate suppression skips equivalent names
+        Assert.Null(Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+            "Harvest 1 Parsnip",
+            new[] { ("Parsnip", "parsnip") },
+            hideDuplicates: true));
+
+        // Narrative prose without matching quest items stays untouched
+        Assert.Null(Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+            "I left my favorite lucky shorts somewhere around town. Please help me find them!",
+            new[] { ("Cá Chép", "Carp") },
+            hideDuplicates: true));
+
+        // Word-boundary guard: "Carp" must NEVER annotate "Carpenter"
+        Assert.Null(Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+            "Visit the Carpenter shop today",
+            new[] { ("Carp", "Cá Chép") },
+            hideDuplicates: true));
+
+        // Line-wrap matching: "Red\nCabbage" still matches candidate "Red Cabbage"
+        StructuredTextComposition? wrapped = Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+            "Deliver 1 Red\nCabbage to Emily",
+            new[] { ("Red Cabbage", "Bắp cải tím") },
+            hideDuplicates: true);
+        Assert.NotNull(wrapped);
+        Assert.Equal("Deliver 1 Red\nCabbage (Bắp cải tím) to Emily", wrapped!.FullText);
+    }
+
+    [Fact]
+    public void ExtractQuestItemIds_SupportsAllQuestSubclassesAndSpecialOrder()
+    {
+        var fq = new FishingQuest { ItemId = { Value = "(O)142" } };
+        Assert.Equal(new[] { "(O)142" }, Optional_QuestLogObjectivePatch.ExtractQuestItemIds(fq));
+
+        var dq = new ItemDeliveryQuest { ItemId = { Value = "(O)24" } };
+        Assert.Equal(new[] { "(O)24" }, Optional_QuestLogObjectivePatch.ExtractQuestItemIds(dq));
+
+        var rq = new ResourceCollectionQuest { ItemId = { Value = "(O)378" } };
+        Assert.Equal(new[] { "(O)378" }, Optional_QuestLogObjectivePatch.ExtractQuestItemIds(rq));
+
+        var hq = new ItemHarvestQuest { ItemId = { Value = "(O)258" } };
+        Assert.Equal(new[] { "(O)258" }, Optional_QuestLogObjectivePatch.ExtractQuestItemIds(hq));
+
+        var cq = new CraftingQuest { ItemId = { Value = "(BC)12" } };
+        Assert.Equal(new[] { "(BC)12" }, Optional_QuestLogObjectivePatch.ExtractQuestItemIds(cq));
+
+        var lq = new LostItemQuest { ItemId = { Value = "(O)789" } };
+        Assert.Equal(new[] { "(O)789" }, Optional_QuestLogObjectivePatch.ExtractQuestItemIds(lq));
+
+        var order = new SpecialOrder();
+        order.preSelectedItems["TargetFish"] = "(O)128";
+        order.itemToRemoveOnEnd.Value = "(O)867";
+        var collectObj = new CollectObjective();
+        collectObj.acceptableContextTagSets.Add("id_o_390");
+        order.objectives.Add(collectObj);
+
+        IReadOnlyList<string> orderIds = Optional_QuestLogObjectivePatch.ExtractQuestItemIds(order);
+        Assert.Contains("(O)128", orderIds);
+        Assert.Contains("(O)867", orderIds);
+        Assert.Contains("(O)390", orderIds);
+    }
+
+    [Fact]
+    public void QuestLogDrawPatch_FinalizerDisposesScopeCleanlyOnException()
+    {
+        BilingualRenderScope.Reset();
+        IDisposable cookie = BilingualRenderScope.Begin();
+        Assert.True(BilingualRenderScope.IsActive);
+
+        var ex = new InvalidOperationException("draw error");
+        Exception? returned = Optional_QuestLogObjectivePatch.QuestLogDrawPatch.Finalizer(cookie, ex);
+
+        Assert.Same(ex, returned);
+        Assert.False(BilingualRenderScope.IsActive);
+        Assert.Equal(0, BilingualRenderScope.CurrentDepth);
+    }
+}

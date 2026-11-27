@@ -59,7 +59,28 @@ public static class BilingualRunPlanner
                 return null;
         }
 
-        string cacheKey = BuildCacheKey(rawText, primaryHandle, secondaryHandle, secondaryScale, composition);
+        string cacheKey = BuildCacheKey(nfcText, primaryHandle, secondaryHandle, secondaryScale, composition);
+        if (Cache.TryGetValue(cacheKey, out TextRunPlan? cached))
+            return cached;
+
+        TextRunPlan? plan = BuildPlan(nfcText, primaryHandle, secondaryHandle, secondaryScale, composition);
+        if (Cache.Count >= MaxCacheEntries)
+            Cache.Clear();
+        Cache[cacheKey] = plan;
+        return plan;
+    }
+
+    public static TextRunPlan? PlanComposition(
+        StructuredTextComposition? composition,
+        IBilingualFontHandle primaryHandle,
+        IBilingualFontHandle? secondaryHandle,
+        float secondaryScale = 1f)
+    {
+        if (composition == null || string.IsNullOrEmpty(composition.FullText) || primaryHandle == null)
+            return null;
+
+        string nfcText = composition.FullText.Normalize(NormalizationForm.FormC);
+        string cacheKey = BuildCacheKey(nfcText, primaryHandle, secondaryHandle, secondaryScale, composition);
         if (Cache.TryGetValue(cacheKey, out TextRunPlan? cached))
             return cached;
 

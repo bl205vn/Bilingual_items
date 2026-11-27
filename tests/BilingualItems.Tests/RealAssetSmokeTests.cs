@@ -1,0 +1,93 @@
+using BilingualItems.Core.Fonts;
+using BilingualItems.Core.Resolution;
+using BilingualItems.Core.Sources;
+using BilingualItems.Patches;
+using Microsoft.Xna.Framework;
+using Xunit;
+
+namespace BilingualItems.Tests;
+
+/// <summary>
+/// Phase 2 Wave 8 (T-012) offline smoke tests against real Stardew Valley 1.6.15 assemblies,
+/// real Content Patcher packs (Kou.ViethoaSV, ELL.StardewValleyTHAI), real .fnt/.ttf fonts,
+/// and the full Phase 1 + Phase 2 Harmony signature catalog.
+/// </summary>
+public sealed class RealAssetSmokeTests
+{
+    private const string Stardew1615Path = @"E:\SteamLibrary\steamapps\common\Stardew Valley phiên bản - 1.6.15";
+    private const string ViethoaPackPath = Stardew1615Path + @"\Mods\Stardew Valley Viethoa";
+    private const string ThaiFntPath = @"E:\SteamLibrary\steamapps\common\Stardew Valley\Mods\Stardew Valley - THAI\assets\Content\Fonts\Thai.fnt";
+    private const string ThaiContentRoot = @"E:\SteamLibrary\steamapps\common\Stardew Valley\Mods\Stardew Valley - THAI\assets\Content";
+
+    [Fact]
+    public void BuildAllDescriptors_ValidatesAll27Phase1AndPhase2SignaturesAgainstRealStardew1615()
+    {
+        IReadOnlyList<PatchTargetDescriptor> all = PatchSignatureValidator.BuildAllDescriptors();
+        Assert.Equal(27, all.Count); // 11 Phase 1 + 16 Phase 2
+
+        foreach (PatchTargetDescriptor desc in all)
+        {
+            bool valid = PatchSignatureValidator.TryValidateTarget(desc, out var target, out string? error);
+            Assert.True(valid, error ?? $"Failed signature validation for '{desc.Name}'");
+            Assert.NotNull(target);
+        }
+    }
+
+    [Fact]
+    public void RealVanillaContentAndKouViethoaPack_LoadAndResolveCrossLanguageItems()
+    {
+        if (!Directory.Exists(ViethoaPackPath))
+            return;
+
+        string contentRoot = Path.Combine(Stardew1615Path, "Content");
+        Assert.True(Directory.Exists(contentRoot));
+        Assert.True(File.Exists(Path.Combine(contentRoot, "Strings", "Objects.xnb")));
+
+        using var catalog = new SourceCatalog(null, contentRoot);
+        catalog.ScanPacks(new[] { ViethoaPackPath });
+
+        IReadOnlyList<SourceDescriptor> sources = catalog.GetAvailableSources();
+        Assert.Contains(sources, s => s.Id == SourceId.VanillaDefault);
+        Assert.Contains(sources, s => s.Id == SourceId.VanillaEnglish);
+        Assert.DoesNotContain(sources, s => s.Id.Value == "vanilla:th");
+
+        SourceDescriptor? viPack = sources.FirstOrDefault(s =>
+            string.Equals(s.PackId, "Kou.ViethoaSV", StringComparison.OrdinalIgnoreCase));
+        Assert.NotNull(viPack);
+
+        Assert.True(catalog.TryResolveFont(viPack!.Id, FontRoleKind.DialogueFont, out FontDescriptor? viDialogueFont));
+        Assert.True(catalog.TryResolveFont(viPack.Id, FontRoleKind.SmallFont, out FontDescriptor? viSmallFont));
+        Assert.NotNull(viDialogueFont);
+        Assert.NotNull(viSmallFont);
+    }
+
+    [Fact]
+    public void RealThaiBmFontAndSystemTrueType_MeasureWithoutCrash()
+    {
+        if (File.Exists(ThaiFntPath))
+        {
+            BmFontData data = BmFontParser.ParseFromFile(ThaiFntPath, ThaiContentRoot);
+            using var handle = new BmFontDiskHandle(data);
+            Assert.True(handle.SupportsChar('ก'));
+            Vector2 size = handle.MeasureString("สวัสดี");
+            Assert.True(size.X > 0f);
+            Assert.True(size.Y > 0f);
+            Assert.True(handle.OpticalMetrics.VisualHeight > 0f);
+        }
+
+        string? ttfPath = new[]
+        {
+            @"C:\Windows\Fonts\segoeui.ttf",
+            @"C:\Windows\Fonts\arial.ttf",
+            @"C:\Windows\Fonts\tahoma.ttf"
+        }.FirstOrDefault(File.Exists);
+
+        if (ttfPath != null)
+        {
+            using var ttf = new TrueTypeFontHandle(ttfPath, 24f, getGraphicsDevice: () => null);
+            Assert.True(ttf.LineSpacing > 0);
+            Assert.True(ttf.OpticalMetrics.VisualHeight > 0f);
+            Assert.True(ttf.MeasureString("Parsnip").X > 0f);
+        }
+    }
+}

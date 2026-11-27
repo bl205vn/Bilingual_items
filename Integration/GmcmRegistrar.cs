@@ -118,6 +118,64 @@ public sealed class GmcmRegistrar
             () => _t("gmcm.diacritic-search.name"),
             () => _t("gmcm.diacritic-search.tooltip"));
 
+        gmcm.AddSectionTitle(_manifest, () => _t("gmcm.section.huds"));
+
+        gmcm.AddBoolOption(
+            _manifest,
+            () => _getConfig().ShowCollectionsAndBundles,
+            v => _getConfig().ShowCollectionsAndBundles = v,
+            () => _t("gmcm.show-collections.name"),
+            () => _t("gmcm.show-collections.tooltip"));
+
+        gmcm.AddBoolOption(
+            _manifest,
+            () => _getConfig().ShowMuseumAndContainers,
+            v => _getConfig().ShowMuseumAndContainers = v,
+            () => _t("gmcm.show-museum-containers.name"),
+            () => _t("gmcm.show-museum-containers.tooltip"));
+
+        gmcm.AddBoolOption(
+            _manifest,
+            () => _getConfig().ShowMuseumPlaque,
+            v => _getConfig().ShowMuseumPlaque = v,
+            () => _t("gmcm.show-museum-plaque.name"),
+            () => _t("gmcm.show-museum-plaque.tooltip"));
+
+        gmcm.AddBoolOption(
+            _manifest,
+            () => _getConfig().ShowCraftingIngredients,
+            v => _getConfig().ShowCraftingIngredients = v,
+            () => _t("gmcm.show-crafting.name"),
+            () => _t("gmcm.show-crafting.tooltip"));
+
+        gmcm.AddBoolOption(
+            _manifest,
+            () => _getConfig().ShowCarpenterIngredients,
+            v => _getConfig().ShowCarpenterIngredients = v,
+            () => _t("gmcm.show-carpenter.name"),
+            () => _t("gmcm.show-carpenter.tooltip"));
+
+        gmcm.AddBoolOption(
+            _manifest,
+            () => _getConfig().ShowHudMessage,
+            v => _getConfig().ShowHudMessage = v,
+            () => _t("gmcm.show-hud-message.name"),
+            () => _t("gmcm.show-hud-message.tooltip"));
+
+        gmcm.AddBoolOption(
+            _manifest,
+            () => _getConfig().ShowPowersTab,
+            v => _getConfig().ShowPowersTab = v,
+            () => _t("gmcm.show-powers.name"),
+            () => _t("gmcm.show-powers.tooltip"));
+
+        gmcm.AddBoolOption(
+            _manifest,
+            () => _getConfig().ShowQuestObjective,
+            v => _getConfig().ShowQuestObjective = v,
+            () => _t("gmcm.show-quest-objective.name"),
+            () => _t("gmcm.show-quest-objective.tooltip"));
+
         gmcm.AddSectionTitle(_manifest, () => _t("gmcm.section.advanced"));
 
         gmcm.AddTextOption(

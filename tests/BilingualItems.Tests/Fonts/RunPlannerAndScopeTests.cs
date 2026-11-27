@@ -180,4 +180,36 @@ public sealed class RunPlannerAndScopeTests
         Assert.Equal(1f, BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Large, primary, primary, isDialogue: false));
         Assert.Equal(1f, BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.MatchPrimary, primary, tallerSecondary, isDialogue: false));
     }
+
+    [Fact]
+    public void Planner_CacheKeyIsolatesSameLengthDifferentScopedTranslations()
+    {
+        BilingualRunPlanner.ClearCache();
+        BilingualStringTracker.Clear();
+        BilingualRenderScope.Reset();
+
+        var primary = new MockFontHandle("Primary", 24, 10f, "Stone ()Rocka");
+        var secondary = new MockFontHandle("Secondary", 24, 10f, "()Rocka");
+
+        using (BilingualRenderScope.Begin())
+        {
+            var comp1 = StructuredTextComposition.CreateCompact(string.Empty, "Stone", "Rock");
+            BilingualRenderScope.RegisterScopedSubstitution("Stone", comp1);
+            TextRunPlan? plan1 = BilingualRunPlanner.Plan("Stone", primary, secondary);
+            Assert.NotNull(plan1);
+            Assert.Contains(plan1!.Runs, r => r.Text.Contains("Rock"));
+        }
+
+        using (BilingualRenderScope.Begin())
+        {
+            var comp2 = StructuredTextComposition.CreateCompact(string.Empty, "Stone", "Roca");
+            BilingualRenderScope.RegisterScopedSubstitution("Stone", comp2);
+            TextRunPlan? plan2 = BilingualRunPlanner.Plan("Stone", primary, secondary);
+            Assert.NotNull(plan2);
+            Assert.Contains(plan2!.Runs, r => r.Text.Contains("Roca"));
+            Assert.DoesNotContain(plan2.Runs, r => r.Text.Contains("Rock"));
+        }
+
+        BilingualRenderScope.Reset();
+    }
 }

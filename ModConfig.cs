@@ -66,6 +66,46 @@ public sealed class ModConfig
     public bool HideDuplicateNames { get; set; } = true;
 
     /// <summary>
+    /// Show secondary names in Collections Tabs 0-3 and Junimo bundle ingredient hover boxes.
+    /// </summary>
+    public bool ShowCollectionsAndBundles { get; set; } = true;
+
+    /// <summary>
+    /// Show secondary names in MuseumMenu, StorageContainer, QuestContainerMenu, and GeodeMenu.
+    /// </summary>
+    public bool ShowMuseumAndContainers { get; set; } = true;
+
+    /// <summary>
+    /// Show bilingual museum shelf inspection plaque titles as "- Primary - Secondary -".
+    /// </summary>
+    public bool ShowMuseumPlaque { get; set; } = true;
+
+    /// <summary>
+    /// Show compact bilingual names on CraftingRecipe ingredient lines.
+    /// </summary>
+    public bool ShowCraftingIngredients { get; set; } = true;
+
+    /// <summary>
+    /// Show bilingual names on CarpenterMenu building ingredient rows (bounded within 68px row height).
+    /// </summary>
+    public bool ShowCarpenterIngredients { get; set; } = true;
+
+    /// <summary>
+    /// Show compact bilingual names on item-gained HUD toast notifications.
+    /// </summary>
+    public bool ShowHudMessage { get; set; } = true;
+
+    /// <summary>
+    /// Show bilingual titles in PowersTab hover tooltips (while preserving "???" spoilers).
+    /// </summary>
+    public bool ShowPowersTab { get; set; } = true;
+
+    /// <summary>
+    /// Show compact bilingual item suffixes strictly on QuestLog objective progress lines.
+    /// </summary>
+    public bool ShowQuestObjective { get; set; } = true;
+
+    /// <summary>
     /// Migrates legacy config values ("Dialogue" -> "Large", "vanilla:th"/"th" -> "default") before SMAPI reads config.json.
     /// </summary>
     internal static string MigrateLegacyConfigJson(string rawJson, out bool changed)

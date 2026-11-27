@@ -28,6 +28,7 @@ public sealed class BilingualFontManager : IDisposable
     private string _customFontPath = string.Empty;
 
     private readonly object _syncLock = new();
+    private readonly int _gameThreadId = Environment.CurrentManagedThreadId;
     private IBilingualFontHandle? _secondarySmallHandle;
     private IBilingualFontHandle? _secondaryDialogueHandle;
     private bool _attemptedSmall;
@@ -77,8 +78,7 @@ public sealed class BilingualFontManager : IDisposable
         if (_disposed || primaryFont == null)
             return null;
 
-        if (_pendingInvalidation && !BilingualFontRenderer.IsRenderingActive && !BilingualFontRenderer.IsMeasuringActive)
-            Invalidate();
+        FlushPendingInvalidationIfSafe();
 
         bool isDialogue = IsDialogueFont(primaryFont);
         if (_testOverrides.TryGetValue((primaryFont, isDialogue), out var testHandle))
@@ -118,9 +118,22 @@ public sealed class BilingualFontManager : IDisposable
         return font.LineSpacing >= 36;
     }
 
+    public void FlushPendingInvalidationIfSafe()
+    {
+        if (_pendingInvalidation &&
+            !BilingualFontRenderer.IsRenderingActive &&
+            !BilingualFontRenderer.IsMeasuringActive &&
+            Environment.CurrentManagedThreadId == _gameThreadId)
+        {
+            Invalidate();
+        }
+    }
+
     public void Invalidate()
     {
-        if (BilingualFontRenderer.IsRenderingActive || BilingualFontRenderer.IsMeasuringActive)
+        if (BilingualFontRenderer.IsRenderingActive ||
+            BilingualFontRenderer.IsMeasuringActive ||
+            Environment.CurrentManagedThreadId != _gameThreadId)
         {
             _pendingInvalidation = true;
             return;

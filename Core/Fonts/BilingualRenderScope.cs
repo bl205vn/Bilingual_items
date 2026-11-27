@@ -27,11 +27,12 @@ public static class BilingualRenderScope
         if (Depth.Value <= 0 || string.IsNullOrEmpty(vanillaText) || composition == null)
             return;
 
+        string nfc = vanillaText.Normalize(NormalizationForm.FormC);
         Stack<Dictionary<string, StructuredTextComposition>?> stack = ScopedSubStack.Value!;
         Dictionary<string, StructuredTextComposition>? dict = stack.Count > 0 ? stack.Pop() : null;
         dict ??= new Dictionary<string, StructuredTextComposition>(StringComparer.Ordinal);
         dict[vanillaText] = composition;
-        dict[vanillaText.Normalize(NormalizationForm.FormC)] = composition;
+        dict[nfc] = composition;
         stack.Push(dict);
     }
 
