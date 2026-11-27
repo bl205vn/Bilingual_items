@@ -85,6 +85,7 @@ public sealed class IntegrationAndConfigTests
         fakeGmcm.ResetCallback?.Invoke();
         Assert.False(config.SecondaryFirst);
         Assert.Equal("default", config.SecondaryLanguage);
+        Assert.Equal(SecondaryFontSizeMode.MatchPrimary, config.SecondaryFontSize);
         Assert.Equal(1, saveCount);
     }
 

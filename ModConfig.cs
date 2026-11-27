@@ -38,7 +38,7 @@ public sealed class ModConfig
     /// <summary>
     /// Font size role for the secondary name line.
     /// </summary>
-    public SecondaryFontSizeMode SecondaryFontSize { get; set; } = SecondaryFontSizeMode.Small;
+    public SecondaryFontSizeMode SecondaryFontSize { get; set; } = SecondaryFontSizeMode.MatchPrimary;
 
     /// <summary>
     /// Ignore diacritics and normalize Vietnamese 'đ'/'Đ' to 'd'/'D' in search matching.

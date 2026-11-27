@@ -41,7 +41,7 @@ public sealed class BilingualFontManager : IDisposable
         ISourceCatalog catalog,
         Func<IServiceProvider?> getServices,
         SourceId secondarySourceId,
-        SecondaryFontSizeMode fontSizeMode = SecondaryFontSizeMode.Small,
+        SecondaryFontSizeMode fontSizeMode = SecondaryFontSizeMode.MatchPrimary,
         string? customFontPath = null,
         Action<string>? onWarn = null)
     {
