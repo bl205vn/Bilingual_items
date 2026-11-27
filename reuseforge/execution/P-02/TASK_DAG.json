@@ -1,0 +1,330 @@
+{
+  "protocol": "reuseforge/1.0",
+  "run_id": "RUN-002",
+  "project_id": "BILINGUAL-ITEMS-SDV",
+  "phase_id": "P-02",
+  "prerequisite_phase_completed": {
+    "phase_id": "P-01",
+    "run_id": "RUN-001",
+    "completed_task_ids": [
+      "T-001",
+      "T-002",
+      "T-003",
+      "T-004",
+      "T-005",
+      "T-006"
+    ],
+    "verified_at_commit": "5c89177"
+  },
+  "topological_order": [
+    "T-007",
+    "T-008",
+    "T-009",
+    "T-010",
+    "T-011",
+    "T-012"
+  ],
+  "waves": [
+    {
+      "wave_id": "W-06",
+      "phase_id": "P-02",
+      "execution_mode": "parallel",
+      "tasks": [
+        {
+          "task_id": "T-007",
+          "worker_profile": "hud-patch-worker"
+        },
+        {
+          "task_id": "T-008",
+          "worker_profile": "hud-patch-worker"
+        },
+        {
+          "task_id": "T-009",
+          "worker_profile": "hud-patch-worker"
+        },
+        {
+          "task_id": "T-010",
+          "worker_profile": "senior-csharp-modder"
+        }
+      ]
+    },
+    {
+      "wave_id": "W-07",
+      "phase_id": "P-02",
+      "execution_mode": "serial",
+      "tasks": [
+        {
+          "task_id": "T-011",
+          "worker_profile": "senior-csharp-modder"
+        }
+      ]
+    },
+    {
+      "wave_id": "W-08",
+      "phase_id": "P-02",
+      "execution_mode": "serial",
+      "tasks": [
+        {
+          "task_id": "T-012",
+          "worker_profile": "qa-verification-worker"
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "task_id": "T-007",
+      "phase_id": "P-02",
+      "capability_ids": [
+        "CAP-005"
+      ],
+      "objective": "Implement Phase 2 Pipeline B patches for CollectionsPage (Tabs 0-3 ONLY) and JunimoNoteMenu bundle ingredients.",
+      "action": "Create Patches/PipelineB_CollectionsPatch.cs (Tabs 0-3 only, strictly excluding Tabs 5-7, preserving '???') and Patches/PipelineB_JunimoNotePatch.cs (ingredientList hover preserving canReadJunimoText '???') plus unit tests.",
+      "reuse_candidates": [
+        "CAND-US-COLL"
+      ],
+      "depends_on": [
+        "T-006"
+      ],
+      "allowed_read_scope": [
+        "Core/**",
+        "Stardew_decompilers/StardewValley.Menus/CollectionsPage.cs",
+        "Stardew_decompilers/StardewValley.Menus/JunimoNoteMenu.cs",
+        "doc/source_code/UntranslatedStardew/Patches/CollectionsPagePatch.cs"
+      ],
+      "allowed_write_scope": [
+        "Patches/PipelineB_CollectionsPatch.cs",
+        "Patches/PipelineB_JunimoNotePatch.cs",
+        "tests/BilingualItems.Tests/Patches/PipelineB_CollectionsJunimoTests.cs"
+      ],
+      "planned_commands": [
+        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj --filter FullyQualifiedName~PipelineB_CollectionsJunimoTests"
+      ],
+      "verification": [
+        "Collections Tabs 0-3 format bilingually while Tabs 5-7 and '???' remain untouched; JunimoNoteMenu preserves '???' when canReadJunimoText is false."
+      ],
+      "risk": "medium",
+      "complexity": "medium",
+      "recommended_worker_profile": "hud-patch-worker"
+    },
+    {
+      "task_id": "T-008",
+      "phase_id": "P-02",
+      "capability_ids": [
+        "CAP-005"
+      ],
+      "objective": "Implement Phase 2 Pipeline B patches for MuseumMenu, LibraryMuseum shelf inspection plaque (- Primary - Secondary -), StorageContainer, QuestContainerMenu, and GeodeMenu.",
+      "action": "Create Patches/PipelineB_MuseumGeodeStoragePatch.cs targeting MuseumMenu.draw (preserving holdingMuseumPiece), LibraryMuseum.checkAction plaque (' - Primary - Secondary - ' via DialogueBox/SpriteText), StorageContainer.draw, QuestContainerMenu.draw, and GeodeMenu.draw (geodeTreasure) plus unit/signature tests.",
+      "reuse_candidates": [],
+      "depends_on": [
+        "T-006"
+      ],
+      "allowed_read_scope": [
+        "Core/**",
+        "Stardew_decompilers/StardewValley.Menus/MuseumMenu.cs",
+        "Stardew_decompilers/StardewValley.Locations/LibraryMuseum.cs",
+        "Stardew_decompilers/StardewValley.Menus/DialogueBox.cs",
+        "Stardew_decompilers/StardewValley.BellsAndWhistles/SpriteText.cs",
+        "Stardew_decompilers/StardewValley.Menus/StorageContainer.cs",
+        "Stardew_decompilers/StardewValley.Menus/QuestContainerMenu.cs",
+        "Stardew_decompilers/StardewValley.Menus/GeodeMenu.cs"
+      ],
+      "allowed_write_scope": [
+        "Patches/PipelineB_MuseumGeodeStoragePatch.cs",
+        "tests/BilingualItems.Tests/Patches/PipelineB_MuseumGeodeStorageTests.cs"
+      ],
+      "planned_commands": [
+        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj --filter FullyQualifiedName~PipelineB_MuseumGeodeStorageTests"
+      ],
+      "verification": [
+        "Reflection signatures, compact hover formatting, and Museum shelf plaque ('- Primary - Secondary -') pass tests for MuseumMenu, LibraryMuseum.checkAction, StorageContainer, QuestContainerMenu, and GeodeMenu."
+      ],
+      "risk": "low",
+      "complexity": "medium",
+      "recommended_worker_profile": "hud-patch-worker"
+    },
+    {
+      "task_id": "T-009",
+      "phase_id": "P-02",
+      "capability_ids": [
+        "CAP-006"
+      ],
+      "objective": "Implement Phase 2 Pipeline C patches for CraftingRecipe.drawRecipeDescription, CarpenterMenu ingredients, and HUDMessage.ForItemGrab.",
+      "action": "Create Patches/PipelineC_CraftingRecipePatch.cs (width-clamped compact ingredients), Patches/PipelineC_CarpenterMenuPatch.cs (2-line ingredients within 68px rows), and Patches/PipelineC_HudMessagePatch.cs (compact clamped pickup toast) plus unit/signature tests.",
+      "reuse_candidates": [],
+      "depends_on": [
+        "T-006"
+      ],
+      "allowed_read_scope": [
+        "Core/**",
+        "Stardew_decompilers/StardewValley/CraftingRecipe.cs",
+        "Stardew_decompilers/StardewValley.Menus/CarpenterMenu.cs",
+        "Stardew_decompilers/StardewValley/HUDMessage.cs"
+      ],
+      "allowed_write_scope": [
+        "Patches/PipelineC_CraftingRecipePatch.cs",
+        "Patches/PipelineC_CarpenterMenuPatch.cs",
+        "Patches/PipelineC_HudMessagePatch.cs",
+        "tests/BilingualItems.Tests/Patches/PipelineC_DirectDrawTests.cs"
+      ],
+      "planned_commands": [
+        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj --filter FullyQualifiedName~PipelineC_DirectDrawTests"
+      ],
+      "verification": [
+        "Clamping, 68px row bounds, and reflection signatures pass for CraftingRecipe, CarpenterMenu, and HUDMessage."
+      ],
+      "risk": "medium",
+      "complexity": "high",
+      "recommended_worker_profile": "hud-patch-worker"
+    },
+    {
+      "task_id": "T-010",
+      "phase_id": "P-02",
+      "capability_ids": [
+        "CAP-007",
+        "CAP-008"
+      ],
+      "objective": "Implement optional PowersTabPatch, QuestLog objective-only patch, SearchMatcher, CJBok.ItemSpawner & BetterCrafting soft compat, and public IBilingualItemsApi.",
+      "action": "Create Patches/Optional_PowersTabPatch.cs (GMCM-gated, preserves '???'), Patches/Optional_QuestLogObjectivePatch.cs (bilingual suffix strictly on QuestLog objective line _objectiveText/currentObjective while keeping title and narrative body prose untouched per LOCK-02), Core/Resolution/SearchMatcher.cs (FormD + 'đ'/'Đ'), Patches/Compat_CjbAndBetterCrafting.cs (clean-room soft compat), and PublicApi/IBilingualItemsApi.cs + PublicApi/BilingualItemsApi.cs.",
+      "reuse_candidates": [
+        "CAND-US-POWERS",
+        "CAND-US-SEARCH",
+        "CAND-MNT-BC"
+      ],
+      "depends_on": [
+        "T-006"
+      ],
+      "allowed_read_scope": [
+        "Core/**",
+        "Stardew_decompilers/StardewValley.Menus/QuestLog.cs",
+        "Stardew_decompilers/StardewValley.Quests/**",
+        "Stardew_decompilers/StardewValley.SpecialOrders/**",
+        "doc/source_code/UntranslatedStardew/Core/SearchMatcher.cs",
+        "doc/source_code/UntranslatedStardew/Patches/CjbItemSpawnerIntegration.cs",
+        "doc/source_code/UntranslatedStardew/Patches/PowersTabPatch.cs",
+        "doc/source_code/ModNameTooltip-main/ModNameTooltip/Features/Patch_BetterCrafting.cs"
+      ],
+      "allowed_write_scope": [
+        "Patches/Optional_PowersTabPatch.cs",
+        "Patches/Optional_QuestLogObjectivePatch.cs",
+        "Patches/Compat_CjbAndBetterCrafting.cs",
+        "Core/Resolution/SearchMatcher.cs",
+        "PublicApi/**",
+        "tests/BilingualItems.Tests/SearchAndApiTests.cs",
+        "tests/BilingualItems.Tests/Patches/QuestLogObjectiveTests.cs"
+      ],
+      "planned_commands": [
+        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj --filter \"FullyQualifiedName~SearchAndApiTests|FullyQualifiedName~QuestLogObjectiveTests\""
+      ],
+      "verification": [
+        "SearchMatcher, PowersTab toggle/'???' guard, QuestLog objective-only suffix (leaving title & narrative body untouched), CJB filter reflection, and stable IBilingualItemsApi lifecycle tests pass."
+      ],
+      "risk": "low",
+      "complexity": "medium",
+      "recommended_worker_profile": "senior-csharp-modder"
+    },
+    {
+      "task_id": "T-011",
+      "phase_id": "P-02",
+      "capability_ids": [
+        "CAP-005",
+        "CAP-006",
+        "CAP-007",
+        "CAP-008",
+        "CAP-009",
+        "CAP-010"
+      ],
+      "objective": "Integrate all Phase 2 patch modules, per-HUD GMCM toggles, i18n keys, public API registration, and reflection signature descriptors into ModEntry.",
+      "action": "Update ModEntry.cs, ModConfig.cs, Patches/PatchSignatureValidator.cs, Integration/GmcmRegistrar.cs, and i18n/** (English & Vietnamese GMCM toggle keys) to wire T-007..T-010 cleanly.",
+      "reuse_candidates": [
+        "CAND-US-VALIDATOR",
+        "CAND-GMCM-API"
+      ],
+      "depends_on": [
+        "T-007",
+        "T-008",
+        "T-009",
+        "T-010"
+      ],
+      "allowed_read_scope": [
+        "Core/**",
+        "Patches/**",
+        "PublicApi/**",
+        "Integration/**",
+        "i18n/**",
+        "ModEntry.cs",
+        "ModConfig.cs"
+      ],
+      "allowed_write_scope": [
+        "ModEntry.cs",
+        "ModConfig.cs",
+        "Patches/PatchSignatureValidator.cs",
+        "Integration/GmcmRegistrar.cs",
+        "i18n/**"
+      ],
+      "planned_commands": [
+        "dotnet build Bilingual_items.csproj -c Release /p:EnableModDeploy=false",
+        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj"
+      ],
+      "verification": [
+        "Full solution compiles with 0 warnings/errors and all unit + reflection boundary tests pass."
+      ],
+      "risk": "low",
+      "complexity": "medium",
+      "recommended_worker_profile": "senior-csharp-modder"
+    },
+    {
+      "task_id": "T-012",
+      "phase_id": "P-02",
+      "capability_ids": [
+        "CAP-001",
+        "CAP-002",
+        "CAP-003",
+        "CAP-004",
+        "CAP-005",
+        "CAP-006",
+        "CAP-007",
+        "CAP-008",
+        "CAP-009",
+        "CAP-010"
+      ],
+      "objective": "Run full real-asset offline smoke suite (.xnb, Viethoa, THAI .fnt, sample .ttf), audit Release ZIP contents, and document live SMAPI/MCP verification checklist.",
+      "action": "Create RealAssetSmokeTests.cs verifying real vanilla XNBs, Viethoa, THAI Thai.fnt, and TTF metrics; build Release ZIP and verify exclusions; produce live verification checklist for SMAPI + StardewValleyMCP.",
+      "reuse_candidates": [],
+      "depends_on": [
+        "T-011"
+      ],
+      "allowed_read_scope": [
+        "**"
+      ],
+      "allowed_write_scope": [
+        "tests/BilingualItems.Tests/RealAssetSmokeTests.cs",
+        "reuseforge/runtime/**"
+      ],
+      "planned_commands": [
+        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj -c Release",
+        "dotnet build Bilingual_items.csproj -c Release /p:EnableModDeploy=false /p:EnableModZip=true"
+      ],
+      "verification": [
+        "100% of unit, reflection, and real-asset smoke tests pass; Release ZIP contains only runtime mod artifacts and excludes tests/docs/.tools/reuseforge."
+      ],
+      "risk": "low",
+      "complexity": "medium",
+      "recommended_worker_profile": "qa-verification-worker"
+    }
+  ],
+  "dependency_closure_verified": true,
+  "write_conflict_proof": [
+    {
+      "wave_id": "W-06",
+      "tasks": [
+        "T-007",
+        "T-008",
+        "T-009",
+        "T-010"
+      ],
+      "overlapping_write_paths": [],
+      "proof": "Each task owns distinct patch filenames (T-007 Collections/Junimo; T-008 Museum/Plaque/Storage/Geode; T-009 Crafting/Carpenter/HUD; T-010 PowersTab/QuestLogObjective/Compat), PublicApi/** and SearchMatcher.cs (T-010 only), and distinct test files."
+    }
+  ]
+}

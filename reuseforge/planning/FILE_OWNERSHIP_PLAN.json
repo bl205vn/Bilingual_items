@@ -2,7 +2,7 @@
   "protocol": "reuseforge/1.0",
   "project_id": "BILINGUAL-ITEMS-SDV",
   "exclusive_write_ownership": {
-    "T-001": ["Bilingual_items.csproj", "manifest.json", "i18n/**", "tests/BilingualItems.Tests/BilingualItems.Tests.csproj"],
+    "T-001": ["Bilingual_items.csproj", "manifest.json", "tests/BilingualItems.Tests/BilingualItems.Tests.csproj"],
     "T-002": ["Core/Sources/**", "tests/BilingualItems.Tests/Sources/**"],
     "T-003": ["Core/Fonts/**", "Patches/FontInterceptionPatches.cs", "tests/BilingualItems.Tests/Fonts/**"],
     "T-004": ["Core/Resolution/ItemCacheKey.cs", "Core/Resolution/ItemNameResolver.cs", "Core/Resolution/PowerNameResolver.cs", "tests/BilingualItems.Tests/Resolution/**"],
@@ -11,11 +11,12 @@
     "T-007": ["Patches/PipelineB_CollectionsPatch.cs", "Patches/PipelineB_JunimoNotePatch.cs", "tests/BilingualItems.Tests/Patches/PipelineB_CollectionsJunimoTests.cs"],
     "T-008": ["Patches/PipelineB_MuseumGeodeStoragePatch.cs", "tests/BilingualItems.Tests/Patches/PipelineB_MuseumGeodeStorageTests.cs"],
     "T-009": ["Patches/PipelineC_CraftingRecipePatch.cs", "Patches/PipelineC_CarpenterMenuPatch.cs", "Patches/PipelineC_HudMessagePatch.cs", "tests/BilingualItems.Tests/Patches/PipelineC_DirectDrawTests.cs"],
-    "T-010": ["Patches/Optional_PowersTabPatch.cs", "Patches/Compat_CjbAndBetterCrafting.cs", "Core/Resolution/SearchMatcher.cs", "PublicApi/**", "tests/BilingualItems.Tests/SearchAndApiTests.cs"],
+    "T-010": ["Patches/Optional_PowersTabPatch.cs", "Patches/Optional_QuestLogObjectivePatch.cs", "Patches/Compat_CjbAndBetterCrafting.cs", "Core/Resolution/SearchMatcher.cs", "PublicApi/**", "tests/BilingualItems.Tests/SearchAndApiTests.cs", "tests/BilingualItems.Tests/Patches/QuestLogObjectiveTests.cs"],
     "T-012": ["tests/BilingualItems.Tests/RealAssetSmokeTests.cs", "reuseforge/runtime/**"]
   },
   "shared_serial_files": [
     { "path": "ModConfig.cs", "writers_in_order": ["T-001", "T-011"] },
+    { "path": "i18n/**", "writers_in_order": ["T-001", "T-011"] },
     { "path": "Patches/PatchSignatureValidator.cs", "writers_in_order": ["T-005", "T-011"] },
     { "path": "ModEntry.cs", "writers_in_order": ["T-006", "T-011"] },
     { "path": "Integration/GmcmRegistrar.cs", "writers_in_order": ["T-006", "T-011"] }
@@ -45,7 +46,7 @@
       "wave_id": "W-06",
       "tasks": ["T-007", "T-008", "T-009", "T-010"],
       "overlapping_write_paths": [],
-      "proof": "Each task owns distinct patch filenames, PublicApi/** (T-010 only), SearchMatcher.cs (T-010 only), and distinct test files."
+      "proof": "Each task owns distinct patch filenames (T-007 Collections/Junimo; T-008 Museum/Plaque/Storage/Geode; T-009 Crafting/Carpenter/HUD; T-010 PowersTab/QuestLogObjective/Compat), PublicApi/** and SearchMatcher.cs (T-010 only), and distinct test files."
     }
   ]
 }

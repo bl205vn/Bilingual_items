@@ -3,7 +3,7 @@
 - **Protocol:** `reuseforge/1.0`
 - **Approval:** `reuseforge:approval:BILINGUAL-ITEMS-SDV:C:001` (`approved: true`)
 - **Target Game:** Stardew Valley `1.6.15.24356` (`SMAPI 4.5.2`) at `E:\SteamLibrary\steamapps\common\Stardew Valley phiên bản - 1.6.15`
-- **Status:** Automated build, unit/reflection tests, Codex adversarial review fixes, and deployment **COMPLETE (`VERIFYING`)**
+- **Status:** Automated build (`0 warnings / 0 errors`), `61/61` headless unit & reflection tests, Codex adversarial review fixes, deployment, and Phase 1 checkpoint **COMPLETE & USER-VERIFIED** (through commit `5c89177`)
 
 ---
 
@@ -42,6 +42,7 @@ All **4 High** and **7 Medium** + key **Low** concrete findings raised by Codex 
 - **Optical Alignment & Optical Compensation (`IBilingualFontHandle.OpticalMetrics`, `XnbSpriteFontHandle`, `BmFontDiskHandle`, `TrueTypeFontHandle`, `BilingualRunPlanner`):** Automatically computes cap-top / ink-bottom bounds from real glyph metrics across all 3 backends to tighten excessive inter-line vertical gaps (e.g., `Kou.ViethoaSV`), add bottom breathing padding above divider lines, and vertically align mixed-font inline segments (`Primary (Secondary)`).
 - **Barter Requirement Line Wrap (`PipelineA_TooltipPatch.BuildBarterComposition`):** Places secondary names on a dedicated wrapped line (`"Yêu cầu 1\nCà-rốt Hang\n(Cave Carrot)"`) when there is no trailing suffix, avoiding vanilla Stardew 1.6's narrow `"(O)(O)"` width overflow while preserving inline grammar for suffix-based locales such as Japanese (`"... (Cave Carrot)が必要"`).
 - **Simplified Configuration (`ModConfig`, `GmcmRegistrar`):** Primary language automatically tracks active game language; GMCM exposes clean single `SecondaryLanguage` selector (`vanilla:default`, 12 built-in locales, and installed CP packs) + essential display/search toggles.
+- **Locale & 3-Level Font Size Polish (`19af084`, `5c89177`):** Removed unsupported vanilla `"th"` locale (`13` built-in sources: `default` + `12` locales; Thai loads via CP packs such as `pack:ELL.StardewValleyTHAI:th`); added 3-level optical `SecondaryFontSizeMode` (`Small`, `MatchPrimary` [default], `Large`) with automatic legacy `config.json` migration (`ModConfig.MigrateLegacyConfigJson`).
 - **Workspace MCP Enabled:** Enabled `.agents/plugins/stardew-valley-mcp/plugin.json` after user configured local MCP connection.
 
 ---

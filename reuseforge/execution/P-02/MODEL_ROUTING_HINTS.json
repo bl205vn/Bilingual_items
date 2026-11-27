@@ -1,0 +1,88 @@
+{
+  "protocol": "reuseforge/1.0",
+  "run_id": "RUN-002",
+  "project_id": "BILINGUAL-ITEMS-SDV",
+  "phase_id": "P-02",
+  "primary_orchestrator": "antigravity",
+  "secondary_cli_tool": "codex-cli 0.166.0",
+  "budget_policy": {
+    "strategy": "Run W-06 tasks (T-007..T-010) with internal parallel subagents capped at max_parallel_tasks=3 on strictly disjoint write scopes, wire W-07 (T-011) serially, and run codex exec adversarial review after W-06/W-07 before T-012 packaging and live MCP verification.",
+    "constraint": "Routing hints translate task risk, complexity, and worker profile into executor hints only; they cannot alter task objective, scope, or strategic decisions."
+  },
+  "task_hints": [
+    {
+      "task_id": "T-007",
+      "risk": "medium",
+      "complexity": "medium",
+      "recommended_worker_profile": "hud-patch-worker",
+      "primary_executor": "antigravity",
+      "codex_role": "adversarial-review",
+      "post_task_checks": [
+        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj --filter FullyQualifiedName~PipelineB_CollectionsJunimoTests",
+        "file_metrics.py"
+      ]
+    },
+    {
+      "task_id": "T-008",
+      "risk": "low",
+      "complexity": "medium",
+      "recommended_worker_profile": "hud-patch-worker",
+      "primary_executor": "antigravity",
+      "codex_role": "adversarial-review",
+      "post_task_checks": [
+        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj --filter FullyQualifiedName~PipelineB_MuseumGeodeStorageTests",
+        "file_metrics.py"
+      ]
+    },
+    {
+      "task_id": "T-009",
+      "risk": "medium",
+      "complexity": "high",
+      "recommended_worker_profile": "hud-patch-worker",
+      "primary_executor": "antigravity",
+      "codex_role": "adversarial-review",
+      "post_task_checks": [
+        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj --filter FullyQualifiedName~PipelineC_DirectDrawTests",
+        "file_metrics.py"
+      ]
+    },
+    {
+      "task_id": "T-010",
+      "risk": "low",
+      "complexity": "medium",
+      "recommended_worker_profile": "senior-csharp-modder",
+      "primary_executor": "antigravity",
+      "codex_role": "adversarial-review",
+      "post_task_checks": [
+        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj --filter \"FullyQualifiedName~SearchAndApiTests|FullyQualifiedName~QuestLogObjectiveTests\"",
+        "file_metrics.py"
+      ]
+    },
+    {
+      "task_id": "T-011",
+      "risk": "low",
+      "complexity": "medium",
+      "recommended_worker_profile": "senior-csharp-modder",
+      "primary_executor": "antigravity",
+      "codex_role": "adversarial-review",
+      "post_task_checks": [
+        "dotnet build Bilingual_items.csproj -c Release /p:EnableModDeploy=false",
+        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj",
+        "file_metrics.py"
+      ]
+    },
+    {
+      "task_id": "T-012",
+      "risk": "low",
+      "complexity": "medium",
+      "recommended_worker_profile": "qa-verification-worker",
+      "primary_executor": "antigravity",
+      "codex_role": "none",
+      "post_task_checks": [
+        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj -c Release",
+        "dotnet build Bilingual_items.csproj -c Release /p:EnableModDeploy=false /p:EnableModZip=true",
+        "stardew-valley-mcp live runtime check on Stardew Valley 1.6.15"
+      ]
+    }
+  ]
+}

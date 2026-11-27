@@ -60,6 +60,6 @@ flowchart LR
 5. **`T-005` & `T-006` (Pipeline A & Wiring — Wave 4–5):**
    - Cài `PatchSignatureValidator`, `PipelineA_TooltipPatch` (`drawToolTip` + `extraItemToShowIndex` barter box), `GmcmRegistrar`, `DiagnosticCommands` (`bilingual_audit`), `ModEntry`.
 6. **`T-007`..`T-010` (Phase 2 Parallel Wave 6):**
-   - Mỗi worker giữ file patch riêng biệt hoàn toàn: `T-007` (`CollectionsPage` Tabs 0–3 + `JunimoNoteMenu`), `T-008` (`MuseumMenu` + `StorageContainer` + `QuestContainerMenu` + `GeodeMenu`), `T-009` (`CraftingRecipe.drawRecipeDescription` + `CarpenterMenu` + `HUDMessage.ForItemGrab`), `T-010` (`PowersTab`, `SearchMatcher`, `CjbItemSpawnerIntegration`, `BetterCraftingCompat`, `IBilingualItemsApi`).
+   - Mỗi worker giữ file patch riêng biệt hoàn toàn: `T-007` (`CollectionsPage` Tabs 0–3 + `JunimoNoteMenu`), `T-008` (`MuseumMenu` + bảng kệ `LibraryMuseum.checkAction` `- Primary - Secondary -` + `StorageContainer` + `QuestContainerMenu` + `GeodeMenu`), `T-009` (`CraftingRecipe.drawRecipeDescription` + `CarpenterMenu` + `HUDMessage.ForItemGrab`), `T-010` (`PowersTab`, `QuestLog` objective-only line, `SearchMatcher`, `CjbItemSpawnerIntegration`, `BetterCraftingCompat`, `IBilingualItemsApi`).
 7. **`T-011` & `T-012` (Phase 2 Integration & Full Verification — Wave 7–8):**
-   - Nối toàn bộ module Phase 2 vào `ModEntry`, `PatchSignatureValidator`, `GmcmRegistrar`; chạy full test offline + smoke test `.xnb`/`.fnt`/`.ttf` thật + kiểm tra Release ZIP + checklist kiểm thử sống qua SMAPI/MCP.
+   - Nối toàn bộ module Phase 2 vào `ModEntry`, `ModConfig`, `PatchSignatureValidator`, `GmcmRegistrar`, `i18n/**`; chạy full test offline + smoke test `.xnb`/`.fnt`/`.ttf` thật + kiểm tra Release ZIP + checklist kiểm thử sống qua SMAPI/MCP.

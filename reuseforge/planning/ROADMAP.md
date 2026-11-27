@@ -28,5 +28,5 @@ flowchart LR
 ## Phân chia Phase
 
 - **Phase 1 (`P-01` — MVP Core & Pipeline A, Waves 1–5):** Đủ chơi mượt ~75% game với mọi ngôn ngữ gốc + Custom Language (`.xnb`, `.fnt`, `.ttf`), hỗ trợ chéo `SourceId`, GMCM và `bilingual_audit`.
-- **Phase 2 (`P-02` — Complete Item HUDs, Compat & Verification, Waves 6–8):** Phủ nốt Pipeline B (`CollectionsPage` 0–3, `JunimoNoteMenu`, `MuseumMenu`, `StorageContainer`, `QuestContainerMenu`, `GeodeMenu`), Pipeline C (`CraftingRecipe`, `CarpenterMenu`, `HUDMessage`), tùy chọn `PowersTab`, tìm kiếm `CJB Item Spawner`, `IBilingualItemsApi`, smoke test tài nguyên thật & kiểm thử sống.
-- **Deferred (Phase 3 — Ngoài kế hoạch lần này):** `Billboard`, `QuestLog`, `SpecialOrdersBoard`, `LibraryMuseum.checkAction` plaque, `PondQueryMenu`, `ShippingMenu`, `ItemListMenu`, `MasteryTrackerMenu`.
+- **Phase 2 (`P-02` — Complete Item HUDs, Compat & Verification, Waves 6–8):** Phủ nốt Pipeline B (`CollectionsPage` 0–3, `JunimoNoteMenu`, `MuseumMenu`, bảng kệ bảo tàng `LibraryMuseum.checkAction` `- Primary - Secondary -`, `StorageContainer`, `QuestContainerMenu`, `GeodeMenu`), Pipeline C (`CraftingRecipe`, `CarpenterMenu`, `HUDMessage`), tùy chọn `PowersTab` & dòng mục tiêu `QuestLog` (`currentObjective` / `_objectiveText`), tìm kiếm `CJB Item Spawner`, `IBilingualItemsApi`, smoke test tài nguyên thật & kiểm thử sống.
+- **Deferred (Phase 3 — Ngoài kế hoạch lần này):** `Billboard`, `SpecialOrdersBoard`, `PondQueryMenu`, `ShippingMenu`, `ItemListMenu`, `MasteryTrackerMenu`.

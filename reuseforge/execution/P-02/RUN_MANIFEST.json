@@ -1,0 +1,19 @@
+{
+  "protocol": "reuseforge/1.0",
+  "run_id": "RUN-002",
+  "project_id": "BILINGUAL-ITEMS-SDV",
+  "phase_id": "P-02",
+  "approved_tasks": [
+    "T-007",
+    "T-008",
+    "T-009",
+    "T-010",
+    "T-011",
+    "T-012"
+  ],
+  "execution_mode": "external-harness",
+  "max_parallel_tasks": 3,
+  "architecture_change": "forbidden",
+  "scope_expansion": "forbidden",
+  "approval_invalidates_on_scope_change": true
+}

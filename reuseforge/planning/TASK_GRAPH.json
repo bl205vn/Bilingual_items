@@ -268,8 +268,8 @@
       "capability_ids": [
         "CAP-005"
       ],
-      "objective": "Implement Phase 2 Pipeline B patches for MuseumMenu, StorageContainer, QuestContainerMenu, and GeodeMenu.",
-      "action": "Create Patches/PipelineB_MuseumGeodeStoragePatch.cs targeting MuseumMenu.draw (preserving holdingMuseumPiece), StorageContainer.draw, QuestContainerMenu.draw, and GeodeMenu.draw (geodeTreasure) plus unit/signature tests.",
+      "objective": "Implement Phase 2 Pipeline B patches for MuseumMenu, LibraryMuseum shelf inspection plaque (- Primary - Secondary -), StorageContainer, QuestContainerMenu, and GeodeMenu.",
+      "action": "Create Patches/PipelineB_MuseumGeodeStoragePatch.cs targeting MuseumMenu.draw (preserving holdingMuseumPiece), LibraryMuseum.checkAction plaque (' - Primary - Secondary - ' via DialogueBox/SpriteText), StorageContainer.draw, QuestContainerMenu.draw, and GeodeMenu.draw (geodeTreasure) plus unit/signature tests.",
       "reuse_candidates": [],
       "depends_on": [
         "T-006"
@@ -277,6 +277,9 @@
       "allowed_read_scope": [
         "Core/**",
         "Stardew_decompilers/StardewValley.Menus/MuseumMenu.cs",
+        "Stardew_decompilers/StardewValley.Locations/LibraryMuseum.cs",
+        "Stardew_decompilers/StardewValley.Menus/DialogueBox.cs",
+        "Stardew_decompilers/StardewValley.BellsAndWhistles/SpriteText.cs",
         "Stardew_decompilers/StardewValley.Menus/StorageContainer.cs",
         "Stardew_decompilers/StardewValley.Menus/QuestContainerMenu.cs",
         "Stardew_decompilers/StardewValley.Menus/GeodeMenu.cs"
@@ -289,7 +292,7 @@
         "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj --filter FullyQualifiedName~PipelineB_MuseumGeodeStorageTests"
       ],
       "verification": [
-        "Reflection signatures and compact hover formatting pass tests for MuseumMenu, StorageContainer, QuestContainerMenu, and GeodeMenu."
+        "Reflection signatures, compact hover formatting, and Museum shelf plaque ('- Primary - Secondary -') pass tests for MuseumMenu, LibraryMuseum.checkAction, StorageContainer, QuestContainerMenu, and GeodeMenu."
       ],
       "risk": "low",
       "complexity": "medium",
@@ -336,8 +339,8 @@
         "CAP-007",
         "CAP-008"
       ],
-      "objective": "Implement optional PowersTabPatch, SearchMatcher, CJBok.ItemSpawner & BetterCrafting soft compat, and public IBilingualItemsApi.",
-      "action": "Create Patches/Optional_PowersTabPatch.cs (GMCM-gated, preserves '???'), Core/Resolution/SearchMatcher.cs (FormD + 'đ'/'Đ'), Patches/Compat_CjbAndBetterCrafting.cs (clean-room soft compat), and PublicApi/IBilingualItemsApi.cs + PublicApi/BilingualItemsApi.cs.",
+      "objective": "Implement optional PowersTabPatch, QuestLog objective-only patch, SearchMatcher, CJBok.ItemSpawner & BetterCrafting soft compat, and public IBilingualItemsApi.",
+      "action": "Create Patches/Optional_PowersTabPatch.cs (GMCM-gated, preserves '???'), Patches/Optional_QuestLogObjectivePatch.cs (bilingual suffix strictly on QuestLog objective line _objectiveText/currentObjective while keeping title and narrative body prose untouched per LOCK-02), Core/Resolution/SearchMatcher.cs (FormD + 'đ'/'Đ'), Patches/Compat_CjbAndBetterCrafting.cs (clean-room soft compat), and PublicApi/IBilingualItemsApi.cs + PublicApi/BilingualItemsApi.cs.",
       "reuse_candidates": [
         "CAND-US-POWERS",
         "CAND-US-SEARCH",
@@ -348,6 +351,9 @@
       ],
       "allowed_read_scope": [
         "Core/**",
+        "Stardew_decompilers/StardewValley.Menus/QuestLog.cs",
+        "Stardew_decompilers/StardewValley.Quests/**",
+        "Stardew_decompilers/StardewValley.SpecialOrders/**",
         "doc/source_code/UntranslatedStardew/Core/SearchMatcher.cs",
         "doc/source_code/UntranslatedStardew/Patches/CjbItemSpawnerIntegration.cs",
         "doc/source_code/UntranslatedStardew/Patches/PowersTabPatch.cs",
@@ -355,16 +361,18 @@
       ],
       "allowed_write_scope": [
         "Patches/Optional_PowersTabPatch.cs",
+        "Patches/Optional_QuestLogObjectivePatch.cs",
         "Patches/Compat_CjbAndBetterCrafting.cs",
         "Core/Resolution/SearchMatcher.cs",
         "PublicApi/**",
-        "tests/BilingualItems.Tests/SearchAndApiTests.cs"
+        "tests/BilingualItems.Tests/SearchAndApiTests.cs",
+        "tests/BilingualItems.Tests/Patches/QuestLogObjectiveTests.cs"
       ],
       "planned_commands": [
-        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj --filter FullyQualifiedName~SearchAndApiTests"
+        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj --filter \"FullyQualifiedName~SearchAndApiTests|FullyQualifiedName~QuestLogObjectiveTests\""
       ],
       "verification": [
-        "SearchMatcher, PowersTab toggle/'???' guard, CJB filter reflection, and stable IBilingualItemsApi lifecycle tests pass."
+        "SearchMatcher, PowersTab toggle/'???' guard, QuestLog objective-only suffix (leaving title & narrative body untouched), CJB filter reflection, and stable IBilingualItemsApi lifecycle tests pass."
       ],
       "risk": "low",
       "complexity": "medium",
@@ -381,8 +389,8 @@
         "CAP-009",
         "CAP-010"
       ],
-      "objective": "Integrate all Phase 2 patch modules, per-HUD GMCM toggles, public API registration, and reflection signature descriptors into ModEntry.",
-      "action": "Update ModEntry.cs, ModConfig.cs, Patches/PatchSignatureValidator.cs, and Integration/GmcmRegistrar.cs to wire T-007..T-010 cleanly.",
+      "objective": "Integrate all Phase 2 patch modules, per-HUD GMCM toggles, i18n keys, public API registration, and reflection signature descriptors into ModEntry.",
+      "action": "Update ModEntry.cs, ModConfig.cs, Patches/PatchSignatureValidator.cs, Integration/GmcmRegistrar.cs, and i18n/** (English & Vietnamese GMCM toggle keys) to wire T-007..T-010 cleanly.",
       "reuse_candidates": [
         "CAND-US-VALIDATOR",
         "CAND-GMCM-API"
@@ -398,6 +406,7 @@
         "Patches/**",
         "PublicApi/**",
         "Integration/**",
+        "i18n/**",
         "ModEntry.cs",
         "ModConfig.cs"
       ],
@@ -405,7 +414,8 @@
         "ModEntry.cs",
         "ModConfig.cs",
         "Patches/PatchSignatureValidator.cs",
-        "Integration/GmcmRegistrar.cs"
+        "Integration/GmcmRegistrar.cs",
+        "i18n/**"
       ],
       "planned_commands": [
         "dotnet build Bilingual_items.csproj -c Release /p:EnableModDeploy=false",

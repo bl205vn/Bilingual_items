@@ -1,53 +1,99 @@
 {
   "protocol": "reuseforge/1.0",
   "project_id": "BILINGUAL-ITEMS-SDV",
-  "workflow_state": "VERIFYING",
+  "workflow_state": "EXECUTION_APPROVAL_REQUIRED",
   "domain_profile": "RF-DOM-SDV-SMAPI-1.6",
-  "current_phase": "P-01",
-  "current_task": "Phase 1 (P-01: T-001..T-006) build, 55 tests, Codex review fixes, and 1.6.15 deploy complete; ready for live smoke check and P-02 Gate C",
+  "current_phase": "P-02",
+  "current_task": "Phase 2 (P-02 / RUN-002: T-007..T-012) Gate C handoff manifests prepared; awaiting explicit user approval.",
   "execution_mode": "external-harness",
   "inputs": [
     {
-      "ref": "reuseforge/execution/P-01/RUN_MANIFEST.json",
-      "sha256": "ec5282e1ba24aa35897a68f6474fa6e27036cf85e7603f2b3e8c03c521552de9",
+      "ref": "reuseforge/runtime/P-01_VERIFICATION_REPORT.md",
+      "sha256": "4bccf219640284c3f42421e1d0fc22aa5b402f8de41d74bf0e9672f8a785253e",
+      "evidence_status": "IMPLEMENTATION_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/planning/PROJECT_CONTEXT.md",
+      "sha256": "6773edd0241a9bc393530df86c8fa341fa80e1b3a013298f239b1a558b4547ca",
       "evidence_status": "SOURCE_VERIFIED"
     },
     {
-      "ref": "reuseforge/execution/P-01/TASK_DAG.json",
-      "sha256": "c9027cbd771708d87e7473513e672fdcd8ecf67cf8e73e63fb994fd090face82",
+      "ref": "reuseforge/planning/ROADMAP.md",
+      "sha256": "c4c6f6328e33b73318c1603e959f8ea869601c3c6c45df5b83d8c9b4d3ef9256",
       "evidence_status": "SOURCE_VERIFIED"
     },
     {
-      "ref": "reuseforge/execution/P-01/EXECUTION_POLICY.json",
-      "sha256": "44368ad31f6c6d59b63d6deb706e9e8ba9ea77ecef9aa87e2f09dc06f698017d",
+      "ref": "reuseforge/planning/TECHNICAL_PLAN.md",
+      "sha256": "1531c20de184b0fd1f56c1ba08baadbacbd9536bb4812c9f47670bb56cfb516f",
       "evidence_status": "SOURCE_VERIFIED"
     },
     {
-      "ref": "reuseforge/execution/P-01/MODEL_ROUTING_HINTS.json",
-      "sha256": "0729189bb33745577d0f157e1b80bd4d28f25cc806b8cab61de5d689f75fb162",
+      "ref": "reuseforge/planning/ACCEPTANCE_CRITERIA.md",
+      "sha256": "5f0e9f1e30e439c3f2ba6d1360bf5b8db51aa4532b2689924ee9cb7fc3dfa0f3",
       "evidence_status": "SOURCE_VERIFIED"
     },
     {
-      "ref": "reuseforge/execution/P-01/APPROVAL_RECEIPT.json",
-      "sha256": "0aae2e4d83be9ddb7860e270d8f761457b105e0d68261d7b4188acab0e5278fd",
+      "ref": "reuseforge/planning/SAFETY_LOCKS.md",
+      "sha256": "aebe5a9e83bc307676743a956bba38eb3c5a67996f611a78f145889c06b85846",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/planning/PHASE_GRAPH.json",
+      "sha256": "cbe15cb03bff0ca24edbc9d6f7eb2659ddbdd144118f9635ef03e0a25ea4782f",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/planning/TASK_GRAPH.json",
+      "sha256": "800aeeb87fdee718d195b6929329c41ee103f63f2df8a9f31e71469979a78799",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/planning/AGENT_ASSIGNMENTS.json",
+      "sha256": "2078bc1b38e0c141a5bc4c5fcc23d854e63d6f55229b7667ed927e9943c674db",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/planning/FILE_OWNERSHIP_PLAN.json",
+      "sha256": "da1737857c481f2ab5fd854463b1976761db70dce9bfc2cf98a15bd5ac6aec95",
       "evidence_status": "SOURCE_VERIFIED"
     }
   ],
   "outputs": [
     {
-      "ref": "reuseforge/runtime/P-01_VERIFICATION_REPORT.md",
-      "sha256": "42fe788bfa663ed9e9dc54e81528324e3883774e2bbdc0ba8d25a21eea9ed895",
-      "evidence_status": "IMPLEMENTATION_VERIFIED"
+      "ref": "reuseforge/execution/P-02/RUN_MANIFEST.json",
+      "sha256": "de0f51b4603893ea1994684cc9864a582382598a3c65d2efa4d6d76fe92fed17",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/execution/P-02/TASK_DAG.json",
+      "sha256": "30e6266e82f442b323ca864e8b810828798951b3d378affa1f305aa28d869b44",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/execution/P-02/EXECUTION_POLICY.json",
+      "sha256": "65c24f4c9b26b58a8ce39744a76a16cc85301b968886e6f4d5dabd43ca0e83f5",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/execution/P-02/MODEL_ROUTING_HINTS.json",
+      "sha256": "cb338a035022092c61fa35137b0856a256968fece188507eb2f50dd0ecb3ac94",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/execution/P-02/APPROVAL_RECEIPT.json",
+      "sha256": "a1091c067f6342a7dca1b7b596b5e9691c9c2f25d1bcc193e73286b6f7d843f5",
+      "evidence_status": "SOURCE_VERIFIED"
     }
   ],
   "locked_decisions": [
     {
       "decision_id": "RF-D-SCOPE-PHASE1-2",
-      "summary": "Scope locked to Phase 1 + Phase 2 item HUDs (plan/spec only now; implementation later); exclude NPC dialogues, events, festivals, letters, secret notes, achievements, skills, professions, and Phase 3 surfaces.",
+      "summary": "Scope locked to Phase 1 + Phase 2 item HUDs (including LibraryMuseum shelf plaque '- Primary - Secondary -' and QuestLog objective-only suffix); exclude NPC dialogues, events, festivals, letters, secret notes, achievements, skills, professions, and Phase 3 surfaces.",
       "evidence_status": "USER_PROVIDED",
       "evidence_refs": [
         "doc/TECH_STACK_AND_DECISIONS_LOG.md",
-        "reuseforge/framing/PROJECT_BRIEF.md"
+        "reuseforge/framing/PROJECT_BRIEF.md",
+        "reuseforge/runtime/P-01_VERIFICATION_REPORT.md"
       ]
     },
     {
@@ -61,11 +107,12 @@
     },
     {
       "decision_id": "RF-D-FONT-SCOPED-3FORMATS",
-      "summary": "Use upgraded Scoped Font Interception supporting .xnb, .fnt (BmFont), and .ttf (FontStashSharp) with configurable secondary font size; no IL transpiler on IClickableMenu.drawHoverText for ModNameTooltip coexistence.",
+      "summary": "Use upgraded Scoped Font Interception supporting .xnb, .fnt (BmFont), and .ttf (FontStashSharp) with optical alignment and 3-level secondary font sizing (Small / MatchPrimary [default] / Large); no IL transpiler on IClickableMenu.drawHoverText for ModNameTooltip coexistence.",
       "evidence_status": "USER_PROVIDED",
       "evidence_refs": [
         "doc/TECH_STACK_AND_DECISIONS_LOG.md",
-        "reuseforge/framing/CONSTRAINTS.json"
+        "reuseforge/framing/CONSTRAINTS.json",
+        "reuseforge/runtime/P-01_VERIFICATION_REPORT.md"
       ]
     },
     {
@@ -79,11 +126,12 @@
     },
     {
       "decision_id": "RF-D-HUD-ADAPTIVE-LAYOUT",
-      "summary": "Adaptive HUD formatting: 2-line titles on tooltips and CarpenterMenu (68px rows); compact clamped 'Primary (Secondary)' on narrow surfaces (CraftingRecipe ingredients, HUDMessage, JunimoNoteMenu, MuseumMenu, GeodeMenu) plus per-group GMCM toggles.",
+      "summary": "Adaptive HUD formatting: 2-line titles on tooltips and CarpenterMenu (68px rows); '- Primary - Secondary -' on LibraryMuseum.checkAction plaque; compact clamped 'Primary (Secondary)' on narrow surfaces (CraftingRecipe ingredients, HUDMessage, JunimoNoteMenu, MuseumMenu, GeodeMenu, QuestLog objective line) plus per-group GMCM toggles.",
       "evidence_status": "USER_PROVIDED",
       "evidence_refs": [
         "doc/TECH_STACK_AND_DECISIONS_LOG.md",
-        "reuseforge/framing/REQUIREMENTS.json"
+        "reuseforge/framing/REQUIREMENTS.json",
+        "reuseforge/runtime/P-01_VERIFICATION_REPORT.md"
       ]
     },
     {
@@ -182,19 +230,19 @@
   "blockers": [],
   "approval": {
     "required": true,
-    "approval_id": "reuseforge:approval:BILINGUAL-ITEMS-SDV:C:001",
-    "scope": "Gate C: Execution Handoff (RUN-001 / Phase 1 P-01: T-001..T-006)",
-    "approved": true,
+    "approval_id": "reuseforge:approval:BILINGUAL-ITEMS-SDV:C:002",
+    "scope": "Gate C: Execution Handoff (RUN-002 / Phase 2 P-02: T-007..T-012)",
+    "approved": false,
     "approved_items": [
-      "T-001",
-      "T-002",
-      "T-003",
-      "T-004",
-      "T-005",
-      "T-006"
+      "T-007",
+      "T-008",
+      "T-009",
+      "T-010",
+      "T-011",
+      "T-012"
     ]
   },
-  "evidence_status": "IMPLEMENTATION_VERIFIED",
+  "evidence_status": "SOURCE_VERIFIED",
   "next_actor": "user",
-  "next_action": "Run in-game Phase 1 smoke test on Stardew Valley 1.6.15 (with StardewValleyMCP), then request Gate C for Phase 2 (P-02)."
+  "next_action": "Review Gate C package for Phase 2 (RUN-002 / P-02: T-007..T-012) and explicitly approve (e.g. '/goal Duyệt Gate C Phase 2') before execution starts."
 }
