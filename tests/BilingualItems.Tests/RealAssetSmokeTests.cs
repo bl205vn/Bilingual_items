@@ -20,10 +20,10 @@ public sealed class RealAssetSmokeTests
     private const string ThaiContentRoot = @"E:\SteamLibrary\steamapps\common\Stardew Valley\Mods\Stardew Valley - THAI\assets\Content";
 
     [Fact]
-    public void BuildAllDescriptors_ValidatesAll27Phase1AndPhase2SignaturesAgainstRealStardew1615()
+    public void BuildAllDescriptors_ValidatesAll32Phase1To3SignaturesAgainstRealStardew1615()
     {
         IReadOnlyList<PatchTargetDescriptor> all = PatchSignatureValidator.BuildAllDescriptors();
-        Assert.Equal(27, all.Count); // 11 Phase 1 + 16 Phase 2
+        Assert.Equal(32, all.Count); // 11 Phase 1 + 16 Phase 2 + 5 Phase 3
 
         foreach (PatchTargetDescriptor desc in all)
         {

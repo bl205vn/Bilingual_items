@@ -106,6 +106,11 @@ public sealed class ModConfig
     public bool ShowQuestObjective { get; set; } = true;
 
     /// <summary>
+    /// Show bilingual names on extra Phase 3 item surfaces (Shop sell/concession hover, fish popup, Mastery Cave, Fish Pond).
+    /// </summary>
+    public bool ShowExtraItemSurfaces { get; set; } = true;
+
+    /// <summary>
     /// Migrates legacy config values ("Dialogue" -> "Large", "vanilla:th"/"th" -> "default") before SMAPI reads config.json.
     /// </summary>
     internal static string MigrateLegacyConfigJson(string rawJson, out bool changed)

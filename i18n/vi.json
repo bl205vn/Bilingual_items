@@ -28,6 +28,8 @@
   "gmcm.show-powers.tooltip": "Hiện tên song ngữ cho Sức mạnh đã mở khóa và giữ nguyên '???' với mục chưa mở.",
   "gmcm.show-quest-objective.name": "Dòng mục tiêu Nhật ký",
   "gmcm.show-quest-objective.tooltip": "Chỉ hiện tên phụ ở dòng mục tiêu nhiệm vụ trong Nhật ký, giữ nguyên cốt truyện.",
+  "gmcm.show-extra-surfaces.name": "Giao diện vật phẩm mở rộng (Bán đồ, Câu cá, Tinh thông, Ao cá)",
+  "gmcm.show-extra-surfaces.tooltip": "Hiện tên song ngữ khi bán đồ ở tiệm, câu cá, xem thưởng Hang Tinh thông và bảng Ao cá.",
 
   "gmcm.section.advanced": "Nâng cao",
   "gmcm.custom-font.name": "Đường dẫn font phụ tùy chỉnh",

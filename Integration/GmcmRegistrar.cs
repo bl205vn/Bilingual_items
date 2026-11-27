@@ -176,6 +176,13 @@ public sealed class GmcmRegistrar
             () => _t("gmcm.show-quest-objective.name"),
             () => _t("gmcm.show-quest-objective.tooltip"));
 
+        gmcm.AddBoolOption(
+            _manifest,
+            () => _getConfig().ShowExtraItemSurfaces,
+            v => _getConfig().ShowExtraItemSurfaces = v,
+            () => _t("gmcm.show-extra-surfaces.name"),
+            () => _t("gmcm.show-extra-surfaces.tooltip"));
+
         gmcm.AddSectionTitle(_manifest, () => _t("gmcm.section.advanced"));
 
         gmcm.AddTextOption(

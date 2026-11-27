@@ -73,6 +73,7 @@ public sealed class ModEntry : Mod, IDisposable
         PipelineC_HudMessagePatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowHudMessage, warnOnce);
         Optional_PowersTabPatch.Configure(_powerResolver, _catalog, () => _config, () => _config.ShowPowersTab, warnOnce);
         Optional_QuestLogObjectivePatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowQuestObjective, warnOnce);
+        Phase3_AdditionalItemSurfacesPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
         Compat_CjbAndBetterCrafting.Configure(_itemResolver, _catalog, () => _config);
 
         _diagnostics = new DiagnosticCommands(
@@ -128,6 +129,7 @@ public sealed class ModEntry : Mod, IDisposable
         Optional_QuestLogObjectivePatch.InvalidateCaches();
         PipelineC_CarpenterMenuPatch.InvalidateCaches();
         PipelineC_CraftingRecipePatch.InvalidateCaches();
+        Phase3_AdditionalItemSurfacesPatch.InvalidateCaches();
         _itemResolver?.InvalidateCache();
         _fontManager?.Invalidate();
     }
@@ -144,6 +146,7 @@ public sealed class ModEntry : Mod, IDisposable
             Optional_QuestLogObjectivePatch.InvalidateCaches();
             PipelineC_CarpenterMenuPatch.InvalidateCaches();
             PipelineC_CraftingRecipePatch.InvalidateCaches();
+            Phase3_AdditionalItemSurfacesPatch.InvalidateCaches();
             _fontManager?.Invalidate();
         }
     }
@@ -181,6 +184,7 @@ public sealed class ModEntry : Mod, IDisposable
         Optional_QuestLogObjectivePatch.InvalidateCaches();
         PipelineC_CarpenterMenuPatch.InvalidateCaches();
         PipelineC_CraftingRecipePatch.InvalidateCaches();
+        Phase3_AdditionalItemSurfacesPatch.InvalidateCaches();
         _itemResolver?.InvalidateCache();
         _fontManager?.Reconfigure(
             SourceId.Parse(_config.SecondaryLanguage),

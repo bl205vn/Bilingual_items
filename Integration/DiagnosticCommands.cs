@@ -71,6 +71,9 @@ public sealed class DiagnosticCommands
         sb.AppendLine($"  - JunimoNoteMenu.singleBundleMenu: {FormatBinding(PipelineB_JunimoNotePatch.IsSingleBundleFieldBound)}");
         sb.AppendLine($"  - MuseumMenu.holdingMuseumPiece: {FormatBinding(PipelineB_MuseumGeodeStoragePatch.IsHoldingMuseumPieceFieldBound)}");
         sb.AppendLine($"  - QuestLog.questPage/_shownQuest/_objectiveText: {FormatBinding(Optional_QuestLogObjectivePatch.IsQuestPageBound && Optional_QuestLogObjectivePatch.IsShownQuestBound && Optional_QuestLogObjectivePatch.IsObjectiveTextBound)}");
+        sb.AppendLine($"  - ShopMenu._isStorageShop / MovieConcession.Data: {FormatBinding(Phase3_AdditionalItemSurfacesPatch.IsShopStorageBound && Phase3_AdditionalItemSurfacesPatch.IsConcessionDataBound)}");
+        sb.AppendLine($"  - MasteryTrackerMenu.which/rewards: {FormatBinding(Phase3_AdditionalItemSurfacesPatch.AreMasteryFieldsBound)}");
+        sb.AppendLine($"  - PondQueryMenu._pond/_fishItem/_statusText: {FormatBinding(Phase3_AdditionalItemSurfacesPatch.ArePondFieldsBound)}");
 
         return sb.ToString();
     }
