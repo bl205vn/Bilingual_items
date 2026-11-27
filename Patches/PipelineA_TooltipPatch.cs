@@ -144,7 +144,8 @@ public static class PipelineA_TooltipPatch
 
         if (string.IsNullOrWhiteSpace(suffix))
         {
-            // Wrap secondary item name onto its own line so narrow barter boxes never overflow the right border icon.
+            // Wrap secondary item name onto its own line so narrow barter boxes never overflow the right border icon,
+            // and apply slight upward shift + bottom padding so line 3 clears the vanilla box border cleanly.
             string firstChunk = prefix + primaryDisplay;
             string secondChunk = $"({secondaryName.Trim()})";
             return new StructuredTextComposition(
@@ -153,7 +154,12 @@ public static class PipelineA_TooltipPatch
                 {
                     new(0, firstChunk.Length, FontRole.Primary),
                     new(firstChunk.Length + 1, secondChunk.Length, FontRole.Secondary)
-                });
+                })
+            {
+                DrawOffsetY = -4f,
+                InterLinePadOverride = 3f,
+                ExtraBottomPadding = 12f
+            };
         }
 
         string composedRight = $"{primaryDisplay} ({secondaryName.Trim()}){suffix}";

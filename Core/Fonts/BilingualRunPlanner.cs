@@ -106,6 +106,11 @@ public static class BilingualRunPlanner
             var lineResults = new List<LineBuildResult?>(lines.Length);
             int offset = 0;
 
+            float effectiveSecondaryScale = secondaryScale * (composition?.SecondaryScaleFactor ?? 1f);
+            float drawOffsetY = composition?.DrawOffsetY ?? 0f;
+            float extraBottomPadding = composition?.ExtraBottomPadding ?? 0f;
+            float? interLinePadOverride = composition?.InterLinePadOverride;
+
             for (int lineIdx = 0; lineIdx < lines.Length; lineIdx++)
             {
                 string line = lines[lineIdx];
@@ -116,7 +121,7 @@ public static class BilingualRunPlanner
                     continue;
                 }
 
-                List<FontTextRun> lineRuns = PlanLine(line, offset, 0f, primaryHandle, secondaryHandle, secondaryScale, composition);
+                List<FontTextRun> lineRuns = PlanLine(line, offset, 0f, primaryHandle, secondaryHandle, effectiveSecondaryScale, composition);
                 ApplyInlineOpticalAlignment(lineRuns, primaryHandle);
 
                 float lineWidth = 0f;
@@ -160,7 +165,7 @@ public static class BilingualRunPlanner
                 for (int r = 0; r < lr.Runs.Count; r++)
                 {
                     FontTextRun run = lr.Runs[r];
-                    runs.Add(run with { Offset = new Vector2(run.Offset.X, run.Offset.Y + currentY) });
+                    runs.Add(run with { Offset = new Vector2(run.Offset.X, run.Offset.Y + currentY + drawOffsetY) });
                 }
 
                 if (lr.LineWidth > maxLineWidth)
@@ -168,11 +173,13 @@ public static class BilingualRunPlanner
 
                 float advanceY = lr.LineHeight;
                 LineBuildResult? nextNonEmpty = i + 1 < lineResults.Count ? lineResults[i + 1] : null;
-                if (nextNonEmpty != null && HasDifferentLineHandles(lr, nextNonEmpty))
+                if (nextNonEmpty != null && (HasDifferentLineHandles(lr, nextNonEmpty) || interLinePadOverride.HasValue))
                 {
+                    float pad = interLinePadOverride ?? InterLineOpticalPad;
+                    float minRatio = interLinePadOverride.HasValue ? 0.58f : MinInterLineRatio;
                     advanceY = Math.Clamp(
-                        MathF.Ceiling(lr.MaxInkBottom + InterLineOpticalPad),
-                        lr.LineHeight * MinInterLineRatio,
+                        MathF.Ceiling(lr.MaxInkBottom + pad),
+                        lr.LineHeight * minRatio,
                         lr.LineHeight);
                 }
 
@@ -180,9 +187,13 @@ public static class BilingualRunPlanner
                 lastNonEmpty = lr;
             }
 
-            // Add subtle bottom optical padding when the final line in a multi-line bilingual block uses a secondary font
-            if (lines.Length >= 2 && lastNonEmpty is { HasSecondaryRun: true })
+            if (extraBottomPadding > 0f)
             {
+                currentY += extraBottomPadding;
+            }
+            else if (lines.Length >= 2 && lastNonEmpty is { HasSecondaryRun: true })
+            {
+                // Add subtle bottom optical padding when the final line in a multi-line bilingual block uses a secondary font
                 float slack = MathF.Max(0f, lastNonEmpty.LineHeight - lastNonEmpty.MaxInkBottom);
                 if (slack < BottomOpticalMinSlack)
                     currentY += Math.Clamp(BottomOpticalMinSlack - slack, 0f, BottomOpticalMinSlack);
@@ -370,7 +381,11 @@ public static class BilingualRunPlanner
             return $"{raw}|{p.GetHashCode()}|{s?.GetHashCode() ?? 0}|{scale:F2}";
 
         var sb = new StringBuilder(raw).Append('|').Append(p.GetHashCode()).Append('|')
-            .Append(s?.GetHashCode() ?? 0).Append('|').Append(scale.ToString("F2")).Append('|');
+            .Append(s?.GetHashCode() ?? 0).Append('|').Append(scale.ToString("F2")).Append('|')
+            .Append(comp.DrawOffsetY.ToString("F2")).Append('|')
+            .Append(comp.ExtraBottomPadding.ToString("F2")).Append('|')
+            .Append(comp.InterLinePadOverride?.ToString("F2") ?? "null").Append('|')
+            .Append(comp.SecondaryScaleFactor.ToString("F2")).Append('|');
         foreach (RoleSpan span in comp.Spans)
             sb.Append(span.Role == FontRole.Secondary ? 'S' : 'P').Append(span.Start).Append(':').Append(span.Length).Append(';');
         return sb.ToString();

@@ -193,28 +193,55 @@ public sealed class PipelineC_DirectDrawTests
     [Fact]
     public void CarpenterMenu_BuildCarpenterIngredientComposition_Respects66pxHeightBoundAndSecondaryFirst()
     {
-        // Fits within 66f (68px row pitch) -> 2-line composition respecting SecondaryFirst
+        // Short ingredient fits 1-line compact cleanly within maxWidth
+        StructuredTextComposition? shortCompact = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+            "Đá", "Stone", secondaryFirst: false, hideDuplicates: true, measuredTwoLineHeight: 62f, maxWidth: 340f);
+        Assert.NotNull(shortCompact);
+        Assert.Equal("Đá (Stone)", shortCompact!.FullText);
+        Assert.Equal(FontRole.Primary, shortCompact.GetRoleAt(0));
+        Assert.Equal(FontRole.Secondary, shortCompact.GetRoleAt("Đá ".Length));
+
+        // Long 1-line name ("Thạch anh Tinh luyện (Refined Quartz)") exceeds maxWidth -> compact 2-line within 66px
         StructuredTextComposition? twoLinePrimaryFirst = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
-            "Wood", "Gỗ", secondaryFirst: false, hideDuplicates: true, measuredTwoLineHeight: 62f);
+            "Thạch anh Tinh luyện",
+            "Refined Quartz",
+            secondaryFirst: false,
+            hideDuplicates: true,
+            measuredTwoLineHeight: 62f,
+            maxRowHeight: 66f,
+            maxWidth: 340f,
+            measureWidth: s => s.Length * 12f);
         Assert.NotNull(twoLinePrimaryFirst);
-        Assert.Equal("Wood\nGỗ", twoLinePrimaryFirst!.FullText);
+        Assert.Equal("Thạch anh Tinh luyện\nRefined Quartz", twoLinePrimaryFirst!.FullText);
         Assert.Equal(FontRole.Primary, twoLinePrimaryFirst.GetRoleAt(0));
-        Assert.Equal(FontRole.Secondary, twoLinePrimaryFirst.GetRoleAt("Wood\n".Length));
+        Assert.Equal(FontRole.Secondary, twoLinePrimaryFirst.GetRoleAt("Thạch anh Tinh luyện\n".Length));
+        Assert.Equal(PipelineC_CarpenterMenuPatch.CompactTwoLineOffsetY, twoLinePrimaryFirst.DrawOffsetY);
+        Assert.Equal(PipelineC_CarpenterMenuPatch.CompactTwoLineInterLinePad, twoLinePrimaryFirst.InterLinePadOverride);
+        Assert.Equal(PipelineC_CarpenterMenuPatch.CompactTwoLineSecondaryScale, twoLinePrimaryFirst.SecondaryScaleFactor);
 
+        // SecondaryFirst inverts 2-line order and keeps roles anchored; also falls back to 0.72 scale when 0.80 slightly exceeds 66px
         StructuredTextComposition? twoLineSecondaryFirst = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
-            "Wood", "Gỗ", secondaryFirst: true, hideDuplicates: true, measuredTwoLineHeight: 66f);
+            "Thạch anh Tinh luyện",
+            "Refined Quartz",
+            secondaryFirst: true,
+            hideDuplicates: true,
+            measuredTwoLineHeight: 68f,
+            maxRowHeight: 66f,
+            maxWidth: 340f,
+            measureWidth: s => s.Length * 12f);
         Assert.NotNull(twoLineSecondaryFirst);
-        Assert.Equal("Gỗ\nWood", twoLineSecondaryFirst!.FullText);
+        Assert.Equal("Refined Quartz\nThạch anh Tinh luyện", twoLineSecondaryFirst!.FullText);
         Assert.Equal(FontRole.Secondary, twoLineSecondaryFirst.GetRoleAt(0));
-        Assert.Equal(FontRole.Primary, twoLineSecondaryFirst.GetRoleAt("Gỗ\n".Length));
+        Assert.Equal(FontRole.Primary, twoLineSecondaryFirst.GetRoleAt("Refined Quartz\n".Length));
+        Assert.Equal(PipelineC_CarpenterMenuPatch.CompactTwoLineFallbackSecondaryScale, twoLineSecondaryFirst.SecondaryScaleFactor);
 
-        // Exceeds 66f (e.g. 67f or 86f dialogueFont * 2) -> falls back to width-clamped compact Primary (Secondary)
+        // If 2-line height STILL exceeds 66px even at fallback scale -> falls back to width-clamped 1-line compact
         StructuredTextComposition? compactFallback = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Hardwood",
             "Gỗ cứng rất dài vượt quá chiều rộng",
             secondaryFirst: true,
             hideDuplicates: true,
-            measuredTwoLineHeight: 68f,
+            measuredTwoLineHeight: 80f,
             maxRowHeight: 66f,
             maxWidth: 220f,
             measureWidth: s => s.Length * 10f);
@@ -230,18 +257,25 @@ public sealed class PipelineC_DirectDrawTests
         Assert.Null(PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "???", "Wood", secondaryFirst: false, hideDuplicates: true, measuredTwoLineHeight: 50f));
 
-        // 2-line width overflow falls back to compact; compact height overflow returns null (leaves vanilla row)
-        StructuredTextComposition? wideTwoLineFallback = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+        // 2-line with long secondary string clamps only the secondary line cleanly when primary fits
+        StructuredTextComposition? wideTwoLineClamped = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Stone",
             "VeryLongSecondaryMaterialName",
             secondaryFirst: false,
             hideDuplicates: true,
-            c => new Vector2(c.FullText.Length * 12f, c.FullText.Contains('\n') ? 56f : 32f),
+            c =>
+            {
+                string[] lines = c.FullText.Split('\n');
+                float maxW = lines.Max(l => l.Length * 12f);
+                return new Vector2(maxW, lines.Length > 1 ? 56f : 32f);
+            },
             maxRowHeight: 66f,
             maxWidth: 200f);
-        Assert.NotNull(wideTwoLineFallback);
-        Assert.DoesNotContain("\n", wideTwoLineFallback!.FullText);
-        Assert.True(wideTwoLineFallback.FullText.Length * 12f <= 200f);
+        Assert.NotNull(wideTwoLineClamped);
+        Assert.Contains("\n", wideTwoLineClamped!.FullText);
+        Assert.StartsWith("Stone\n", wideTwoLineClamped.FullText);
+        Assert.EndsWith("...", wideTwoLineClamped.FullText);
+        Assert.True(wideTwoLineClamped.FullText.Split('\n').Max(l => l.Length * 12f) <= 200f);
 
         Assert.Null(PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Stone",

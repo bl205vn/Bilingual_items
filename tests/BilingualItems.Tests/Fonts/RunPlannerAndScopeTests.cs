@@ -212,4 +212,43 @@ public sealed class RunPlannerAndScopeTests
 
         BilingualRenderScope.Reset();
     }
+
+    [Fact]
+    public void Planner_AppliesCompositionLayoutHints_AndSeparatesCacheKeys()
+    {
+        BilingualRunPlanner.ClearCache();
+        BilingualStringTracker.Clear();
+
+        var primary = new MockFontHandle("Primary", 36, 10f, "AB", new FontOpticalMetrics(4f, 28f));
+        var secondary = new MockFontHandle("Secondary", 36, 10f, "XY", new FontOpticalMetrics(4f, 28f));
+
+        var plain = StructuredTextComposition.CreateTwoLine("AB", FontRole.Primary, "XY", FontRole.Secondary);
+        var hinted = new StructuredTextComposition(plain.FullText, plain.Spans)
+        {
+            DrawOffsetY = -10f,
+            ExtraBottomPadding = 12f,
+            InterLinePadOverride = 2f,
+            SecondaryScaleFactor = 0.80f
+        };
+
+        TextRunPlan? plainPlan = BilingualRunPlanner.PlanComposition(plain, primary, secondary, secondaryScale: 1f);
+        TextRunPlan? hintedPlan = BilingualRunPlanner.PlanComposition(hinted, primary, secondary, secondaryScale: 1f);
+
+        Assert.NotNull(plainPlan);
+        Assert.NotNull(hintedPlan);
+        Assert.NotSame(plainPlan, hintedPlan);
+
+        // Plain plan: MaxInkBottom(28) + default InterLineOpticalPad(6) = 34 -> Y offsets 0 and 34
+        Assert.Equal(0f, plainPlan!.Runs[0].Offset.Y);
+        Assert.Equal(34f, plainPlan.Runs[1].Offset.Y);
+
+        // Hinted plan: MaxInkBottom(28) + InterLinePadOverride(2) = 30 -> line 2 Y = 30;
+        // DrawOffsetY(-10) shifts runs to -10 and 20 without adding to TotalSize.Y;
+        // SecondaryScaleFactor(0.80) scales secondary run size & height (36 * 0.80 = 28.8);
+        // ExtraBottomPadding(12) adds 12 to TotalSize.Y (30 + 28.8 + 12 = 70.8).
+        Assert.Equal(-10f, hintedPlan!.Runs[0].Offset.Y);
+        Assert.Equal(20f, hintedPlan.Runs[1].Offset.Y);
+        Assert.Equal(0.80f, hintedPlan.Runs[1].ScaleMultiplier, precision: 3);
+        Assert.Equal(70.8f, hintedPlan.TotalSize.Y, precision: 2);
+    }
 }

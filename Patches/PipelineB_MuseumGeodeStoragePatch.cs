@@ -265,6 +265,13 @@ public static class PipelineB_MuseumGeodeStoragePatch
 
         int ti = 0;
         int ei = 0;
+
+        // Game1.parseText strips leading spaces from " - Name - ", so allow optional leading spaces on both sides.
+        while (ti < text.Length && text[ti] == ' ')
+            ti++;
+        while (ei < expectedHeader.Length && expectedHeader[ei] == ' ')
+            ei++;
+
         while (ei < expectedHeader.Length && ti < text.Length)
         {
             if (text[ti] == expectedHeader[ei])
@@ -280,8 +287,15 @@ public static class PipelineB_MuseumGeodeStoragePatch
             }
             else
             {
-                return false;
+                break;
             }
+        }
+
+        // Allow optional trailing spaces before line breaks or end of header.
+        if (ti >= text.Length || text[ti] is '\r' or '\n' or '^')
+        {
+            while (ei < expectedHeader.Length && expectedHeader[ei] == ' ')
+                ei++;
         }
 
         if (ei != expectedHeader.Length)
@@ -289,6 +303,35 @@ public static class PipelineB_MuseumGeodeStoragePatch
 
         consumedLength = ti;
         return true;
+    }
+
+    internal static StructuredTextComposition TrimLeadingSpace(StructuredTextComposition composition)
+    {
+        if (composition == null || string.IsNullOrEmpty(composition.FullText) || !composition.FullText.StartsWith(' '))
+            return composition!;
+
+        var adjustedSpans = new List<RoleSpan>(composition.Spans.Count);
+        for (int i = 0; i < composition.Spans.Count; i++)
+        {
+            RoleSpan span = composition.Spans[i];
+            if (span.Start == 0)
+            {
+                if (span.Length > 1)
+                    adjustedSpans.Add(new RoleSpan(0, span.Length - 1, span.Role));
+            }
+            else
+            {
+                adjustedSpans.Add(new RoleSpan(span.Start - 1, span.Length, span.Role));
+            }
+        }
+
+        return new StructuredTextComposition(composition.FullText[1..], adjustedSpans)
+        {
+            DrawOffsetY = composition.DrawOffsetY,
+            ExtraBottomPadding = composition.ExtraBottomPadding,
+            InterLinePadOverride = composition.InterLinePadOverride,
+            SecondaryScaleFactor = composition.SecondaryScaleFactor
+        };
     }
 
     private static BilingualNamePair? ResolveItem(Item? item, ModConfig cfg)
@@ -738,6 +781,9 @@ public static class PipelineB_MuseumGeodeStoragePatch
             try
             {
                 StructuredTextComposition bilingualComp = binding.Composition;
+                if (!split.FirstLine.StartsWith(' ') && bilingualComp.FullText.StartsWith(' '))
+                    bilingualComp = TrimLeadingSpace(bilingualComp);
+
                 int reservedHeight = 40;
                 int effectiveWidth = width > 0 ? width : 1180;
 

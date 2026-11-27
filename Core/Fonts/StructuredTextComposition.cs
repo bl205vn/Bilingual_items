@@ -11,6 +11,18 @@ public sealed class StructuredTextComposition
     public string FullText { get; }
     public IReadOnlyList<RoleSpan> Spans { get; }
 
+    /// <summary>Optional vertical draw offset applied to rendered runs without altering reported height.</summary>
+    public float DrawOffsetY { get; init; }
+
+    /// <summary>Optional extra bottom padding added to reported height without shifting drawn runs.</summary>
+    public float ExtraBottomPadding { get; init; }
+
+    /// <summary>Optional override for optical inter-line padding when planning multi-line text.</summary>
+    public float? InterLinePadOverride { get; init; }
+
+    /// <summary>Optional multiplier applied on top of resolved secondary font scale.</summary>
+    public float SecondaryScaleFactor { get; init; } = 1f;
+
     public StructuredTextComposition(string fullText, IReadOnlyList<RoleSpan> spans)
     {
         FullText = fullText ?? string.Empty;

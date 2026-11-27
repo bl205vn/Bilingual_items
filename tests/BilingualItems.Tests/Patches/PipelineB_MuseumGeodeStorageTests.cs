@@ -244,6 +244,48 @@ public sealed class PipelineB_MuseumGeodeStorageTests
         Assert.True(PipelineB_MuseumGeodeStoragePatch.SplitPlaqueText(wrappedInput, " - Ancient Seed - ", 999, out var wrappedSplit));
         Assert.Equal(" - Ancient\nSeed - ", wrappedSplit.FirstLine);
         Assert.Equal("Body text", wrappedSplit.RemainingText);
+
+        // Game1.parseText strips leading space ("- Cuộn giấy Người lùn IV - ^Body")
+        string trimmedInput = "- Cuộn giấy Người lùn IV - ^Một cuộn giấy da.";
+        Assert.True(PipelineB_MuseumGeodeStoragePatch.SplitPlaqueText(trimmedInput, " - Cuộn giấy Người lùn IV - ", 999, out var trimmedSplit));
+        Assert.Equal("- Cuộn giấy Người lùn IV - ", trimmedSplit.FirstLine);
+        Assert.Equal("Một cuộn giấy da.", trimmedSplit.RemainingText);
+
+        // Wrapped Game1.parseText trimmed header with no trailing space before '^'
+        string wrappedTrimmed = "- Cuộn giấy\nNgười lùn IV -^Mô tả chi tiết.";
+        Assert.True(PipelineB_MuseumGeodeStoragePatch.SplitPlaqueText(wrappedTrimmed, " - Cuộn giấy Người lùn IV - ", 999, out var wrappedTrimmedSplit));
+        Assert.Equal("- Cuộn giấy\nNgười lùn IV -", wrappedTrimmedSplit.FirstLine);
+        Assert.Equal("Mô tả chi tiết.", wrappedTrimmedSplit.RemainingText);
+    }
+
+    [Fact]
+    public void TrimLeadingSpace_PreservesExactRoleSpanBoundariesAndLayoutHints()
+    {
+        StructuredTextComposition original = new(
+            " - Dwarf Scroll IV - Cuộn giấy Người lùn IV - ",
+            new RoleSpan[]
+            {
+                new(0, " - Dwarf Scroll IV - ".Length, FontRole.Primary),
+                new(" - Dwarf Scroll IV - ".Length, "Cuộn giấy Người lùn IV".Length, FontRole.Secondary),
+                new(" - Dwarf Scroll IV - Cuộn giấy Người lùn IV".Length, " - ".Length, FontRole.Primary)
+            })
+        {
+            DrawOffsetY = -2f,
+            ExtraBottomPadding = 4f,
+            InterLinePadOverride = 3f,
+            SecondaryScaleFactor = 0.85f
+        };
+
+        StructuredTextComposition trimmed = PipelineB_MuseumGeodeStoragePatch.TrimLeadingSpace(original);
+        Assert.Equal("- Dwarf Scroll IV - Cuộn giấy Người lùn IV - ", trimmed.FullText);
+        Assert.Equal(3, trimmed.Spans.Count);
+        Assert.Equal(new RoleSpan(0, "- Dwarf Scroll IV - ".Length, FontRole.Primary), trimmed.Spans[0]);
+        Assert.Equal(new RoleSpan("- Dwarf Scroll IV - ".Length, "Cuộn giấy Người lùn IV".Length, FontRole.Secondary), trimmed.Spans[1]);
+        Assert.Equal(new RoleSpan("- Dwarf Scroll IV - Cuộn giấy Người lùn IV".Length, " - ".Length, FontRole.Primary), trimmed.Spans[2]);
+        Assert.Equal(-2f, trimmed.DrawOffsetY);
+        Assert.Equal(4f, trimmed.ExtraBottomPadding);
+        Assert.Equal(3f, trimmed.InterLinePadOverride);
+        Assert.Equal(0.85f, trimmed.SecondaryScaleFactor);
     }
 
     [Fact]
