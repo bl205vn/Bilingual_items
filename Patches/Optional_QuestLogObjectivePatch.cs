@@ -176,6 +176,283 @@ public static class Optional_QuestLogObjectivePatch
     }
 
     /// <summary>
+    /// Wraps overflowing bilingual quest objective lines to fit within <paramref name="maxWidth"/>
+    /// while preserving exact <see cref="RoleSpan"/> boundaries and keeping <c>(Secondary)</c> chunks
+    /// with any trailing punctuation intact when they fit on a single line.
+    /// </summary>
+    public static StructuredTextComposition WrapQuestObjectiveComposition(
+        StructuredTextComposition composition,
+        float maxWidth,
+        Func<StructuredTextComposition, float> measureLineWidth)
+    {
+        if (composition == null || string.IsNullOrEmpty(composition.FullText) || maxWidth <= 0f || measureLineWidth == null)
+            return composition!;
+
+        string text = composition.FullText;
+        var outLines = new List<List<(string Text, FontRole Role)>>();
+        bool anyWrapped = false;
+
+        int pos = 0;
+        while (pos <= text.Length)
+        {
+            int nl = text.IndexOfAny(new[] { '\r', '\n' }, pos);
+            int lineEnd = nl < 0 ? text.Length : nl;
+            int lineLen = lineEnd - pos;
+
+            var lineSegments = new List<(string Text, FontRole Role)>();
+            AppendRangeAsSegments(text, composition, pos, lineLen, lineSegments);
+            StructuredTextComposition lineComp = BuildCompositionFromSegments(lineSegments, composition);
+
+            if (lineLen == 0 || measureLineWidth(lineComp) <= maxWidth)
+            {
+                outLines.Add(lineSegments);
+            }
+            else
+            {
+                List<List<(char Ch, FontRole Role)>> tokens = TokenizeLinePreservingSecondary(text, composition, pos, lineLen);
+                List<List<(char Ch, FontRole Role)>> expandedTokens = ExpandOversizedTokens(tokens, maxWidth, measureLineWidth, composition);
+
+                if (expandedTokens.Count <= 1)
+                {
+                    outLines.Add(lineSegments);
+                }
+                else
+                {
+                    var currentLine = new List<(char Ch, FontRole Role)>();
+                    foreach (List<(char Ch, FontRole Role)> token in expandedTokens)
+                    {
+                        if (currentLine.Count == 0)
+                        {
+                            currentLine.AddRange(token);
+                            continue;
+                        }
+
+                        var candidate = new List<(char Ch, FontRole Role)>(currentLine.Count + 1 + token.Count);
+                        candidate.AddRange(currentLine);
+                        candidate.Add((' ', FontRole.Primary));
+                        candidate.AddRange(token);
+
+                        if (measureLineWidth(BuildCompositionFromChars(candidate, composition)) <= maxWidth)
+                        {
+                            currentLine = candidate;
+                        }
+                        else
+                        {
+                            outLines.Add(CharsToSegments(currentLine));
+                            currentLine = new List<(char Ch, FontRole Role)>(token);
+                            anyWrapped = true;
+                        }
+                    }
+
+                    if (currentLine.Count > 0)
+                        outLines.Add(CharsToSegments(currentLine));
+                }
+            }
+
+            if (nl < 0)
+                break;
+
+            pos = nl + 1;
+            if (text[nl] == '\r' && pos < text.Length && text[pos] == '\n')
+                pos++;
+        }
+
+        if (!anyWrapped)
+            return composition;
+
+        var finalSb = new StringBuilder(text.Length + outLines.Count);
+        var finalSpans = new List<RoleSpan>();
+        for (int i = 0; i < outLines.Count; i++)
+        {
+            if (i > 0)
+                AppendSpan(finalSb, finalSpans, "\n", FontRole.Primary);
+
+            foreach ((string segText, FontRole role) in outLines[i])
+                AppendSpan(finalSb, finalSpans, segText, role);
+        }
+
+        return new StructuredTextComposition(finalSb.ToString(), finalSpans)
+        {
+            DrawOffsetY = composition.DrawOffsetY,
+            ExtraBottomPadding = composition.ExtraBottomPadding,
+            InterLinePadOverride = composition.InterLinePadOverride,
+            SecondaryScaleFactor = composition.SecondaryScaleFactor
+        };
+    }
+
+    private static List<List<(char Ch, FontRole Role)>> TokenizeLinePreservingSecondary(
+        string text,
+        StructuredTextComposition comp,
+        int start,
+        int length)
+    {
+        var tokens = new List<List<(char Ch, FontRole Role)>>();
+        int end = start + length;
+        int i = start;
+
+        while (i < end)
+        {
+            while (i < end && (text[i] == ' ' || text[i] == '\t'))
+                i++;
+
+            if (i >= end)
+                break;
+
+            var token = new List<(char Ch, FontRole Role)>();
+            while (i < end)
+            {
+                char ch = text[i];
+                FontRole role = comp.GetRoleAt(i);
+                if (role == FontRole.Secondary)
+                {
+                    while (i < end && comp.GetRoleAt(i) == FontRole.Secondary)
+                    {
+                        token.Add((text[i], FontRole.Secondary));
+                        i++;
+                    }
+
+                    // Attach immediate trailing punctuation (e.g. "(Potato).") to the same token.
+                    while (i < end && comp.GetRoleAt(i) != FontRole.Secondary && IsTrailingPunctuation(text[i]))
+                    {
+                        token.Add((text[i], comp.GetRoleAt(i)));
+                        i++;
+                    }
+
+                    if (i >= end || text[i] == ' ' || text[i] == '\t')
+                        break;
+                }
+                else
+                {
+                    if (ch == ' ' || ch == '\t')
+                        break;
+
+                    token.Add((ch, role));
+                    i++;
+                }
+            }
+
+            if (token.Count > 0)
+                tokens.Add(token);
+        }
+
+        return tokens;
+    }
+
+    private static List<List<(char Ch, FontRole Role)>> ExpandOversizedTokens(
+        List<List<(char Ch, FontRole Role)>> tokens,
+        float maxWidth,
+        Func<StructuredTextComposition, float> measureLineWidth,
+        StructuredTextComposition template)
+    {
+        var result = new List<List<(char Ch, FontRole Role)>>(tokens.Count);
+        foreach (List<(char Ch, FontRole Role)> token in tokens)
+        {
+            if (token.Any(c => c.Ch == ' ' || c.Ch == '\t') &&
+                measureLineWidth(BuildCompositionFromChars(token, template)) > maxWidth)
+            {
+                var sub = new List<(char Ch, FontRole Role)>();
+                foreach ((char Ch, FontRole Role) item in token)
+                {
+                    if (item.Ch == ' ' || item.Ch == '\t')
+                    {
+                        if (sub.Count > 0)
+                        {
+                            result.Add(sub);
+                            sub = new List<(char Ch, FontRole Role)>();
+                        }
+                    }
+                    else
+                    {
+                        sub.Add(item);
+                    }
+                }
+                if (sub.Count > 0)
+                    result.Add(sub);
+            }
+            else
+            {
+                result.Add(token);
+            }
+        }
+        return result;
+    }
+
+    private static bool IsTrailingPunctuation(char ch) =>
+        ch is '.' or ',' or '!' or '?' or ':' or ';';
+
+    private static void AppendRangeAsSegments(
+        string text,
+        StructuredTextComposition comp,
+        int start,
+        int length,
+        List<(string Text, FontRole Role)> output)
+    {
+        if (length <= 0)
+            return;
+
+        FontRole currentRole = comp.GetRoleAt(start);
+        int runStart = start;
+        int end = start + length;
+        for (int i = start + 1; i < end; i++)
+        {
+            FontRole role = comp.GetRoleAt(i);
+            if (role != currentRole)
+            {
+                output.Add((text[runStart..i], currentRole));
+                runStart = i;
+                currentRole = role;
+            }
+        }
+        output.Add((text[runStart..end], currentRole));
+    }
+
+    private static List<(string Text, FontRole Role)> CharsToSegments(List<(char Ch, FontRole Role)> chars)
+    {
+        var output = new List<(string Text, FontRole Role)>();
+        if (chars.Count == 0)
+            return output;
+
+        var sb = new StringBuilder();
+        FontRole currentRole = chars[0].Role;
+        for (int i = 0; i < chars.Count; i++)
+        {
+            if (chars[i].Role != currentRole)
+            {
+                output.Add((sb.ToString(), currentRole));
+                sb.Clear();
+                currentRole = chars[i].Role;
+            }
+            sb.Append(chars[i].Ch);
+        }
+        if (sb.Length > 0)
+            output.Add((sb.ToString(), currentRole));
+        return output;
+    }
+
+    private static StructuredTextComposition BuildCompositionFromChars(
+        List<(char Ch, FontRole Role)> chars,
+        StructuredTextComposition template) =>
+        BuildCompositionFromSegments(CharsToSegments(chars), template);
+
+    private static StructuredTextComposition BuildCompositionFromSegments(
+        List<(string Text, FontRole Role)> segments,
+        StructuredTextComposition template)
+    {
+        var sb = new StringBuilder();
+        var spans = new List<RoleSpan>(segments.Count);
+        foreach ((string segText, FontRole role) in segments)
+            AppendSpan(sb, spans, segText, role);
+
+        return new StructuredTextComposition(sb.ToString(), spans)
+        {
+            DrawOffsetY = template.DrawOffsetY,
+            ExtraBottomPadding = template.ExtraBottomPadding,
+            InterLinePadOverride = template.InterLinePadOverride,
+            SecondaryScaleFactor = template.SecondaryScaleFactor
+        };
+    }
+
+    /// <summary>
     /// Extracts referenced item IDs from standard <see cref="Quest"/> subclasses and <see cref="SpecialOrder"/>s
     /// without mutating any quest or order state.
     /// </summary>
@@ -443,6 +720,10 @@ public static class Optional_QuestLogObjectivePatch
                 __state = BilingualRenderScope.Begin();
 
                 int wrapWidth = Math.Max(1, __instance.width - 192);
+                float objectiveMaxWidth = Math.Max(1f, wrapWidth - 8f);
+                static float MeasureObjectiveLineWidth(StructuredTextComposition comp) =>
+                    PipelineC_CraftingRecipePatch.MeasureCompositionSize(Game1.dialogueFont, comp, 12f).X;
+
                 for (int i = 0; i < objectiveLines.Count; i++)
                 {
                     string rawLine = objectiveLines[i];
@@ -458,7 +739,10 @@ public static class Optional_QuestLogObjectivePatch
                             cfg.HideDuplicateNames);
 
                         if (parsedComp != null)
+                        {
+                            parsedComp = WrapQuestObjectiveComposition(parsedComp, objectiveMaxWidth, MeasureObjectiveLineWidth);
                             BilingualRenderScope.RegisterScopedSubstitution(parsedText, parsedComp);
+                        }
                     }
 
                     if (!string.Equals(rawLine, parsedText, StringComparison.Ordinal) &&
@@ -470,7 +754,10 @@ public static class Optional_QuestLogObjectivePatch
                             cfg.HideDuplicateNames);
 
                         if (rawComp != null)
+                        {
+                            rawComp = WrapQuestObjectiveComposition(rawComp, objectiveMaxWidth, MeasureObjectiveLineWidth);
                             BilingualRenderScope.RegisterScopedSubstitution(rawLine, rawComp);
+                        }
                     }
                 }
             }

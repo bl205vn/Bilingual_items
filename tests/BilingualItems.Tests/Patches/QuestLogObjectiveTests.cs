@@ -238,4 +238,56 @@ public sealed class QuestLogObjectiveTests
         Assert.False(BilingualRenderScope.IsActive);
         Assert.Equal(0, BilingualRenderScope.CurrentDepth);
     }
+
+    [Fact]
+    public void WrapQuestObjectiveComposition_WrapsOverflowingObjectiveAndPreservesRoleSpans()
+    {
+        static float MeasureMonospace(StructuredTextComposition comp) => comp.FullText.Length * 10f;
+
+        var potatoCandidates = new List<(string Primary, string Secondary)> { ("Khoai tây", "Potato") };
+
+        // Short objective fits on one line -> returned unchanged
+        StructuredTextComposition? shortComp = Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+            "Thu hoạch 100 Khoai tây.",
+            potatoCandidates,
+            hideDuplicates: true);
+        Assert.NotNull(shortComp);
+        // "Thu hoạch 100 Khoai tây (Potato)." length = 33 -> maxWidth 440f keeps it on one line
+        StructuredTextComposition shortWrapped = Optional_QuestLogObjectivePatch.WrapQuestObjectiveComposition(
+            shortComp!, maxWidth: 440f, MeasureMonospace);
+        Assert.Same(shortComp, shortWrapped);
+
+        // Long SpecialOrder objective ("Bỏ vào thùng chuyển hàng 100 Khoai tây (Potato)." length = 49) wraps cleanly
+        StructuredTextComposition? longComp = Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+            "Bỏ vào thùng chuyển hàng 100 Khoai tây.",
+            potatoCandidates,
+            hideDuplicates: true);
+        Assert.NotNull(longComp);
+        StructuredTextComposition longWrapped = Optional_QuestLogObjectivePatch.WrapQuestObjectiveComposition(
+            longComp!, maxWidth: 440f, MeasureMonospace);
+
+        Assert.Equal("Bỏ vào thùng chuyển hàng 100 Khoai tây\n(Potato).", longWrapped.FullText);
+        int secStart = "Bỏ vào thùng chuyển hàng 100 Khoai tây\n".Length;
+        Assert.Equal(FontRole.Primary, longWrapped.GetRoleAt(0));
+        Assert.Equal(FontRole.Primary, longWrapped.GetRoleAt(secStart - 1));
+        Assert.Equal(FontRole.Secondary, longWrapped.GetRoleAt(secStart));
+        Assert.Equal(FontRole.Secondary, longWrapped.GetRoleAt(secStart + "(Potato)".Length - 1));
+        // Trailing '.' stays Primary right after "(Potato)"
+        Assert.Equal(FontRole.Primary, longWrapped.GetRoleAt(longWrapped.FullText.Length - 1));
+
+        // Multi-word secondary "(Refined Quartz)." stays together on line 2 when it fits maxWidth
+        var quartzCandidates = new List<(string Primary, string Secondary)> { ("Thạch anh Tinh luyện", "Refined Quartz") };
+        StructuredTextComposition? multiWordComp = Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+            "Thu thập 10 Thạch anh Tinh luyện.",
+            quartzCandidates,
+            hideDuplicates: true);
+        Assert.NotNull(multiWordComp);
+        StructuredTextComposition multiWordWrapped = Optional_QuestLogObjectivePatch.WrapQuestObjectiveComposition(
+            multiWordComp!, maxWidth: 360f, MeasureMonospace);
+        Assert.Equal("Thu thập 10 Thạch anh Tinh luyện\n(Refined Quartz).", multiWordWrapped.FullText);
+        int qSecStart = "Thu thập 10 Thạch anh Tinh luyện\n".Length;
+        Assert.Equal(FontRole.Secondary, multiWordWrapped.GetRoleAt(qSecStart));
+        Assert.Equal(FontRole.Secondary, multiWordWrapped.GetRoleAt(qSecStart + "(Refined Quartz)".Length - 1));
+        Assert.Equal(FontRole.Primary, multiWordWrapped.GetRoleAt(multiWordWrapped.FullText.Length - 1));
+    }
 }
