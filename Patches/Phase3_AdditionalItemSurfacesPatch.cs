@@ -26,6 +26,7 @@ public static class Phase3_AdditionalItemSurfacesPatch
 {
     public const float FishPopupMaxWidth = 268f;
     private const int MaxMemoEntries = 128;
+    private static readonly float[] MasteryShrinkSteps = { 0.84f, 0.76f, 0.68f };
 
     private static readonly Regex LocalizedTokenRegex = new(
         @"\[LocalizedText\s+([^:]+):([^\]]+)\]",
@@ -71,6 +72,7 @@ public static class Phase3_AdditionalItemSurfacesPatch
         int WhichSkill,
         int MaxWidthRounded,
         string SecondaryLang,
+        bool SecondaryFirst,
         bool HideDuplicates,
         int FontMode);
 
@@ -292,14 +294,60 @@ public static class Phase3_AdditionalItemSurfacesPatch
         string? secondaryName,
         bool hideDuplicates,
         float maxWidth,
-        Func<StructuredTextComposition, Vector2>? measureComposition = null)
+        Func<StructuredTextComposition, Vector2>? measureComposition = null,
+        bool secondaryFirst = false)
     {
+        if (string.IsNullOrWhiteSpace(primaryName) || string.IsNullOrWhiteSpace(secondaryName))
+            return null;
+
+        string primary = primaryName.Trim();
+        if (primary == "???")
+            return null;
+
+        string secondary = secondaryName.Trim().Normalize(NormalizationForm.FormC);
+        if (hideDuplicates && ItemNameResolver.AreEquivalentNames(primary, secondary))
+            return null;
+
+        Func<StructuredTextComposition, Vector2> measureFn =
+            measureComposition ?? (static c => new Vector2(c.FullText.Length * 12f, 32f));
+
+        // Step A: Full 1-line compact "Primary (Secondary)", trying gentle secondary scale-to-fit before wrapping/truncation.
+        StructuredTextComposition fullCompact = StructuredTextComposition.CreateCompact(string.Empty, primary, secondary);
+        if (measureFn(fullCompact).X <= maxWidth)
+            return fullCompact;
+
+        for (int i = 0; i < MasteryShrinkSteps.Length; i++)
+        {
+            var shrunk = new StructuredTextComposition(fullCompact.FullText, fullCompact.Spans)
+            {
+                SecondaryScaleFactor = MasteryShrinkSteps[i]
+            };
+            if (measureFn(shrunk).X <= maxWidth)
+                return shrunk;
+        }
+
+        // Step B: Compact 2-line without parentheses anchored cleanly above c.label (Y + 48).
+        StructuredTextComposition baseTwoLine = secondaryFirst
+            ? StructuredTextComposition.CreateTwoLine(secondary, FontRole.Secondary, primary, FontRole.Primary)
+            : StructuredTextComposition.CreateTwoLine(primary, FontRole.Primary, secondary, FontRole.Secondary);
+
+        var twoLine = new StructuredTextComposition(baseTwoLine.FullText, baseTwoLine.Spans)
+        {
+            DrawOffsetY = -14f,
+            InterLinePadOverride = 1f,
+            SecondaryScaleFactor = 0.70f
+        };
+        Vector2 twoLineSize = measureFn(twoLine);
+        if (twoLineSize.X <= maxWidth && twoLineSize.Y <= 56f)
+            return twoLine;
+
+        // Step C: Last-resort clamped 1-line compact.
         return PipelineC_CraftingRecipePatch.BuildClampedCompactComposition(
-            primaryName ?? string.Empty,
-            secondaryName,
+            primary,
+            secondary,
             maxWidth,
-            measureComposition ?? (static c => new Vector2(c.FullText.Length * 12f, 32f)),
-            hideDuplicates);
+            measureFn,
+            hideDuplicates: false);
     }
 
     public static StructuredTextComposition? BuildPondTitleComposition(
@@ -604,11 +652,12 @@ public static class Phase3_AdditionalItemSurfacesPatch
                 if (rewards == null || rewards.Count == 0)
                     return;
 
-                int maxWidthInt = (int)Math.Max(120f, __instance.width - 184f);
+                int maxWidthInt = (int)Math.Max(120f, __instance.width - 172f);
                 var memoKey = new MasteryMemoKey(
                     which,
                     maxWidthInt,
                     cfg.SecondaryLanguage ?? string.Empty,
+                    cfg.SecondaryFirst,
                     cfg.HideDuplicateNames,
                     (int)cfg.SecondaryFontSize);
 
@@ -662,7 +711,8 @@ public static class Phase3_AdditionalItemSurfacesPatch
                     secondary,
                     cfg.HideDuplicateNames,
                     maxWidth,
-                    static compArg => PipelineC_CraftingRecipePatch.MeasureCompositionSize(Game1.dialogueFont, compArg, 12f));
+                    static compArg => PipelineC_CraftingRecipePatch.MeasureCompositionVisualSize(Game1.dialogueFont, compArg, 12f),
+                    cfg.SecondaryFirst);
 
                 if (comp != null)
                     list.Add((c.name, comp));

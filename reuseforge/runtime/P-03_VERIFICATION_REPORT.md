@@ -1,7 +1,7 @@
 # Phase 2.5 & Phase 3 Verification Report — `BILINGUAL-ITEMS-SDV`
 
 - **Target Game:** Stardew Valley `1.6.15.24356` (`SMAPI 4.5.2`) at `E:\SteamLibrary\steamapps\common\Stardew Valley phiên bản - 1.6.15`
-- **Status:** Automated build (`0 Warning(s), 0 Error(s)`), **`140/140`** unit, reflection & real-asset smoke tests (`32/32` Harmony targets verified), Release ZIP audit (`10` runtime files), and **live deployment to `1.6.15` COMPLETE**
+- **Status:** Automated build (`0 Warning(s), 0 Error(s)`), **`142/142`** unit, reflection & real-asset smoke tests (`32/32` Harmony targets verified), Release ZIP audit (`10` runtime files), and **live deployment to `1.6.15` COMPLETE**
 
 ---
 
@@ -23,6 +23,12 @@ All 4 high-value surfaces run under GMCM toggle **`ShowExtraItemSurfaces`** (`gm
 ---
 
 ## 3. Automated Verification & Packaging
-- **Tests (`dotnet test -c Release`):** **`140 passed, 0 failed, 0 skipped`** (`+20` new perf & Phase 3 tests; **32/32** Phase 1 + Phase 2 + Phase 3 Harmony targets and all private field bindings validated against `Stardew Valley.dll 1.6.15.24356`).
-- **Build & Deploy `1.6.15`:** **`0 Warning(s), 0 Error(s)`** — deployed cleanly to `E:\SteamLibrary\steamapps\common\Stardew Valley phiên bản - 1.6.15\Mods\Bilingual_items` (includes both `2875d06` UX polish + `18a08c4` Phase 2.5 perf + Phase 3!).
+- **Tests (`dotnet test -c Release`):** **`142 passed, 0 failed, 0 skipped`** (`+22` new perf, layout & Phase 3 tests; **32/32** Phase 1 + Phase 2 + Phase 3 Harmony targets and all private field bindings validated against `Stardew Valley.dll 1.6.15.24356`).
+- **Build & Deploy `1.6.15`:** **`0 Warning(s), 0 Error(s)`** — deployed cleanly to `E:\SteamLibrary\steamapps\common\Stardew Valley phiên bản - 1.6.15\Mods\Bilingual_items`.
 - **Release ZIP (`bin/Release/net6.0/Bilingual_items 2.0.0-alpha.1.zip`):** Contains strictly the 10 runtime files with zero forbidden artifacts.
+
+---
+
+## 4. Ellipsis-Elimination Follow-Up (Screenshot Batch 5)
+1. **True Visual Ink Height for `CarpenterMenu` ([BilingualRunPlanner.cs](file:///e:/Sao%20l%C6%B0u/Bilingual_items/Core/Fonts/BilingualRunPlanner.cs), [PipelineC_CraftingRecipePatch.cs](file:///e:/Sao%20l%C6%B0u/Bilingual_items/Patches/PipelineC_CraftingRecipePatch.cs), [PipelineC_CarpenterMenuPatch.cs](file:///e:/Sao%20l%C6%B0u/Bilingual_items/Patches/PipelineC_CarpenterMenuPatch.cs)):** Added `TextRunPlan.VisualHeight` (measuring actual glyph `InkBottom` without trailing `LineSpacing` air) and switched `CarpenterMenu` to `MeasureCompositionVisualSize` so tall Vietnamese fonts (`Kou.ViethoaSV`) reliably trigger 2-line wrap without parens or `...` on long materials like `Tinh thể Đất` / `Earth Crystal`.
+2. **Scale-to-Fit Before Ellipsis ([PipelineC_CraftingRecipePatch.cs](file:///e:/Sao%20l%C6%B0u/Bilingual_items/Patches/PipelineC_CraftingRecipePatch.cs), [Phase3_AdditionalItemSurfacesPatch.cs](file:///e:/Sao%20l%C6%B0u/Bilingual_items/Patches/Phase3_AdditionalItemSurfacesPatch.cs)):** Updated `BuildClampedCompactComposition` to try gentle secondary downscaling (`0.85f`, `0.75f`) before cutting with `...`, widened `MasteryTrackerMenu` to `width - 172f`, and taught `BuildMasteryRewardTitleComposition` to scale secondary (`0.84f`/`0.76f`/`0.68f`) or stack cleanly on 2 lines without parens above `c.label` before ever resorting to `...`.

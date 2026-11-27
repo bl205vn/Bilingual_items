@@ -308,4 +308,30 @@ public sealed class RunPlannerAndScopeTests
             BilingualStringTracker.Clear();
         }
     }
+
+    [Fact]
+    public void RunPlanner_VisualHeightExcludesTrailingLineSpacingAirForTallFonts()
+    {
+        BilingualRunPlanner.ClearCache();
+        BilingualStringTracker.Clear();
+
+        // Simulate tall Kou.ViethoaSV dialogueFont (LineSpacing = 50, true InkBottom = 34)
+        var primary = new MockFontHandle("ViDialogue", 50, 12f, "Tinh thể Đất", new FontOpticalMetrics(4f, 34f));
+        var secondary = new MockFontHandle("EnDialogue", 44, 10f, "Earth Crystal", new FontOpticalMetrics(4f, 30f));
+        var comp = StructuredTextComposition.CreateTwoLine("Tinh thể Đất", FontRole.Primary, "Earth Crystal", FontRole.Secondary);
+        var hinted = new StructuredTextComposition(comp.FullText, comp.Spans)
+        {
+            DrawOffsetY = -14f,
+            InterLinePadOverride = 2f,
+            SecondaryScaleFactor = 0.80f
+        };
+
+        TextRunPlan? plan = BilingualRunPlanner.PlanComposition(hinted, primary, secondary, 1f);
+        Assert.NotNull(plan);
+        // Line 1 advances by 34 + 2 = 36; TotalSize.Y includes secondary LineSpacing (44 * 0.80 = 35.2) -> > 66f,
+        // while VisualHeight stops at secondary InkBottom (36 + 30 * 0.80 = 60f <= 66f)!
+        Assert.True(plan!.TotalSize.Y > 66f);
+        Assert.Equal(60f, plan.VisualHeight, precision: 2);
+        Assert.True(plan.VisualHeight <= 66f);
+    }
 }

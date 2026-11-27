@@ -159,6 +159,49 @@ public sealed class Phase3_AdditionalItemSurfacesTests
         Assert.NotNull(clamped);
         Assert.EndsWith("...)", clamped!.FullText);
         Assert.True(clamped.FullText.Length * 12f <= 320f);
+
+        // Scale-to-fit avoids "..." when secondary fits at downscaled width
+        static Vector2 MeasureScaledMastery(StructuredTextComposition c)
+        {
+            string[] lines = c.FullText.Split('\n');
+            float maxW = 0f;
+            int offset = 0;
+            foreach (string line in lines)
+            {
+                float w = 0f;
+                for (int i = 0; i < line.Length; i++)
+                    w += c.GetRoleAt(offset + i) == FontRole.Secondary ? 12f * c.SecondaryScaleFactor : 12f;
+                if (w > maxW) maxW = w;
+                offset += line.Length + 1;
+            }
+            float h = lines.Length > 1 ? 30f + 24f * c.SecondaryScaleFactor : 34f;
+            return new Vector2(maxW, h);
+        }
+
+        // "Tượng Vua người Lùn " (20*12=240) + "(Statue Of The Dwarf King)" (26*12*0.76=237) = 477 <= 500 -> full 1-line, NO "..."
+        StructuredTextComposition? dwarfStatue = Phase3_AdditionalItemSurfacesPatch.BuildMasteryRewardTitleComposition(
+            "Tượng Vua người Lùn",
+            "Statue Of The Dwarf King",
+            hideDuplicates: true,
+            maxWidth: 500f,
+            MeasureScaledMastery);
+        Assert.NotNull(dwarfStatue);
+        Assert.Equal("Tượng Vua người Lùn (Statue Of The Dwarf King)", dwarfStatue!.FullText);
+        Assert.DoesNotContain("...", dwarfStatue.FullText);
+
+        // Ultra-narrow maxWidth (310f): 0.68f 1-line still exceeds 310f -> switches cleanly to 2-line without parens!
+        StructuredTextComposition? twoLine = Phase3_AdditionalItemSurfacesPatch.BuildMasteryRewardTitleComposition(
+            "Tượng Vua người Lùn",
+            "Statue Of The Dwarf King",
+            hideDuplicates: true,
+            maxWidth: 310f,
+            MeasureScaledMastery,
+            secondaryFirst: true);
+        Assert.NotNull(twoLine);
+        Assert.Equal("Statue Of The Dwarf King\nTượng Vua người Lùn", twoLine!.FullText);
+        Assert.Equal(-14f, twoLine.DrawOffsetY);
+        Assert.Equal(1f, twoLine.InterLinePadOverride);
+        Assert.DoesNotContain("...", twoLine.FullText);
     }
 
     [Fact]

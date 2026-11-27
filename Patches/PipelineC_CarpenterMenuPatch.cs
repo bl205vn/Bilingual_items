@@ -326,7 +326,7 @@ public static class PipelineC_CarpenterMenuPatch
                             pair.Secondary,
                             cfg.SecondaryFirst,
                             cfg.HideDuplicateNames,
-                            c => PipelineC_CraftingRecipePatch.MeasureCompositionSize(Game1.dialogueFont, c, 12f),
+                            static c => PipelineC_CraftingRecipePatch.MeasureCompositionVisualSize(Game1.dialogueFont, c, 12f),
                             DefaultMaxRowHeight,
                             maxWidth);
 

@@ -17,6 +17,7 @@ namespace BilingualItems.Patches;
 public static class PipelineC_CraftingRecipePatch
 {
     private const int MaxMemoEntries = 128;
+    private static readonly float[] CompactShrinkSteps = { 0.85f, 0.75f };
 
     private readonly record struct IngredientMemoKey(
         string Primary,
@@ -90,6 +91,17 @@ public static class PipelineC_CraftingRecipePatch
         if (measureFn(fullComp).X <= maxWidth)
             return fullComp;
 
+        // Prefer gentle secondary downscaling before resorting to "..." truncation.
+        for (int sIdx = 0; sIdx < CompactShrinkSteps.Length; sIdx++)
+        {
+            var shrunkComp = new StructuredTextComposition(fullComp.FullText, fullComp.Spans)
+            {
+                SecondaryScaleFactor = CompactShrinkSteps[sIdx]
+            };
+            if (measureFn(shrunkComp).X <= maxWidth)
+                return shrunkComp;
+        }
+
         int bestLen = 0;
         int lo = 1;
         int hi = secondary.Length - 1;
@@ -153,7 +165,17 @@ public static class PipelineC_CraftingRecipePatch
         return string.IsNullOrWhiteSpace(secondary) ? null : secondary;
     }
 
-    internal static Vector2 MeasureCompositionSize(SpriteFont? font, StructuredTextComposition composition, float fallbackCharWidth)
+    internal static Vector2 MeasureCompositionSize(SpriteFont? font, StructuredTextComposition composition, float fallbackCharWidth) =>
+        MeasureCompositionCore(font, composition, fallbackCharWidth, useVisualHeight: false);
+
+    internal static Vector2 MeasureCompositionVisualSize(SpriteFont? font, StructuredTextComposition composition, float fallbackCharWidth) =>
+        MeasureCompositionCore(font, composition, fallbackCharWidth, useVisualHeight: true);
+
+    private static Vector2 MeasureCompositionCore(
+        SpriteFont? font,
+        StructuredTextComposition composition,
+        float fallbackCharWidth,
+        bool useVisualHeight)
     {
         BilingualFontManager? manager = BilingualFontManager.Instance;
         manager?.FlushPendingInvalidationIfSafe();
@@ -175,7 +197,10 @@ public static class PipelineC_CraftingRecipePatch
 
                 TextRunPlan? plan = BilingualRunPlanner.PlanComposition(composition, primaryHandle, secondaryHandle, secondaryScale);
                 if (plan != null)
-                    return plan.TotalSize;
+                {
+                    float h = useVisualHeight && plan.VisualHeight > 0f ? plan.VisualHeight : plan.TotalSize.Y;
+                    return new Vector2(plan.TotalSize.X, h);
+                }
 
                 return primaryHandle.MeasureString(composition.FullText);
             }

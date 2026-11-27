@@ -15,7 +15,8 @@ public sealed record FontTextRun(
 public sealed record TextRunPlan(
     IReadOnlyList<FontTextRun> Runs,
     Vector2 TotalSize,
-    int LineCount);
+    int LineCount,
+    float VisualHeight = 0f);
 
 /// <summary>
 /// Plans NFC-normalized, Fixed-Role text runs over abstracted <see cref="IBilingualFontHandle"/> instances
@@ -237,6 +238,7 @@ public static class BilingualRunPlanner
             var runs = new List<FontTextRun>();
             float currentY = 0f;
             float maxLineWidth = 0f;
+            float maxVisualBottom = 0f;
             LineBuildResult? lastNonEmpty = null;
 
             for (int i = 0; i < lineResults.Count; i++)
@@ -251,6 +253,10 @@ public static class BilingualRunPlanner
                 for (int r = 0; r < lr.Runs.Count; r++)
                 {
                     FontTextRun run = lr.Runs[r];
+                    float runVisualBottom = currentY + run.Offset.Y + (run.Handle.OpticalMetrics.InkBottom * run.ScaleMultiplier);
+                    if (runVisualBottom > maxVisualBottom)
+                        maxVisualBottom = runVisualBottom;
+
                     runs.Add(run with { Offset = new Vector2(run.Offset.X, run.Offset.Y + currentY + drawOffsetY) });
                 }
 
@@ -285,7 +291,8 @@ public static class BilingualRunPlanner
                     currentY += Math.Clamp(BottomOpticalMinSlack - slack, 0f, BottomOpticalMinSlack);
             }
 
-            return new TextRunPlan(runs, new Vector2(maxLineWidth, currentY), lines.Length);
+            float visualHeight = maxVisualBottom > 0f ? maxVisualBottom : currentY;
+            return new TextRunPlan(runs, new Vector2(maxLineWidth, currentY), lines.Length, visualHeight);
         }
         finally
         {

@@ -141,6 +141,37 @@ public sealed class PipelineC_DirectDrawTests
             "???", "Mystery", maxWidth: 300f, MonospaceWidth, hideDuplicates: true));
     }
 
+    [Fact]
+    public void CraftingRecipe_BuildClampedCompactComposition_PrefersScaledFitBeforeEllipsis()
+    {
+        static Vector2 MeasureScaled(StructuredTextComposition c)
+        {
+            float width = 0f;
+            for (int i = 0; i < c.FullText.Length; i++)
+            {
+                float charW = c.GetRoleAt(i) == FontRole.Secondary ? 10f * c.SecondaryScaleFactor : 10f;
+                width += charW;
+            }
+            return new Vector2(width, 24f);
+        }
+
+        // Full width of "Parsnip (Sweet Potato)" = 8*10 + 14*10 = 220; with maxWidth = 190:
+        // scale 0.75 => 80 + 14*7.5 = 185 <= 190 -> keeps full name with ZERO "..."!
+        StructuredTextComposition? shrunk = PipelineC_CraftingRecipePatch.BuildClampedCompactComposition(
+            "Parsnip", "Sweet Potato", maxWidth: 190f, MeasureScaled, hideDuplicates: true);
+
+        Assert.NotNull(shrunk);
+        Assert.Equal("Parsnip (Sweet Potato)", shrunk!.FullText);
+        Assert.Equal(0.75f, shrunk.SecondaryScaleFactor);
+        Assert.DoesNotContain("...", shrunk.FullText);
+
+        // If maxWidth is tighter (e.g. 140), scale 0.75 still overflows (80 + 105 = 185 > 140), so ellipsis fallback kicks in cleanly.
+        StructuredTextComposition? clamped = PipelineC_CraftingRecipePatch.BuildClampedCompactComposition(
+            "Parsnip", "Sweet Potato", maxWidth: 140f, MeasureScaled, hideDuplicates: true);
+        Assert.NotNull(clamped);
+        Assert.EndsWith("...)", clamped!.FullText);
+    }
+
     [Theory]
     [InlineData("-1")]
     [InlineData("-2")]
