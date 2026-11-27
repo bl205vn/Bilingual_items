@@ -36,7 +36,7 @@ public sealed class ModEntry : Mod, IDisposable
         _fontManager = new BilingualFontManager(
             _catalog,
             () => Game1.content?.ServiceProvider,
-            SourceId.Parse(_config.SecondarySourceId),
+            SourceId.Parse(_config.SecondaryLanguage),
             _config.SecondaryFontSize,
             ResolveCustomFontPath(_config.CustomSecondaryFontPath),
             msg => Monitor.Log(msg, LogLevel.Warn));
@@ -144,7 +144,7 @@ public sealed class ModEntry : Mod, IDisposable
         Helper.WriteConfig(_config);
         _itemResolver?.InvalidateCache();
         _fontManager?.Reconfigure(
-            SourceId.Parse(_config.SecondarySourceId),
+            SourceId.Parse(_config.SecondaryLanguage),
             _config.SecondaryFontSize,
             ResolveCustomFontPath(_config.CustomSecondaryFontPath));
     }

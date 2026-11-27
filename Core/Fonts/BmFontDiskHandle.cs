@@ -12,6 +12,7 @@ namespace BilingualItems.Core.Fonts;
 /// </summary>
 public sealed class BmFontDiskHandle : IBilingualFontHandle
 {
+    private const string ReferenceSamples = "AHMT0EgpyÁệあ한ก";
     private readonly BmFontData _data;
     private readonly float _scale;
     private readonly Func<GraphicsDevice?> _getGraphicsDevice;
@@ -19,6 +20,7 @@ public sealed class BmFontDiskHandle : IBilingualFontHandle
     private bool _disposed;
 
     public int LineSpacing { get; }
+    public FontOpticalMetrics OpticalMetrics { get; }
 
     public BmFontDiskHandle(BmFontData data, float scale = 1f, int lineSpacingOverride = 0, Func<GraphicsDevice?>? getGraphicsDevice = null)
     {
@@ -27,6 +29,7 @@ public sealed class BmFontDiskHandle : IBilingualFontHandle
         _getGraphicsDevice = getGraphicsDevice ?? (() => StardewValley.Game1.graphics?.GraphicsDevice);
         int scaled = Math.Max(1, (int)MathF.Round(_data.LineHeight * _scale));
         LineSpacing = lineSpacingOverride > 0 ? lineSpacingOverride : scaled;
+        OpticalMetrics = ComputeOpticalMetrics(_data, _scale, LineSpacing);
     }
 
     public static BmFontDiskHandle LoadFromFile(string fntPath, string? allowedRoot = null, float scale = 1f, int lineSpacingOverride = 0, Func<GraphicsDevice?>? getGraphicsDevice = null)
@@ -179,6 +182,42 @@ public sealed class BmFontDiskHandle : IBilingualFontHandle
                 tex.Dispose();
             return null;
         }
+    }
+
+    private static FontOpticalMetrics ComputeOpticalMetrics(BmFontData data, float scale, int lineSpacing)
+    {
+        var tops = new List<float>();
+        var bottoms = new List<float>();
+
+        foreach (char ch in ReferenceSamples)
+        {
+            if (data.Glyphs.TryGetValue(ch, out BmFontGlyph g) && g.SourceRect.Height > 0)
+            {
+                tops.Add(MathF.Max(0f, g.YOffset * scale));
+                bottoms.Add(MathF.Min(lineSpacing, (g.YOffset + g.SourceRect.Height) * scale));
+            }
+        }
+
+        if (tops.Count == 0)
+        {
+            foreach (BmFontGlyph g in data.Glyphs.Values.Take(32))
+            {
+                if (g.SourceRect.Height <= 0) continue;
+                tops.Add(MathF.Max(0f, g.YOffset * scale));
+                bottoms.Add(MathF.Min(lineSpacing, (g.YOffset + g.SourceRect.Height) * scale));
+            }
+        }
+
+        if (tops.Count > 0 && bottoms.Count > 0)
+        {
+            tops.Sort();
+            bottoms.Sort();
+            float capTop = tops[tops.Count / 4];
+            float inkBottom = MathF.Max(capTop + 1f, bottoms[(bottoms.Count * 3) / 4]);
+            return new FontOpticalMetrics(capTop, inkBottom);
+        }
+
+        return FontOpticalMetrics.Fallback(lineSpacing);
     }
 
     public void Dispose()

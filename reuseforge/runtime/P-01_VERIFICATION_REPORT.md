@@ -38,12 +38,26 @@ All **4 High** and **7 Medium** + key **Low** concrete findings raised by Codex 
 
 ---
 
-## 4. Deployed Build (`E:\SteamLibrary\steamapps\common\Stardew Valley phiên bản - 1.6.15\Mods\Bilingual_items\`)
+## 4. Phase 1 Polish Pass (Post Live-Screenshot Inspection)
+- **Optical Alignment & Optical Compensation (`IBilingualFontHandle.OpticalMetrics`, `XnbSpriteFontHandle`, `BmFontDiskHandle`, `TrueTypeFontHandle`, `BilingualRunPlanner`):** Automatically computes cap-top / ink-bottom bounds from real glyph metrics across all 3 backends to tighten excessive inter-line vertical gaps (e.g., `Kou.ViethoaSV`), add bottom breathing padding above divider lines, and vertically align mixed-font inline segments (`Primary (Secondary)`).
+- **Barter Requirement Line Wrap (`PipelineA_TooltipPatch.BuildBarterComposition`):** Places secondary names on a dedicated wrapped line (`"Yêu cầu 1\nCà-rốt Hang\n(Cave Carrot)"`) when there is no trailing suffix, avoiding vanilla Stardew 1.6's narrow `"(O)(O)"` width overflow while preserving inline grammar for suffix-based locales such as Japanese (`"... (Cave Carrot)が必要"`).
+- **Simplified Configuration (`ModConfig`, `GmcmRegistrar`):** Primary language automatically tracks active game language; GMCM exposes clean single `SecondaryLanguage` selector (`vanilla:default`, 12 built-in locales, and installed CP packs) + essential display/search toggles.
+- **Workspace MCP Enabled:** Enabled `.agents/plugins/stardew-valley-mcp/plugin.json` after user configured local MCP connection.
+
+---
+
+## 5. Deployed Build (`E:\SteamLibrary\steamapps\common\Stardew Valley phiên bản - 1.6.15\Mods\Bilingual_items\`)
 Verified files present: `Bilingual_items.dll`, `manifest.json`, `i18n/default.json`, `i18n/vi.json`, `FontStashSharp.PlatformAgnostic.dll`, `FontStashSharp.Base.dll`, `FontStashSharp.Rasterizers.StbTrueTypeSharp.dll`, `StbTrueTypeSharp.dll`, `StbImageSharp.dll`, `Cyotek.Drawing.BitmapFont.dll` (zero `MonoGame.Framework.dll` or `0Harmony.dll` duplication).
 
 ---
 
-## 5. Live Smoke-Test Checklist (In-Game on `1.6.15` + `StardewValley-MCP`)
+## 6. User-Approved UX Notes Logged for Phase 2 (`P-02`) Gate C
+1. **Museum Shelf Inspection Plaque (`LibraryMuseum.checkAction` / `DialogueBox`):** Render bilingual artifact inspection titles as `- Primary - Secondary -`.
+2. **`QuestLog` Objective Line Only:** Show bilingual item suffix strictly on the progress/objective line (e.g. `Đã bắt 0/5 con Cá Chép (Carp)`), keeping quest title & narrative body prose untouched.
+
+---
+
+## 7. Live Smoke-Test Checklist (In-Game on `1.6.15` + `StardewValley-MCP`)
 1. Launch `E:\SteamLibrary\steamapps\common\Stardew Valley phiên bản - 1.6.15\StardewModdingAPI.exe` and load a save.
 2. Confirm `SMAPI` console shows: `Initialized with 11 active patches, 0 disabled` and zero errors.
 3. Run `bilingual_audit` in SMAPI console to verify detected `Kou.ViethoaSV`, vanilla locales, and font descriptor.

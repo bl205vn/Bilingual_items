@@ -18,12 +18,25 @@ public sealed record TextRunPlan(
 
 /// <summary>
 /// Plans NFC-normalized, Fixed-Role text runs over abstracted <see cref="IBilingualFontHandle"/> instances
-/// across .xnb, .fnt, and .ttf backends. Supports SecondaryFirst invariance and optional secondary scaling.
+/// across .xnb, .fnt, and .ttf backends, with metrics-driven optical inter-line spacing,
+/// bottom breathing padding, and inline midpoint alignment.
 /// </summary>
 public static class BilingualRunPlanner
 {
     private const int MaxCacheEntries = 512;
+    private const float InterLineOpticalPad = 6f;
+    private const float BottomOpticalMinSlack = 6f;
+    private const float MinInterLineRatio = 0.72f;
+    private const float MaxInlineShift = 8f;
+
     private static readonly ConcurrentDictionary<string, TextRunPlan?> Cache = new(StringComparer.Ordinal);
+
+    private sealed record LineBuildResult(
+        List<FontTextRun> Runs,
+        float LineWidth,
+        float LineHeight,
+        float MaxInkBottom,
+        bool HasSecondaryRun);
 
     public static void ClearCache() => Cache.Clear();
 
@@ -69,9 +82,7 @@ public static class BilingualRunPlanner
         try
         {
             string[] lines = text.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None);
-            var runs = new List<FontTextRun>();
-            float currentY = 0f;
-            float maxLineWidth = 0f;
+            var lineResults = new List<LineBuildResult?>(lines.Length);
             int offset = 0;
 
             for (int lineIdx = 0; lineIdx < lines.Length; lineIdx++)
@@ -79,31 +90,81 @@ public static class BilingualRunPlanner
                 string line = lines[lineIdx];
                 if (line.Length == 0)
                 {
-                    currentY += primaryHandle.LineSpacing;
+                    lineResults.Add(null);
                     offset += NewlineLength(text, offset);
                     continue;
                 }
 
-                var lineRuns = PlanLine(line, offset, currentY, primaryHandle, secondaryHandle, secondaryScale, composition);
+                List<FontTextRun> lineRuns = PlanLine(line, offset, 0f, primaryHandle, secondaryHandle, secondaryScale, composition);
+                ApplyInlineOpticalAlignment(lineRuns, primaryHandle);
+
                 float lineWidth = 0f;
                 float lineHeight = 0f;
+                float maxInkBottom = 0f;
+                bool hasSecondary = false;
 
                 foreach (FontTextRun r in lineRuns)
                 {
                     lineWidth += r.Size.X;
                     float h = MathF.Max(r.Size.Y, r.Handle.LineSpacing * r.ScaleMultiplier);
-                    if (h > lineHeight)
-                        lineHeight = h;
+                    if (h > lineHeight) lineHeight = h;
+
+                    float inkB = r.Handle.OpticalMetrics.InkBottom * r.ScaleMultiplier;
+                    if (inkB > maxInkBottom) maxInkBottom = inkB;
+
+                    if (secondaryHandle != null && ReferenceEquals(r.Handle, secondaryHandle))
+                        hasSecondary = true;
                 }
 
-                if (lineHeight <= 0f)
-                    lineHeight = primaryHandle.LineSpacing;
-                if (lineWidth > maxLineWidth)
-                    maxLineWidth = lineWidth;
+                if (lineHeight <= 0f) lineHeight = primaryHandle.LineSpacing;
+                lineResults.Add(new LineBuildResult(lineRuns, lineWidth, lineHeight, maxInkBottom, hasSecondary));
 
-                runs.AddRange(lineRuns);
-                currentY += lineHeight;
                 offset += line.Length + NewlineLength(text, offset + line.Length);
+            }
+
+            var runs = new List<FontTextRun>();
+            float currentY = 0f;
+            float maxLineWidth = 0f;
+            LineBuildResult? lastNonEmpty = null;
+
+            for (int i = 0; i < lineResults.Count; i++)
+            {
+                LineBuildResult? lr = lineResults[i];
+                if (lr == null)
+                {
+                    currentY += primaryHandle.LineSpacing;
+                    continue;
+                }
+
+                for (int r = 0; r < lr.Runs.Count; r++)
+                {
+                    FontTextRun run = lr.Runs[r];
+                    runs.Add(run with { Offset = new Vector2(run.Offset.X, run.Offset.Y + currentY) });
+                }
+
+                if (lr.LineWidth > maxLineWidth)
+                    maxLineWidth = lr.LineWidth;
+
+                float advanceY = lr.LineHeight;
+                LineBuildResult? nextNonEmpty = i + 1 < lineResults.Count ? lineResults[i + 1] : null;
+                if (nextNonEmpty != null && HasDifferentLineHandles(lr, nextNonEmpty))
+                {
+                    advanceY = Math.Clamp(
+                        MathF.Ceiling(lr.MaxInkBottom + InterLineOpticalPad),
+                        lr.LineHeight * MinInterLineRatio,
+                        lr.LineHeight);
+                }
+
+                currentY += advanceY;
+                lastNonEmpty = lr;
+            }
+
+            // Add subtle bottom optical padding when the final line in a multi-line bilingual block uses a secondary font
+            if (lines.Length >= 2 && lastNonEmpty is { HasSecondaryRun: true })
+            {
+                float slack = MathF.Max(0f, lastNonEmpty.LineHeight - lastNonEmpty.MaxInkBottom);
+                if (slack < BottomOpticalMinSlack)
+                    currentY += Math.Clamp(BottomOpticalMinSlack - slack, 0f, BottomOpticalMinSlack);
             }
 
             return new TextRunPlan(runs, new Vector2(maxLineWidth, currentY), lines.Length);
@@ -111,6 +172,43 @@ public static class BilingualRunPlanner
         finally
         {
             BilingualFontRenderer.IsMeasuringActive = wasMeasuring;
+        }
+    }
+
+    private static bool HasDifferentLineHandles(LineBuildResult a, LineBuildResult b)
+    {
+        if (a.Runs.Count == 0 || b.Runs.Count == 0)
+            return false;
+        return !ReferenceEquals(a.Runs[0].Handle, b.Runs[0].Handle);
+    }
+
+    private static void ApplyInlineOpticalAlignment(List<FontTextRun> lineRuns, IBilingualFontHandle primaryHandle)
+    {
+        if (lineRuns.Count < 2)
+            return;
+
+        FontTextRun? refRun = lineRuns.FirstOrDefault(r => ReferenceEquals(r.Handle, primaryHandle));
+        if (refRun == null)
+            return;
+
+        bool hasDifferentHandle = lineRuns.Any(r => !ReferenceEquals(r.Handle, refRun.Handle));
+        if (!hasDifferentHandle)
+            return;
+
+        FontOpticalMetrics refMetrics = refRun.Handle.OpticalMetrics;
+        float refMid = (refMetrics.CapTop + refMetrics.VisualHeight * 0.5f) * refRun.ScaleMultiplier;
+
+        for (int i = 0; i < lineRuns.Count; i++)
+        {
+            FontTextRun run = lineRuns[i];
+            if (ReferenceEquals(run.Handle, refRun.Handle))
+                continue;
+
+            FontOpticalMetrics m = run.Handle.OpticalMetrics;
+            float runMid = (m.CapTop + m.VisualHeight * 0.5f) * run.ScaleMultiplier;
+            float deltaY = Math.Clamp(MathF.Round(refMid - runMid), -MaxInlineShift, MaxInlineShift);
+            if (MathF.Abs(deltaY) >= 0.5f)
+                lineRuns[i] = run with { Offset = new Vector2(run.Offset.X, run.Offset.Y + deltaY) };
         }
     }
 

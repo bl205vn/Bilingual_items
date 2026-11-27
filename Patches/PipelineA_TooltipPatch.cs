@@ -102,7 +102,7 @@ public static class PipelineA_TooltipPatch
             string.IsNullOrWhiteSpace(extraItemToShowIndex))
             return;
 
-        SourceId secSource = SourceId.Parse(cfg.SecondarySourceId);
+        SourceId secSource = SourceId.Parse(cfg.SecondaryLanguage);
         string? secondaryName = _resolver.ResolveById(extraItemToShowIndex, secSource);
         if (string.IsNullOrWhiteSpace(secondaryName) && cfg.FallbackToVanillaEnglish && !secSource.IsBaseOrEnglish)
             secondaryName = _resolver.ResolveById(extraItemToShowIndex, SourceId.VanillaEnglish);
@@ -128,6 +128,43 @@ public static class PipelineA_TooltipPatch
             if (!cfg.HideDuplicateNames || !ItemNameResolver.AreEquivalentNames(drawData.DisplayName, secondaryName))
                 RegisterSingleBarterVariant(extraItemToShowAmount, drawData.DisplayName, secondaryName);
         }
+    }
+
+    public static StructuredTextComposition? BuildBarterComposition(string fullReq, string primaryDisplay, string secondaryName)
+    {
+        if (string.IsNullOrEmpty(fullReq) || string.IsNullOrWhiteSpace(primaryDisplay) || string.IsNullOrWhiteSpace(secondaryName))
+            return null;
+
+        int idx = fullReq.LastIndexOf(primaryDisplay, StringComparison.Ordinal);
+        if (idx < 0)
+            return null;
+
+        string prefix = fullReq[..idx];
+        string suffix = fullReq[(idx + primaryDisplay.Length)..];
+
+        if (string.IsNullOrWhiteSpace(suffix))
+        {
+            // Wrap secondary item name onto its own line so narrow barter boxes never overflow the right border icon.
+            string firstChunk = prefix + primaryDisplay;
+            string secondChunk = $"({secondaryName.Trim()})";
+            return new StructuredTextComposition(
+                firstChunk + "\n" + secondChunk,
+                new RoleSpan[]
+                {
+                    new(0, firstChunk.Length, FontRole.Primary),
+                    new(firstChunk.Length + 1, secondChunk.Length, FontRole.Secondary)
+                });
+        }
+
+        string composedRight = $"{primaryDisplay} ({secondaryName.Trim()}){suffix}";
+        int sStart = prefix.Length + primaryDisplay.Length + 1;
+        return new StructuredTextComposition(
+            prefix + composedRight,
+            new RoleSpan[]
+            {
+                new(0, prefix.Length + primaryDisplay.Length + 1, FontRole.Primary),
+                new(sStart, secondaryName.Trim().Length + 2, FontRole.Secondary)
+            });
     }
 
     private static string SafeLexiconMakePlural(string word)
@@ -163,22 +200,9 @@ public static class PipelineA_TooltipPatch
         try
         {
             string fullReq = Game1.content.LoadString("Strings\\UI:ItemHover_Requirements", amount, primaryDisplay);
-            int idx = fullReq.LastIndexOf(primaryDisplay, StringComparison.Ordinal);
-            if (idx < 0)
-                return;
-
-            string prefix = fullReq[..idx];
-            string suffix = fullReq[(idx + primaryDisplay.Length)..];
-            string composedRight = $"{primaryDisplay} ({secondaryName}){suffix}";
-            int sStart = prefix.Length + primaryDisplay.Length + 1;
-            var comp = new StructuredTextComposition(
-                prefix + composedRight,
-                new RoleSpan[]
-                {
-                    new(0, prefix.Length + primaryDisplay.Length + 1, FontRole.Primary),
-                    new(sStart, secondaryName.Length + 2, FontRole.Secondary)
-                });
-            BilingualRenderScope.RegisterScopedSubstitution(fullReq, comp);
+            StructuredTextComposition? comp = BuildBarterComposition(fullReq, primaryDisplay, secondaryName);
+            if (comp != null)
+                BilingualRenderScope.RegisterScopedSubstitution(fullReq, comp);
         }
         catch { /* headless tests without Game1.content */ }
     }
@@ -198,30 +222,22 @@ public static class PipelineA_TooltipPatch
                 }
 
                 string liveLocale = _getLiveLocale?.Invoke() ?? "en";
-                SourceId primarySource = _catalog.ResolvePrimarySource(cfg.PrimarySourceId, liveLocale);
-                SourceId secondarySource = SourceId.Parse(cfg.SecondarySourceId);
+                SourceId primarySource = _catalog.ResolvePrimarySource("auto", liveLocale);
+                SourceId secondarySource = SourceId.Parse(cfg.SecondaryLanguage);
                 BilingualNamePair pair = _resolver.Resolve(hoveredItem, primarySource, secondarySource, cfg.FallbackToVanillaEnglish, cfg.HideDuplicateNames);
-
-                bool primaryOverride = !cfg.PrimarySourceId.Equals("auto", StringComparison.OrdinalIgnoreCase);
-                string? overridePrimary = primaryOverride ? pair.Primary : null;
 
                 StructuredTextComposition? comp = BuildTooltipComposition(
                     hoverTitle,
                     pair.Secondary,
                     cfg.SecondaryFirst,
                     cfg.HideDuplicateNames,
-                    overridePrimary,
+                    overridePrimaryName: null,
                     TryLoadLiveRecipeSuffix());
 
                 if (comp != null)
                 {
                     hoverTitle = comp.FullText;
                     BilingualStringTracker.RegisterComposition(comp);
-                }
-                else if (primaryOverride && !string.IsNullOrWhiteSpace(overridePrimary))
-                {
-                    SplitTooltipSuffix(hoverTitle, out _, out string suffix, TryLoadLiveRecipeSuffix());
-                    hoverTitle = overridePrimary + suffix;
                 }
 
                 BilingualStringTracker.Register(hoverTitle);

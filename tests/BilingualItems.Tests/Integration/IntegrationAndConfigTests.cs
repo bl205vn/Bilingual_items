@@ -65,14 +65,15 @@ public sealed class IntegrationAndConfigTests
         var fakeGmcm = new FakeGmcmApi();
         registrar.Register(fakeGmcm);
 
-        Assert.Contains("text:gmcm.primary-source.name", fakeGmcm.RegisteredFields);
-        Assert.Contains("text:gmcm.secondary-source.name", fakeGmcm.RegisteredFields);
+        Assert.Contains("text:gmcm.secondary-language.name", fakeGmcm.RegisteredFields);
+        Assert.DoesNotContain("text:gmcm.primary-source.name", fakeGmcm.RegisteredFields);
         Assert.Contains("bool:gmcm.secondary-first.name", fakeGmcm.RegisteredFields);
         Assert.Contains("text:gmcm.secondary-size.name", fakeGmcm.RegisteredFields);
+        Assert.Contains("bool:gmcm.diacritic-search.name", fakeGmcm.RegisteredFields);
 
         fakeGmcm.ResetCallback?.Invoke();
         Assert.False(config.SecondaryFirst);
-        Assert.True(config.HideDuplicateNames);
+        Assert.Equal("default", config.SecondaryLanguage);
         Assert.Equal(1, saveCount);
     }
 
@@ -80,7 +81,7 @@ public sealed class IntegrationAndConfigTests
     public void DiagnosticCommands_BuildAuditReport_IncludesSourcesAndPatches()
     {
         using var catalog = new SourceCatalog(null, string.Empty);
-        var cfg = new ModConfig { SecondarySourceId = "vanilla:en" };
+        var cfg = new ModConfig { SecondaryLanguage = "vanilla:en" };
         var report = new PatchValidationReport(
             new[] { "IClickableMenu.drawToolTip" },
             Array.Empty<string>(),
@@ -91,7 +92,7 @@ public sealed class IntegrationAndConfigTests
 
         Assert.Contains("Bilingual Items Audit", text);
         Assert.Contains("Live Locale: vi", text);
-        Assert.Contains("Secondary Source: vanilla:en", text);
+        Assert.Contains("Secondary Language: vanilla:en", text);
         Assert.Contains("Patches Applied (1), Disabled (0)", text);
     }
 }

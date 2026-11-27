@@ -20,6 +20,7 @@ public sealed class TrueTypeFontHandle : IBilingualFontHandle
     private bool _disposed;
 
     public int LineSpacing { get; }
+    public FontOpticalMetrics OpticalMetrics { get; }
 
     public TrueTypeFontHandle(string fontFilePath, float pixelSize, Func<GraphicsDevice?>? getGraphicsDevice = null)
     {
@@ -36,6 +37,10 @@ public sealed class TrueTypeFontHandle : IBilingualFontHandle
 
         var loader = new StbTrueTypeSharpLoader(new StbTrueTypeSharpSettings());
         _fontSource = loader.Load(fontBytes);
+        _fontSource.GetMetricsForSize(resolvedSize, out int ascent, out int descent, out _);
+        float capTop = MathF.Max(0f, ascent * 0.15f);
+        float inkBottom = Math.Clamp(ascent + MathF.Abs(descent) * 0.45f, capTop + 1f, LineSpacing);
+        OpticalMetrics = new FontOpticalMetrics(capTop, inkBottom);
     }
 
     public bool SupportsChar(char ch)

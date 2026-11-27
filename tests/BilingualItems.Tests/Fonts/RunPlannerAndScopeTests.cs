@@ -13,13 +13,15 @@ public sealed class RunPlannerAndScopeTests
         private readonly float _charWidth;
         public string Name { get; }
         public int LineSpacing { get; }
+        public FontOpticalMetrics OpticalMetrics { get; }
 
-        public MockFontHandle(string name, int lineSpacing, float charWidth, IEnumerable<char> supportedChars)
+        public MockFontHandle(string name, int lineSpacing, float charWidth, IEnumerable<char> supportedChars, FontOpticalMetrics? metrics = null)
         {
             Name = name;
             LineSpacing = lineSpacing;
             _charWidth = charWidth;
             _chars = new HashSet<char>(supportedChars);
+            OpticalMetrics = metrics ?? FontOpticalMetrics.Fallback(lineSpacing);
         }
 
         public bool SupportsChar(char ch) => _chars.Contains(ch);
@@ -114,5 +116,43 @@ public sealed class RunPlannerAndScopeTests
         TextRunPlan? plan = BilingualRunPlanner.Plan(comp.FullText, primary, secondary);
         Assert.NotNull(plan);
         Assert.Equal("A?B", plan!.Runs[0].Text);
+    }
+
+    [Fact]
+    public void Planner_AppliesInterLineOpticalCompensationAndBottomBreathingPad()
+    {
+        BilingualRunPlanner.ClearCache();
+        BilingualStringTracker.Clear();
+
+        // Simulate Kou.ViethoaSV tall LineSpacing (48) with actual glyph ink ending at 32 -> tighter jump (38px instead of 48px)
+        var primary = new MockFontHandle("ViDialogue", 48, 10f, "AB", new FontOpticalMetrics(8f, 32f));
+        // Secondary small font with tight bottom slack (20 - 18 = 2 < 6) -> adds +4 breathing pad to TotalSize.Y
+        var secondary = new MockFontHandle("EnSmall", 20, 9f, "XY", new FontOpticalMetrics(4f, 18f));
+        var comp = StructuredTextComposition.CreateTwoLine("AB", FontRole.Primary, "XY", FontRole.Secondary);
+        BilingualStringTracker.RegisterComposition(comp);
+
+        TextRunPlan? plan = BilingualRunPlanner.Plan(comp.FullText, primary, secondary);
+        Assert.NotNull(plan);
+        Assert.Equal(38f, plan!.Runs[1].Offset.Y);
+        Assert.Equal(38f + 20f + 4f, plan.TotalSize.Y);
+    }
+
+    [Fact]
+    public void Planner_AppliesInlineOpticalMidpointAlignmentAcrossMixedFonts()
+    {
+        BilingualRunPlanner.ClearCache();
+        BilingualStringTracker.Clear();
+
+        // Primary mid = 4 + (24-4)/2 = 14; Secondary mid = 2 + (14-2)/2 = 8 -> secondary shifts +6px vertically
+        var primary = new MockFontHandle("ViSmall", 28, 10f, "A ", new FontOpticalMetrics(4f, 24f));
+        var secondary = new MockFontHandle("EnSmall", 18, 9f, "(X)", new FontOpticalMetrics(2f, 14f));
+        var comp = StructuredTextComposition.CreateCompact("", "A", "X");
+        BilingualStringTracker.RegisterComposition(comp);
+
+        TextRunPlan? plan = BilingualRunPlanner.Plan(comp.FullText, primary, secondary);
+        Assert.NotNull(plan);
+        Assert.Equal(2, plan!.Runs.Count);
+        Assert.Equal(0f, plan.Runs[0].Offset.Y);
+        Assert.Equal(6f, plan.Runs[1].Offset.Y);
     }
 }

@@ -31,16 +31,16 @@ public sealed class DiagnosticCommands
     {
         ModConfig cfg = _getConfig();
         string liveLocale = _getLiveLocale();
-        SourceId primary = _catalog.ResolvePrimarySource(cfg.PrimarySourceId, liveLocale);
-        SourceId secondary = SourceId.Parse(cfg.SecondarySourceId);
+        SourceId primary = _catalog.ResolvePrimarySource("auto", liveLocale);
+        SourceId secondary = SourceId.Parse(cfg.SecondaryLanguage);
         IReadOnlyList<SourceDescriptor> sources = _catalog.GetAvailableSources();
         PatchValidationReport? patchReport = _getPatchReport();
 
         var sb = new StringBuilder();
         sb.AppendLine("=== Bilingual Items Audit (Phase 1) ===");
         sb.AppendLine($"Live Locale: {liveLocale}");
-        sb.AppendLine($"Primary Source: {primary} (config='{cfg.PrimarySourceId}')");
-        sb.AppendLine($"Secondary Source: {secondary} (fallbackToEn={cfg.FallbackToVanillaEnglish})");
+        sb.AppendLine($"Primary Source (auto): {primary}");
+        sb.AppendLine($"Secondary Language: {secondary} (config='{cfg.SecondaryLanguage}', fallbackToEn={cfg.FallbackToVanillaEnglish})");
         sb.AppendLine($"Font Size Mode: {cfg.SecondaryFontSize}, CustomFont: '{cfg.CustomSecondaryFontPath}'");
 
         if (_catalog.TryResolveFont(secondary, FontRoleKind.SmallFont, out FontDescriptor? smallDesc) && smallDesc != null)

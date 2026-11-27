@@ -37,6 +37,20 @@ public sealed class PipelineATests
     }
 
     [Fact]
+    public void BuildBarterComposition_WrapsWhenNoTrailingSuffixAndPreservesJapaneseSuffixInline()
+    {
+        StructuredTextComposition? vi = PipelineA_TooltipPatch.BuildBarterComposition(
+            "Yêu cầu 1\nCà-rốt Hang", "Cà-rốt Hang", "Cave Carrot");
+        Assert.NotNull(vi);
+        Assert.Equal("Yêu cầu 1\nCà-rốt Hang\n(Cave Carrot)", vi!.FullText);
+
+        StructuredTextComposition? ja = PipelineA_TooltipPatch.BuildBarterComposition(
+            "1つの\n洞窟ニンジンが必要", "洞窟ニンジン", "Cave Carrot");
+        Assert.NotNull(ja);
+        Assert.Equal("1つの\n洞窟ニンジン (Cave Carrot)が必要", ja!.FullText);
+    }
+
+    [Fact]
     public void PatchSignatureValidator_MatchesAllPhase1Stardew1615Signatures()
     {
         IReadOnlyList<PatchTargetDescriptor> descriptors = PatchSignatureValidator.BuildPhase1Descriptors();
