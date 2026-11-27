@@ -1,118 +1,43 @@
 {
   "protocol": "reuseforge/1.0",
   "project_id": "BILINGUAL-ITEMS-SDV",
-  "workflow_state": "PLAN_READY",
+  "workflow_state": "VERIFYING",
   "domain_profile": "RF-DOM-SDV-SMAPI-1.6",
-  "current_phase": "Phase 1 + Phase 2 (Planning Complete)",
-  "current_task": "Ready for ReuseForge Execution Handoff (Gate C)",
-  "execution_mode": "undecided",
+  "current_phase": "P-01",
+  "current_task": "Phase 1 (P-01: T-001..T-006) build, 55 tests, Codex review fixes, and 1.6.15 deploy complete; ready for live smoke check and P-02 Gate C",
+  "execution_mode": "external-harness",
   "inputs": [
     {
-      "ref": "reuseforge/architecture/COMPATIBILITY_GRAPH.json",
-      "sha256": "2fcd99b30cf4f46d505b51e2b2f6ca3243a906263ee3ba4b1b9ba2e84d5d627d",
+      "ref": "reuseforge/execution/P-01/RUN_MANIFEST.json",
+      "sha256": "ec5282e1ba24aa35897a68f6474fa6e27036cf85e7603f2b3e8c03c521552de9",
       "evidence_status": "SOURCE_VERIFIED"
     },
     {
-      "ref": "reuseforge/architecture/REUSE_DECISIONS.json",
-      "sha256": "7aae186c10c5c0b7cad3ded21906667c53ba16322c562f60fe2e1837e8ac80b3",
+      "ref": "reuseforge/execution/P-01/TASK_DAG.json",
+      "sha256": "c9027cbd771708d87e7473513e672fdcd8ecf67cf8e73e63fb994fd090face82",
       "evidence_status": "SOURCE_VERIFIED"
     },
     {
-      "ref": "reuseforge/architecture/SYSTEM_ARCHITECTURE.md",
-      "sha256": "89e3068ee5054d5294c35d19ffe3844beab38868c2508a9ed0fa832ad5e13a6f",
+      "ref": "reuseforge/execution/P-01/EXECUTION_POLICY.json",
+      "sha256": "44368ad31f6c6d59b63d6deb706e9e8ba9ea77ecef9aa87e2f09dc06f698017d",
       "evidence_status": "SOURCE_VERIFIED"
     },
     {
-      "ref": "reuseforge/architecture/DECISION_REPORT.md",
-      "sha256": "06a65b3b98cf45e7ee52137c87faef10c8116346302c586bff90775c48d3c152",
+      "ref": "reuseforge/execution/P-01/MODEL_ROUTING_HINTS.json",
+      "sha256": "0729189bb33745577d0f157e1b80bd4d28f25cc806b8cab61de5d689f75fb162",
+      "evidence_status": "SOURCE_VERIFIED"
+    },
+    {
+      "ref": "reuseforge/execution/P-01/APPROVAL_RECEIPT.json",
+      "sha256": "0aae2e4d83be9ddb7860e270d8f761457b105e0d68261d7b4188acab0e5278fd",
       "evidence_status": "SOURCE_VERIFIED"
     }
   ],
   "outputs": [
     {
-      "ref": "reuseforge/planning/PROJECT_SPEC.md",
-      "sha256": "737da97860c03607eb21cb55f44fc01c5c83d9837f3916aad23448c579224d4d",
-      "evidence_status": "SOURCE_VERIFIED"
-    },
-    {
-      "ref": "reuseforge/planning/PROJECT_CONTEXT.md",
-      "sha256": "b122dee93a39b67589f1c37870cd220299d4be01739dd2cffcb256582712c623",
-      "evidence_status": "SOURCE_VERIFIED"
-    },
-    {
-      "ref": "reuseforge/planning/SYSTEM_DESIGN.md",
-      "sha256": "6c9b80acda029ba8f901b7ff3af6371fd8e9ddecb91d07eae8e11a3441abcf96",
-      "evidence_status": "SOURCE_VERIFIED"
-    },
-    {
-      "ref": "reuseforge/planning/ACCEPTANCE_CRITERIA.md",
-      "sha256": "0692c9dc58c06cb353466ea4f4715a1e8d0fc85ad99cfbff75bf725d5b773ae2",
-      "evidence_status": "SOURCE_VERIFIED"
-    },
-    {
-      "ref": "reuseforge/planning/TECHNICAL_PLAN.md",
-      "sha256": "c55e10abf20babfc8ff64792735f71f6a6897bdb0dc27e5b09d4e020adf24ff4",
-      "evidence_status": "SOURCE_VERIFIED"
-    },
-    {
-      "ref": "reuseforge/planning/TEST_STRATEGY.md",
-      "sha256": "9ef62782dbe18c6b35bf6d2f6c8d1801fff0e2c4f00837485eb9ed432f7c26b8",
-      "evidence_status": "SOURCE_VERIFIED"
-    },
-    {
-      "ref": "reuseforge/planning/RISK_REGISTER.md",
-      "sha256": "afc3b666f417381193553ae521fd9cf44c8df0683ad1c028da7fbf5eb42883b0",
-      "evidence_status": "SOURCE_VERIFIED"
-    },
-    {
-      "ref": "reuseforge/planning/SAFETY_LOCKS.md",
-      "sha256": "aebe5a9e83bc307676743a956bba38eb3c5a67996f611a78f145889c06b85846",
-      "evidence_status": "SOURCE_VERIFIED"
-    },
-    {
-      "ref": "reuseforge/planning/BLOCKER_POLICY.md",
-      "sha256": "94953552f6841c25efc3e9e4ce50e8d33f82a2013f50115572f90160ab20b2cd",
-      "evidence_status": "SOURCE_VERIFIED"
-    },
-    {
-      "ref": "reuseforge/planning/PROVENANCE_POLICY.md",
-      "sha256": "53077ac62c606d0c376a18afe3c17d357dd8597a1308dd1fb5558d4a7f8a59f5",
-      "evidence_status": "SOURCE_VERIFIED"
-    },
-    {
-      "ref": "reuseforge/planning/ROADMAP.md",
-      "sha256": "1b9eeeb5a1e0685dbc9a83ffde0ba66cf4c05b4ef6d3436dbc5b5b32294adf08",
-      "evidence_status": "SOURCE_VERIFIED"
-    },
-    {
-      "ref": "reuseforge/planning/PHASE_GRAPH.json",
-      "sha256": "cbe15cb03bff0ca24edbc9d6f7eb2659ddbdd144118f9635ef03e0a25ea4782f",
-      "evidence_status": "SOURCE_VERIFIED"
-    },
-    {
-      "ref": "reuseforge/planning/TASK_GRAPH.json",
-      "sha256": "e4ddce408fb2152326f0cb2192754c5575ecae05261dcb8617ac20009525695f",
-      "evidence_status": "SOURCE_VERIFIED"
-    },
-    {
-      "ref": "reuseforge/planning/AGENT_ASSIGNMENTS.json",
-      "sha256": "2078bc1b38e0c141a5bc4c5fcc23d854e63d6f55229b7667ed927e9943c674db",
-      "evidence_status": "SOURCE_VERIFIED"
-    },
-    {
-      "ref": "reuseforge/planning/FILE_OWNERSHIP_PLAN.json",
-      "sha256": "c4fa89e415e7e141f9739d36102cfe2959d8293bda16ebbae822ab3d84a8593d",
-      "evidence_status": "SOURCE_VERIFIED"
-    },
-    {
-      "ref": "reuseforge/planning/REVIEW_GATES.md",
-      "sha256": "5a89821b5417f3359ce8236c04b7a9fe1e856a7eb9215139bff97e70f1852fb0",
-      "evidence_status": "SOURCE_VERIFIED"
-    },
-    {
-      "ref": "reuseforge/planning/STOP_CONDITIONS.md",
-      "sha256": "ae7a4173d763f00d7f8f798122957dcd4af36582379da24056c3e5d18835d46a",
-      "evidence_status": "SOURCE_VERIFIED"
+      "ref": "reuseforge/runtime/P-01_VERIFICATION_REPORT.md",
+      "sha256": "4e32a657d10168972ea77f112f1748632357bb9c51a4680d84dcc9df0a37bd6e",
+      "evidence_status": "IMPLEMENTATION_VERIFIED"
     }
   ],
   "locked_decisions": [
@@ -257,12 +182,19 @@
   "blockers": [],
   "approval": {
     "required": true,
-    "approval_id": "",
-    "scope": "Gate C: Execution Handoff (Phase 1 P-01)",
-    "approved": false,
-    "approved_items": []
+    "approval_id": "reuseforge:approval:BILINGUAL-ITEMS-SDV:C:001",
+    "scope": "Gate C: Execution Handoff (RUN-001 / Phase 1 P-01: T-001..T-006)",
+    "approved": true,
+    "approved_items": [
+      "T-001",
+      "T-002",
+      "T-003",
+      "T-004",
+      "T-005",
+      "T-006"
+    ]
   },
   "evidence_status": "IMPLEMENTATION_VERIFIED",
-  "next_actor": "reuseforge-execution-handoff",
-  "next_action": "When ready to code (tomorrow), invoke reuseforge-execution-handoff to generate phase-scoped Gate C execution manifests and obtain explicit Gate C approval."
+  "next_actor": "user",
+  "next_action": "Run in-game Phase 1 smoke test on Stardew Valley 1.6.15 (with StardewValleyMCP), then request Gate C for Phase 2 (P-02)."
 }

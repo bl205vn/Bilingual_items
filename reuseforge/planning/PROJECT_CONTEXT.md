@@ -11,11 +11,13 @@
 | Thành phần | Đường dẫn / Giá trị đã kiểm chứng |
 | :--- | :--- |
 | **.NET SDKs** | `6.0.428`, `8.0.428`, `10.0.401` |
-| **Stardew Valley + SMAPI** | `E:\SteamLibrary\steamapps\common\Stardew Valley` (`StardewModdingAPI.dll 4.5.2`) |
-| **Gói Việt hóa thực tế** | `E:\SteamLibrary\steamapps\common\Stardew Valley\Mods\Stardew Valley Viethoa` (`Kou.ViethoaSV` v1.6.1, JSONC `content.json`, `_vi.xnb`, `i18n/vi.json`) |
+| **Stardew Valley + SMAPI (Live Test GamePath chính thức)** | `E:\SteamLibrary\steamapps\common\Stardew Valley phiên bản - 1.6.15` (`Stardew Valley.dll 1.6.15.24356`, `StardewModdingAPI.dll 4.5.2`, `BmFont.dll`, `CPExtBmFont.dll`; `Mods\StardewValleyMCP`, `ContentPatcher`, `Stardew Valley Viethoa`, `CJBItemSpawner`, `GenericModConfigMenu` đã cài sẵn) |
+| **Thư mục Steam gốc (nguồn tham khảo thêm asset/pack)** | `E:\SteamLibrary\steamapps\common\Stardew Valley` (chứa `ELL.StardewValleyTHAI` v2.5.3 với `Thai.fnt` + `ThaiFontAdjuster`) |
+| **Gói Việt hóa thực tế** | `E:\SteamLibrary\steamapps\common\Stardew Valley phiên bản - 1.6.15\Mods\Stardew Valley Viethoa` (`Kou.ViethoaSV` v1.6.1, JSONC `content.json`, `_vi.xnb`, `i18n/vi.json`) |
 | **Gói Tiếng Thái thực tế** | `E:\SteamLibrary\steamapps\common\Stardew Valley\Mods\Stardew Valley - THAI` (`ELL.StardewValleyTHAI` v2.5.3, JSONC `content.json`, XML `Thai.fnt` với `<page file="Thai_0"/>`) + `ThaiFontAdjuster` |
 | **Mod hỗ trợ & test chung** | `ContentPatcher`, `GenericModConfigMenu`, `CJBItemSpawner`, `CJBCheatsMenu`, `EnchantmentInfo` |
-| **StardewValley-MCP (workspace-only)** | `.tools\StardewValley-MCP` + `.agents\plugins\stardew-valley-mcp\` (`Mods\StardewValleyMCP\` đã deploy sẵn) |
+| **StardewValley-MCP (workspace-only)** | `.tools\StardewValley-MCP` + `.agents\plugins\stardew-valley-mcp\` (`Mods\StardewValleyMCP` đã deploy sang `Stardew Valley phiên bản - 1.6.15`) |
+| **ChatGPT Codex CLI** | `codex-cli 0.166.0` (dùng làm adversarial code reviewer cho các task lõi Phase 1 trong hạn mức 23% tuần, và tùy chọn worker song song Phase 2 sau khi reset tuần) |
 
 ## 2. Tài liệu & Mã nguồn tham khảo (Read-Only Reference)
 

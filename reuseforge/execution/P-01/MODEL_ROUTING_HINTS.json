@@ -1,0 +1,89 @@
+{
+  "protocol": "reuseforge/1.0",
+  "run_id": "RUN-001",
+  "project_id": "BILINGUAL-ITEMS-SDV",
+  "phase_id": "P-01",
+  "primary_orchestrator": "antigravity",
+  "secondary_cli_tool": "codex-cli 0.166.0",
+  "budget_policy": {
+    "subscription": "ChatGPT Plus (~23% weekly remaining until tomorrow's reset)",
+    "strategy": "Prioritize high-ROI adversarial diff review on T-002, T-003, T-004, T-005 instead of boilerplate generation; defer full parallel worker delegation to Phase 2 W-06 after weekly reset.",
+    "constraint": "Routing hints translate task risk, complexity, and worker profile into executor hints only; they cannot alter task objective, scope, or strategic decisions."
+  },
+  "task_hints": [
+    {
+      "task_id": "T-001",
+      "risk": "low",
+      "complexity": "low",
+      "recommended_worker_profile": "senior-csharp-modder",
+      "primary_executor": "antigravity",
+      "codex_role": "none",
+      "post_task_checks": [
+        "dotnet restore Bilingual_items.csproj",
+        "dotnet build tests/BilingualItems.Tests/BilingualItems.Tests.csproj",
+        "file_metrics.py"
+      ]
+    },
+    {
+      "task_id": "T-002",
+      "risk": "medium",
+      "complexity": "high",
+      "recommended_worker_profile": "senior-csharp-modder",
+      "primary_executor": "antigravity",
+      "codex_role": "adversarial-review",
+      "post_task_checks": [
+        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj --filter FullyQualifiedName~Sources",
+        "file_metrics.py"
+      ]
+    },
+    {
+      "task_id": "T-003",
+      "risk": "medium",
+      "complexity": "high",
+      "recommended_worker_profile": "font-graphics-specialist",
+      "primary_executor": "antigravity",
+      "codex_role": "adversarial-review",
+      "post_task_checks": [
+        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj --filter FullyQualifiedName~Fonts",
+        "file_metrics.py"
+      ]
+    },
+    {
+      "task_id": "T-004",
+      "risk": "low",
+      "complexity": "medium",
+      "recommended_worker_profile": "senior-csharp-modder",
+      "primary_executor": "antigravity",
+      "codex_role": "adversarial-review",
+      "post_task_checks": [
+        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj --filter FullyQualifiedName~Resolution",
+        "file_metrics.py"
+      ]
+    },
+    {
+      "task_id": "T-005",
+      "risk": "low",
+      "complexity": "medium",
+      "recommended_worker_profile": "hud-patch-worker",
+      "primary_executor": "antigravity",
+      "codex_role": "adversarial-review",
+      "post_task_checks": [
+        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj --filter FullyQualifiedName~PipelineATests",
+        "file_metrics.py"
+      ]
+    },
+    {
+      "task_id": "T-006",
+      "risk": "low",
+      "complexity": "medium",
+      "recommended_worker_profile": "senior-csharp-modder",
+      "primary_executor": "antigravity",
+      "codex_role": "none",
+      "post_task_checks": [
+        "dotnet build Bilingual_items.csproj -c Release /p:EnableModDeploy=false",
+        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj",
+        "file_metrics.py"
+      ]
+    }
+  ]
+}

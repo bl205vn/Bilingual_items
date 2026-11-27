@@ -1,14 +1,47 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <Version>2.0.0-alpha.1</Version>
     <TargetFramework>net6.0</TargetFramework>
+    <RootNamespace>BilingualItems</RootNamespace>
+    <AssemblyName>Bilingual_items</AssemblyName>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+
+    <EnableHarmony>true</EnableHarmony>
+    <BundleExtraAssemblies>ThirdParty</BundleExtraAssemblies>
+    <EnableModDeploy Condition="'$(EnableModDeploy)' == ''">false</EnableModDeploy>
+    <EnableModZip Condition="'$(EnableModZip)' == ''">false</EnableModZip>
+    <EnableGameDebugging>false</EnableGameDebugging>
+
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;doc/**;.tools/**;.agents/**;reuseforge/**;Stardew_decompilers/**</DefaultItemExcludes>
+    <GamePath Condition="'$(GamePath)' == '' AND '$(STARDEW_GAME_PATH)' != ''">$(STARDEW_GAME_PATH)</GamePath>
+    <GamePath Condition="'$(GamePath)' == '' AND Exists('E:\SteamLibrary\steamapps\common\Stardew Valley phiên bản - 1.6.15\Stardew Valley.dll')">E:\SteamLibrary\steamapps\common\Stardew Valley phiên bản - 1.6.15</GamePath>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Lib.Harmony" Version="2.4.3" />
-    <PackageReference Include="Pathoschild.Stardew.ModBuildConfig" Version="4.4.0" />
+    <PackageReference Include="Pathoschild.Stardew.ModBuildConfig" Version="4.4.0" PrivateAssets="all" />
+    <PackageReference Include="FontStashSharp.PlatformAgnostic" Version="1.6.2" />
   </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
+      <_Parameter1>BilingualItems.Tests</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="manifest.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="i18n\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="AddGameBitmapFontReference" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Include="BmFont">
+        <HintPath>$(GamePath)\BmFont.dll</HintPath>
+        <Private>false</Private>
+      </Reference>
+    </ItemGroup>
+  </Target>
 
 </Project>

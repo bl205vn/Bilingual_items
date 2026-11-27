@@ -1,0 +1,169 @@
+using BilingualItems.Core.Fonts;
+using BilingualItems.Core.Resolution;
+using BilingualItems.Core.Sources;
+using BilingualItems.Integration;
+using BilingualItems.Patches;
+using HarmonyLib;
+using StardewModdingAPI;
+using StardewModdingAPI.Events;
+using StardewValley;
+
+namespace BilingualItems;
+
+/// <summary>
+/// SMAPI entrypoint orchestrating Phase 1 Bilingual Items lifecycle, sources, fonts,
+/// validated Harmony patches, GMCM configuration, and diagnostic commands.
+/// </summary>
+public sealed class ModEntry : Mod, IDisposable
+{
+    private ModConfig _config = new();
+    private Harmony? _harmony;
+    private SourceCatalog? _catalog;
+    private ItemOwnerTracker? _ownerTracker;
+    private ItemNameResolver? _itemResolver;
+    private BilingualFontManager? _fontManager;
+    private DiagnosticCommands? _diagnostics;
+    private PatchValidationReport? _patchReport;
+
+    public override void Entry(IModHelper helper)
+    {
+        _config = helper.ReadConfig<ModConfig>();
+        string gameContentRoot = Path.Combine(Constants.GamePath, "Content");
+
+        _ownerTracker = new ItemOwnerTracker();
+        _catalog = new SourceCatalog(() => Game1.content?.ServiceProvider, gameContentRoot, _ownerTracker);
+        _itemResolver = new ItemNameResolver(_catalog, _ownerTracker);
+        _fontManager = new BilingualFontManager(
+            _catalog,
+            () => Game1.content?.ServiceProvider,
+            SourceId.Parse(_config.SecondarySourceId),
+            _config.SecondaryFontSize,
+            ResolveCustomFontPath(_config.CustomSecondaryFontPath),
+            msg => Monitor.Log(msg, LogLevel.Warn));
+
+        PipelineA_TooltipPatch.Configure(
+            _itemResolver,
+            _catalog,
+            () => _config,
+            () => LocalizedContentManager.CurrentLanguageString ?? "en",
+            msg => Monitor.Log(msg, LogLevel.Warn));
+
+        _diagnostics = new DiagnosticCommands(
+            _catalog,
+            () => _config,
+            () => LocalizedContentManager.CurrentLanguageString ?? "en",
+            () => _patchReport);
+
+        _harmony = new Harmony(ModManifest.UniqueID);
+        _patchReport = PatchSignatureValidator.ApplyValidatedPatches(
+            _harmony,
+            PatchSignatureValidator.BuildPhase1Descriptors(),
+            warn => Monitor.Log(warn, LogLevel.Warn));
+
+        Monitor.Log($"Initialized with {_patchReport.AppliedPatches.Count} active patches, {_patchReport.DisabledPatches.Count} disabled.", LogLevel.Info);
+
+        helper.Events.GameLoop.GameLaunched += OnGameLaunched;
+        helper.Events.Content.LocaleChanged += OnLocaleChanged;
+        helper.Events.Content.AssetsInvalidated += OnAssetsInvalidated;
+
+        helper.ConsoleCommands.Add(
+            "bilingual_audit",
+            "Print diagnostic report for Bilingual Items sources, fonts, and active patches.",
+            (_, _) => Monitor.Log(_diagnostics.BuildAuditReport(), LogLevel.Info));
+    }
+
+    private void OnGameLaunched(object? sender, GameLaunchedEventArgs e)
+    {
+        RefreshInstalledModsAndPacks();
+
+        var gmcm = Helper.ModRegistry.GetApi<IGenericModConfigMenuApi>("spacechase0.GenericModConfigMenu");
+        if (gmcm != null && _catalog != null)
+        {
+            var registrar = new GmcmRegistrar(
+                ModManifest,
+                _catalog,
+                () => _config,
+                cfg => _config = cfg,
+                SaveAndApplyConfig,
+                key => Helper.Translation.Get(key));
+            registrar.Register(gmcm);
+        }
+    }
+
+    private void OnLocaleChanged(object? sender, LocaleChangedEventArgs e)
+    {
+        BilingualRenderScope.Reset();
+        BilingualStringTracker.Clear();
+        BilingualRunPlanner.ClearCache();
+        _itemResolver?.InvalidateCache();
+        _fontManager?.Invalidate();
+    }
+
+    private void OnAssetsInvalidated(object? sender, AssetsInvalidatedEventArgs e)
+    {
+        if (e.NamesWithoutLocale.Any(n =>
+            n.Name.StartsWith("Data/", StringComparison.OrdinalIgnoreCase) ||
+            n.Name.StartsWith("Strings/", StringComparison.OrdinalIgnoreCase) ||
+            n.Name.StartsWith("Fonts/", StringComparison.OrdinalIgnoreCase)))
+        {
+            _catalog?.Invalidate();
+            _itemResolver?.InvalidateCache();
+            _fontManager?.Invalidate();
+        }
+    }
+
+    private void RefreshInstalledModsAndPacks()
+    {
+        var modDirs = new List<(string UniqueId, string DirectoryPath)>();
+        var packDirs = new List<string>();
+
+        foreach (IModInfo mod in Helper.ModRegistry.GetAll())
+        {
+            string? dir = TryGetModDirectoryPath(mod);
+            if (string.IsNullOrWhiteSpace(dir))
+                continue;
+
+            modDirs.Add((mod.Manifest.UniqueID, dir));
+            if (mod.IsContentPack || File.Exists(Path.Combine(dir, "content.json")))
+                packDirs.Add(dir);
+        }
+
+        _ownerTracker?.RegisterModDirectories(modDirs);
+        _catalog?.ScanPacks(packDirs);
+    }
+
+    private static string? TryGetModDirectoryPath(IModInfo mod)
+    {
+        // Public DirectoryPath property was added to IModInfo in SMAPI 4.x; use safe property lookup to avoid brittle casts.
+        var prop = mod.GetType().GetProperty("DirectoryPath");
+        return prop?.GetValue(mod) as string;
+    }
+
+    private void SaveAndApplyConfig()
+    {
+        Helper.WriteConfig(_config);
+        _itemResolver?.InvalidateCache();
+        _fontManager?.Reconfigure(
+            SourceId.Parse(_config.SecondarySourceId),
+            _config.SecondaryFontSize,
+            ResolveCustomFontPath(_config.CustomSecondaryFontPath));
+    }
+
+    private string ResolveCustomFontPath(string? configuredPath)
+    {
+        if (string.IsNullOrWhiteSpace(configuredPath))
+            return string.Empty;
+        return PathContainmentGuard.TryResolveExplicitOrWithinRoot(Helper.DirectoryPath, configuredPath, out string resolved)
+            ? resolved
+            : string.Empty;
+    }
+
+    public new void Dispose()
+    {
+        _harmony?.UnpatchAll(ModManifest.UniqueID);
+        _itemResolver?.Dispose();
+        _fontManager?.Dispose();
+        _catalog?.Dispose();
+        base.Dispose();
+    }
+}

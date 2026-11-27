@@ -1,0 +1,97 @@
+using BilingualItems.Core.Sources;
+using BilingualItems.Integration;
+using BilingualItems.Patches;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using StardewModdingAPI;
+using Xunit;
+
+namespace BilingualItems.Tests.Integration;
+
+public sealed class IntegrationAndConfigTests
+{
+    private sealed class FakeManifest : IManifest
+    {
+        public string Name => "Bilingual Items";
+        public string Description => "Test";
+        public string Author => "Gia Hung";
+        public ISemanticVersion Version => new SemanticVersion(2, 0, 0);
+        public ISemanticVersion MinimumApiVersion => new SemanticVersion(4, 0, 0);
+        public ISemanticVersion? MinimumGameVersion => null;
+        public string UniqueID => "GiaHung.BilingualItems";
+        public string EntryDll => "Bilingual_items.dll";
+        public IManifestContentPackFor? ContentPackFor => null;
+        public IManifestDependency[] Dependencies => Array.Empty<IManifestDependency>();
+        public string[] UpdateKeys => Array.Empty<string>();
+        public IDictionary<string, object> ExtraFields { get; } = new Dictionary<string, object>();
+    }
+
+    private sealed class FakeGmcmApi : IGenericModConfigMenuApi
+    {
+        public List<string> RegisteredFields { get; } = new();
+        public Action? ResetCallback { get; private set; }
+        public Action? SaveCallback { get; private set; }
+
+        public void Register(IManifest mod, Action reset, Action save, bool titleScreenOnly = false)
+        {
+            ResetCallback = reset;
+            SaveCallback = save;
+        }
+
+        public void AddSectionTitle(IManifest mod, Func<string> text, Func<string>? tooltip = null) => RegisteredFields.Add("section:" + text());
+        public void AddParagraph(IManifest mod, Func<string> text) { }
+        public void AddBoolOption(IManifest mod, Func<bool> getValue, Action<bool> setValue, Func<string> name, Func<string>? tooltip = null, string? fieldId = null) => RegisteredFields.Add("bool:" + name());
+        public void AddTextOption(IManifest mod, Func<string> getValue, Action<string> setValue, Func<string> name, Func<string>? tooltip = null, string[]? allowedValues = null, Func<string, string>? formatAllowedValue = null, string? fieldId = null) => RegisteredFields.Add("text:" + name());
+        public void AddNumberOption(IManifest mod, Func<int> getValue, Action<int> setValue, Func<string> name, Func<string>? tooltip = null, int? min = null, int? max = null, int? interval = null, Func<int, string>? formatValue = null, string? fieldId = null) { }
+        public void AddKeybind(IManifest mod, Func<SButton> getValue, Action<SButton> setValue, Func<string> name, Func<string>? tooltip = null, string? fieldId = null) { }
+        public void OnFieldChanged(IManifest mod, Action<string, object> onChange) { }
+        public void Unregister(IManifest mod) { }
+    }
+
+    [Fact]
+    public void GmcmRegistrar_RegistersAllOptionsAndAppliesResetAndSaveLive()
+    {
+        using var catalog = new SourceCatalog(null, string.Empty);
+        var config = new ModConfig { SecondaryFirst = true, HideDuplicateNames = false };
+        int saveCount = 0;
+
+        var registrar = new GmcmRegistrar(
+            new FakeManifest(),
+            catalog,
+            () => config,
+            replacement => config = replacement,
+            () => saveCount++);
+
+        var fakeGmcm = new FakeGmcmApi();
+        registrar.Register(fakeGmcm);
+
+        Assert.Contains("text:gmcm.primary-source.name", fakeGmcm.RegisteredFields);
+        Assert.Contains("text:gmcm.secondary-source.name", fakeGmcm.RegisteredFields);
+        Assert.Contains("bool:gmcm.secondary-first.name", fakeGmcm.RegisteredFields);
+        Assert.Contains("text:gmcm.secondary-size.name", fakeGmcm.RegisteredFields);
+
+        fakeGmcm.ResetCallback?.Invoke();
+        Assert.False(config.SecondaryFirst);
+        Assert.True(config.HideDuplicateNames);
+        Assert.Equal(1, saveCount);
+    }
+
+    [Fact]
+    public void DiagnosticCommands_BuildAuditReport_IncludesSourcesAndPatches()
+    {
+        using var catalog = new SourceCatalog(null, string.Empty);
+        var cfg = new ModConfig { SecondarySourceId = "vanilla:en" };
+        var report = new PatchValidationReport(
+            new[] { "IClickableMenu.drawToolTip" },
+            Array.Empty<string>(),
+            new Dictionary<string, string>());
+
+        var cmd = new DiagnosticCommands(catalog, () => cfg, () => "vi", () => report);
+        string text = cmd.BuildAuditReport();
+
+        Assert.Contains("Bilingual Items Audit", text);
+        Assert.Contains("Live Locale: vi", text);
+        Assert.Contains("Secondary Source: vanilla:en", text);
+        Assert.Contains("Patches Applied (1), Disabled (0)", text);
+    }
+}

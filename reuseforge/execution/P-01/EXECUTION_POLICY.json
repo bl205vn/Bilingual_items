@@ -1,0 +1,29 @@
+{
+  "protocol": "reuseforge/1.0",
+  "run_id": "RUN-001",
+  "project_id": "BILINGUAL-ITEMS-SDV",
+  "phase_id": "P-01",
+  "execution_mode": "external-harness",
+  "max_parallel_tasks": 2,
+  "architecture_change": "forbidden",
+  "scope_expansion": "forbidden",
+  "approval_invalidates_on_scope_change": true,
+  "test_game_path": "E:\\SteamLibrary\\steamapps\\common\\Stardew Valley phiên bản - 1.6.15",
+  "build_deploy_default": "/p:EnableModDeploy=false",
+  "required_skills_and_checks": [
+    "solid (TDD + scripts/file_metrics.py)",
+    "stardew-graphify (verify 1.6.15 signatures before Harmony patches)",
+    "stardew-valley-mcp (live runtime state verification after T-006)"
+  ],
+  "protected_read_only_paths": [
+    "Stardew_decompilers/**",
+    "doc/**",
+    "reuseforge/framing/**",
+    "reuseforge/discovery/**",
+    "reuseforge/audit/**",
+    "reuseforge/architecture/**"
+  ],
+  "safety_locks_ref": "reuseforge/planning/SAFETY_LOCKS.md",
+  "stop_conditions_ref": "reuseforge/planning/STOP_CONDITIONS.md",
+  "blocker_policy_ref": "reuseforge/planning/BLOCKER_POLICY.md"
+}

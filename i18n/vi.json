@@ -1,0 +1,30 @@
+{
+  "gmcm.section.sources": "Nguồn ngôn ngữ",
+  "gmcm.primary-source.name": "Nguồn chính",
+  "gmcm.primary-source.tooltip": "Nguồn tên vật phẩm chính. Chọn 'auto' để theo ngôn ngữ hiện tại của game.",
+  "gmcm.secondary-source.name": "Nguồn phụ (Song ngữ)",
+  "gmcm.secondary-source.tooltip": "Nguồn tên vật phẩm thứ hai (ngôn ngữ gốc của game hoặc gói Content Patcher).",
+  "gmcm.fallback-en.name": "Dự phòng tiếng Anh",
+  "gmcm.fallback-en.tooltip": "Tự chuyển sang tiếng Anh gốc nếu nguồn phụ chưa dịch vật phẩm đó.",
+
+  "gmcm.section.display": "Hiển thị Tooltip & Font chữ",
+  "gmcm.show-tooltip.name": "Hiện trong Tooltip vật phẩm",
+  "gmcm.show-tooltip.tooltip": "Hiển thị tiêu đề song ngữ khi di chuột lên vật phẩm.",
+  "gmcm.show-barter.name": "Hiện trong ô trao đổi cửa hàng",
+  "gmcm.show-barter.tooltip": "Hiển thị tên song ngữ cho vật phẩm yêu cầu trao đổi trong shop.",
+  "gmcm.secondary-first.name": "Đặt tên phụ lên trên",
+  "gmcm.secondary-first.tooltip": "Hiển thị tên phụ ở dòng trên, tên chính ở dòng dưới.",
+  "gmcm.secondary-size.name": "Cỡ chữ dòng phụ",
+  "gmcm.secondary-size.tooltip": "Cỡ chữ dùng để vẽ dòng tên phụ (Small hoặc Dialogue).",
+  "gmcm.custom-font.name": "Đường dẫn font phụ tùy chỉnh",
+  "gmcm.custom-font.tooltip": "Đường dẫn tùy chọn tới tệp .ttf, .otf hoặc .fnt cho ngôn ngữ phụ.",
+  "gmcm.hide-duplicates.name": "Ẩn khi hai tên giống nhau",
+  "gmcm.hide-duplicates.tooltip": "Không hiện dòng phụ nếu tên chính và tên phụ trùng nhau hoàn toàn.",
+
+  "gmcm.section.search": "Tìm kiếm & Mở rộng",
+  "gmcm.diacritic-search.name": "Tìm kiếm không phân biệt dấu",
+  "gmcm.diacritic-search.tooltip": "Bỏ qua dấu tiếng Việt và nhận diện 'đ'/'Đ' như 'd'/'D' khi lọc vật phẩm.",
+
+  "gmcm.size.small": "Nhỏ (Small)",
+  "gmcm.size.dialogue": "Lớn (Dialogue)"
+}

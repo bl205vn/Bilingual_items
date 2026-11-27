@@ -1,0 +1,71 @@
+{
+  "protocol": "reuseforge/1.0",
+  "approval_id": "reuseforge:approval:BILINGUAL-ITEMS-SDV:C:001",
+  "gate": "Gate C",
+  "project_id": "BILINGUAL-ITEMS-SDV",
+  "phase_id": "P-01",
+  "run_id": "RUN-001",
+  "execution_mode": "external-harness",
+  "approved": true,
+  "approved_by": "user",
+  "approved_at": "2026-11-27T14:56:41+07:00",
+  "approval_evidence": "Explicit user approval in chat: '/goal Duyệt Gate C' (2026-11-27T14:56:41+07:00)",
+  "approved_tasks": [
+    "T-001",
+    "T-002",
+    "T-003",
+    "T-004",
+    "T-005",
+    "T-006"
+  ],
+  "approved_artifacts": [
+    {
+      "ref": "reuseforge/execution/P-01/RUN_MANIFEST.json",
+      "sha256": "ec5282e1ba24aa35897a68f6474fa6e27036cf85e7603f2b3e8c03c521552de9"
+    },
+    {
+      "ref": "reuseforge/execution/P-01/TASK_DAG.json",
+      "sha256": "c9027cbd771708d87e7473513e672fdcd8ecf67cf8e73e63fb994fd090face82"
+    },
+    {
+      "ref": "reuseforge/execution/P-01/EXECUTION_POLICY.json",
+      "sha256": "44368ad31f6c6d59b63d6deb706e9e8ba9ea77ecef9aa87e2f09dc06f698017d"
+    },
+    {
+      "ref": "reuseforge/execution/P-01/MODEL_ROUTING_HINTS.json",
+      "sha256": "0729189bb33745577d0f157e1b80bd4d28f25cc806b8cab61de5d689f75fb162"
+    },
+    {
+      "ref": "reuseforge/planning/PROJECT_CONTEXT.md",
+      "sha256": "6773edd0241a9bc393530df86c8fa341fa80e1b3a013298f239b1a558b4547ca"
+    },
+    {
+      "ref": "reuseforge/planning/TECHNICAL_PLAN.md",
+      "sha256": "c55e10abf20babfc8ff64792735f71f6a6897bdb0dc27e5b09d4e020adf24ff4"
+    },
+    {
+      "ref": "reuseforge/planning/ACCEPTANCE_CRITERIA.md",
+      "sha256": "0692c9dc58c06cb353466ea4f4715a1e8d0fc85ad99cfbff75bf725d5b773ae2"
+    },
+    {
+      "ref": "reuseforge/planning/SAFETY_LOCKS.md",
+      "sha256": "aebe5a9e83bc307676743a956bba38eb3c5a67996f611a78f145889c06b85846"
+    },
+    {
+      "ref": "reuseforge/planning/PHASE_GRAPH.json",
+      "sha256": "cbe15cb03bff0ca24edbc9d6f7eb2659ddbdd144118f9635ef03e0a25ea4782f"
+    },
+    {
+      "ref": "reuseforge/planning/TASK_GRAPH.json",
+      "sha256": "e4ddce408fb2152326f0cb2192754c5575ecae05261dcb8617ac20009525695f"
+    },
+    {
+      "ref": "reuseforge/planning/AGENT_ASSIGNMENTS.json",
+      "sha256": "2078bc1b38e0c141a5bc4c5fcc23d854e63d6f55229b7667ed927e9943c674db"
+    },
+    {
+      "ref": "reuseforge/planning/FILE_OWNERSHIP_PLAN.json",
+      "sha256": "c4fa89e415e7e141f9739d36102cfe2959d8293bda16ebbae822ab3d84a8593d"
+    }
+  ]
+}

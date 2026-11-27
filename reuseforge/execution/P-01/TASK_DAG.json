@@ -1,0 +1,314 @@
+{
+  "protocol": "reuseforge/1.0",
+  "run_id": "RUN-001",
+  "project_id": "BILINGUAL-ITEMS-SDV",
+  "phase_id": "P-01",
+  "topological_order": [
+    "T-001",
+    "T-002",
+    "T-003",
+    "T-004",
+    "T-005",
+    "T-006"
+  ],
+  "waves": [
+    {
+      "wave_id": "W-01",
+      "phase_id": "P-01",
+      "execution_mode": "serial",
+      "tasks": [
+        {
+          "task_id": "T-001",
+          "worker_profile": "senior-csharp-modder"
+        }
+      ]
+    },
+    {
+      "wave_id": "W-02",
+      "phase_id": "P-01",
+      "execution_mode": "parallel",
+      "tasks": [
+        {
+          "task_id": "T-002",
+          "worker_profile": "senior-csharp-modder"
+        },
+        {
+          "task_id": "T-003",
+          "worker_profile": "font-graphics-specialist"
+        }
+      ]
+    },
+    {
+      "wave_id": "W-03",
+      "phase_id": "P-01",
+      "execution_mode": "serial",
+      "tasks": [
+        {
+          "task_id": "T-004",
+          "worker_profile": "senior-csharp-modder"
+        }
+      ]
+    },
+    {
+      "wave_id": "W-04",
+      "phase_id": "P-01",
+      "execution_mode": "serial",
+      "tasks": [
+        {
+          "task_id": "T-005",
+          "worker_profile": "hud-patch-worker"
+        }
+      ]
+    },
+    {
+      "wave_id": "W-05",
+      "phase_id": "P-01",
+      "execution_mode": "serial",
+      "tasks": [
+        {
+          "task_id": "T-006",
+          "worker_profile": "senior-csharp-modder"
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "task_id": "T-001",
+      "phase_id": "P-01",
+      "capability_ids": [
+        "CAP-010"
+      ],
+      "objective": "Scaffold clean net6.0 SMAPI mod project, NuGet/game references, ModConfig, i18n, and headless xUnit test project.",
+      "action": "Update Bilingual_items.csproj (net6.0, ModBuildConfig 4.4.0, Harmony 2.4.3, FontStashSharp + StbTrueTypeSharp, BmFont Private=false, packaging exclusions), create manifest.json, ModConfig.cs, i18n/default.json, i18n/vi.json, and tests/BilingualItems.Tests/BilingualItems.Tests.csproj.",
+      "reuse_candidates": [
+        "CAND-US-VALIDATOR",
+        "CAND-FONTSTASH",
+        "CAND-BMFONT-GAME"
+      ],
+      "depends_on": [],
+      "allowed_read_scope": [
+        "Bilingual_items.csproj",
+        "doc/source_code/UntranslatedStardew/UntranslatedStardew.csproj",
+        "doc/source_code/UntranslatedStardew/manifest.json",
+        "doc/source_code/UntranslatedStardew/ModConfig.cs"
+      ],
+      "allowed_write_scope": [
+        "Bilingual_items.csproj",
+        "manifest.json",
+        "ModConfig.cs",
+        "i18n/**",
+        "tests/BilingualItems.Tests/BilingualItems.Tests.csproj"
+      ],
+      "planned_commands": [
+        "dotnet restore Bilingual_items.csproj",
+        "dotnet build tests/BilingualItems.Tests/BilingualItems.Tests.csproj"
+      ],
+      "verification": [
+        "Both Bilingual_items.csproj and BilingualItems.Tests.csproj restore and compile cleanly on net6.0 with zero MonoGame NuGet conflicts."
+      ],
+      "risk": "low",
+      "complexity": "low",
+      "recommended_worker_profile": "senior-csharp-modder"
+    },
+    {
+      "task_id": "T-002",
+      "phase_id": "P-01",
+      "capability_ids": [
+        "CAP-001"
+      ],
+      "objective": "Implement SourceId catalog and Hybrid 3-Tier Cross-Language Source Loader (RawContentProvider, JSONC CpPackScanner, clean-room ItemOwnerTracker, ExternalSourceRegistry).",
+      "action": "Fork and generalize UntranslatedStardew language source modules into Core/Sources/*, implement JSONC Content Patcher pack scanner for Data/AdditionalLanguages + i18n, and clean-room reimplement ItemOwnerTracker via public AssetRequestedEventArgs.Edit without MPL-2.0 code or Krafs.Publicizer.",
+      "reuse_candidates": [
+        "CAND-US-LANG",
+        "CAND-MNT-TRACE",
+        "CAND-CP-API"
+      ],
+      "depends_on": [
+        "T-001"
+      ],
+      "allowed_read_scope": [
+        "doc/source_code/UntranslatedStardew/Core/**",
+        "doc/source_code/ModNameTooltip-main/ModNameTooltip/TraceContext.cs",
+        "ModConfig.cs",
+        "reuseforge/planning/SYSTEM_DESIGN.md"
+      ],
+      "allowed_write_scope": [
+        "Core/Sources/**",
+        "tests/BilingualItems.Tests/Sources/**"
+      ],
+      "planned_commands": [
+        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj --filter FullyQualifiedName~Sources"
+      ],
+      "verification": [
+        "Unit tests pass for SourceId parsing, JSONC CP pack scanning (including Viethoa/THAI fixtures), '..' path containment, and owner-mod i18n resolution."
+      ],
+      "risk": "medium",
+      "complexity": "high",
+      "recommended_worker_profile": "senior-csharp-modder"
+    },
+    {
+      "task_id": "T-003",
+      "phase_id": "P-01",
+      "capability_ids": [
+        "CAP-003"
+      ],
+      "objective": "Implement 3-backend Fixed-Role Bilingual Font Engine (.xnb, disk .fnt XML/text + extensionless .png, .ttf via FontStashSharp) and Scoped FontInterceptionPatches.",
+      "action": "Implement IBilingualFontHandle, XnbSpriteFontHandle, BmFontDiskHandle (disk read + extensionless page fallback), TrueTypeFontHandle + StardewFontStashRenderer (IFontStashRenderer2), BilingualFontManager, BilingualRunPlanner, BilingualRenderScope, BilingualStringTracker, BilingualFontRenderer, and Patches/FontInterceptionPatches.cs.",
+      "reuse_candidates": [
+        "CAND-US-FONT",
+        "CAND-FONTSTASH",
+        "CAND-BMFONT-GAME"
+      ],
+      "depends_on": [
+        "T-001"
+      ],
+      "allowed_read_scope": [
+        "doc/source_code/UntranslatedStardew/Core/**",
+        "doc/source_code/UntranslatedStardew/Patches/FontInterceptionPatches.cs",
+        "ModConfig.cs",
+        "reuseforge/planning/SYSTEM_DESIGN.md"
+      ],
+      "allowed_write_scope": [
+        "Core/Fonts/**",
+        "Patches/FontInterceptionPatches.cs",
+        "tests/BilingualItems.Tests/Fonts/**"
+      ],
+      "planned_commands": [
+        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj --filter FullyQualifiedName~Fonts"
+      ],
+      "verification": [
+        "Unit tests pass for NFC normalization, Fixed Role Binding, SecondaryFirst invariance, disk XML/text .fnt parsing with extensionless 'Thai_0' pages, TrueType metrics, and recursion guards."
+      ],
+      "risk": "medium",
+      "complexity": "high",
+      "recommended_worker_profile": "font-graphics-specialist"
+    },
+    {
+      "task_id": "T-004",
+      "phase_id": "P-01",
+      "capability_ids": [
+        "CAP-002"
+      ],
+      "objective": "Implement comprehensive Stardew 1.6 ItemNameResolver, ItemCacheKey, and PowerNameResolver over SourceId fallback chains.",
+      "action": "Fork ItemCacheKey and ItemNameResolver into Core/Resolution/* supporting all 13 prefixes, Wallpaper/Flooring RawData=null fix, Flavored Objects + Lexicon.makePlural, Tools, dynamic Trinkets, duplicate suppression, and SourceId fallback.",
+      "reuse_candidates": [
+        "CAND-US-RESOLVER"
+      ],
+      "depends_on": [
+        "T-002"
+      ],
+      "allowed_read_scope": [
+        "Core/Sources/**",
+        "doc/source_code/UntranslatedStardew/Core/ItemCacheKey.cs",
+        "doc/source_code/UntranslatedStardew/Core/ItemNameResolver.cs"
+      ],
+      "allowed_write_scope": [
+        "Core/Resolution/ItemCacheKey.cs",
+        "Core/Resolution/ItemNameResolver.cs",
+        "Core/Resolution/PowerNameResolver.cs",
+        "tests/BilingualItems.Tests/Resolution/**"
+      ],
+      "planned_commands": [
+        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj --filter FullyQualifiedName~Resolution"
+      ],
+      "verification": [
+        "Unit tests verify all 13 item categories, Wallpaper/Flooring, 11 Flavored types, Tools, 8 FrogEgg + IceRod + Quiver trinket variants, and duplicate suppression."
+      ],
+      "risk": "low",
+      "complexity": "medium",
+      "recommended_worker_profile": "senior-csharp-modder"
+    },
+    {
+      "task_id": "T-005",
+      "phase_id": "P-01",
+      "capability_ids": [
+        "CAP-004",
+        "CAP-010"
+      ],
+      "objective": "Implement Phase 1 Pipeline A TooltipPatch (drawToolTip + extraItemToShowIndex barter block) and PatchSignatureValidator.",
+      "action": "Create Patches/PatchSignatureValidator.cs and Patches/PipelineA_TooltipPatch.cs (Prefix/Postfix/Finalizer on IClickableMenu.drawToolTip + drawHoverText extraItemToShowIndex barter item formatting) with reflection signature tests.",
+      "reuse_candidates": [
+        "CAND-US-TOOLTIP",
+        "CAND-UTI-NEOFORGE",
+        "CAND-US-VALIDATOR"
+      ],
+      "depends_on": [
+        "T-003",
+        "T-004"
+      ],
+      "allowed_read_scope": [
+        "Core/**",
+        "Patches/FontInterceptionPatches.cs",
+        "Stardew_decompilers/StardewValley.Menus/IClickableMenu.cs",
+        "doc/source_code/UntranslatedStardew/Patches/TooltipPatch.cs"
+      ],
+      "allowed_write_scope": [
+        "Patches/PatchSignatureValidator.cs",
+        "Patches/PipelineA_TooltipPatch.cs",
+        "tests/BilingualItems.Tests/Patches/PipelineATests.cs"
+      ],
+      "planned_commands": [
+        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj --filter FullyQualifiedName~PipelineATests"
+      ],
+      "verification": [
+        "Tooltip formatting preserves ' xN' and '(Recipe)', handles extraItemToShowIndex barter items, and passes reflection signature checks against Stardew Valley.dll."
+      ],
+      "risk": "low",
+      "complexity": "medium",
+      "recommended_worker_profile": "hud-patch-worker"
+    },
+    {
+      "task_id": "T-006",
+      "phase_id": "P-01",
+      "capability_ids": [
+        "CAP-009",
+        "CAP-010"
+      ],
+      "objective": "Wire Phase 1 ModEntry, GMCM configuration UI, and 'bilingual_audit' diagnostic command; verify Phase 1 build and tests.",
+      "action": "Implement ModEntry.cs (lifecycle, LocaleChanged/AssetsInvalidated disposal, validated patch activation), Integration/IGenericModConfigMenuApi.cs, Integration/GmcmRegistrar.cs, and Integration/DiagnosticCommands.cs.",
+      "reuse_candidates": [
+        "CAND-GMCM-API",
+        "CAND-US-VALIDATOR"
+      ],
+      "depends_on": [
+        "T-005"
+      ],
+      "allowed_read_scope": [
+        "Core/**",
+        "Patches/**",
+        "ModConfig.cs",
+        "doc/source_code/ModNameTooltip-main/ModNameTooltip/Integration/IGenericModConfigMenuApi.cs"
+      ],
+      "allowed_write_scope": [
+        "ModEntry.cs",
+        "Integration/IGenericModConfigMenuApi.cs",
+        "Integration/GmcmRegistrar.cs",
+        "Integration/DiagnosticCommands.cs",
+        "tests/BilingualItems.Tests/Integration/**"
+      ],
+      "planned_commands": [
+        "dotnet build Bilingual_items.csproj -c Release /p:EnableModDeploy=false",
+        "dotnet test tests/BilingualItems.Tests/BilingualItems.Tests.csproj"
+      ],
+      "verification": [
+        "Full Phase 1 solution builds with 0 errors and all Phase 1 headless tests pass."
+      ],
+      "risk": "low",
+      "complexity": "medium",
+      "recommended_worker_profile": "senior-csharp-modder"
+    }
+  ],
+  "dependency_closure_verified": true,
+  "write_conflict_proof": [
+    {
+      "wave_id": "W-02",
+      "tasks": [
+        "T-002",
+        "T-003"
+      ],
+      "overlapping_write_paths": [],
+      "proof": "T-002 writes exclusively to Core/Sources/** and Tests/Sources/**; T-003 writes exclusively to Core/Fonts/**, Patches/FontInterceptionPatches.cs, and Tests/Fonts/**."
+    }
+  ]
+}
