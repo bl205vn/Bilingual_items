@@ -79,6 +79,7 @@ public static class BilingualRunPlanner
                 hash.Add(Composition.DrawOffsetY);
                 hash.Add(Composition.ExtraBottomPadding);
                 hash.Add(Composition.InterLinePadOverride);
+                hash.Add(Composition.PrimaryScaleFactor);
                 hash.Add(Composition.SecondaryScaleFactor);
                 if (Composition.Spans.Count > 0)
                 {
@@ -100,6 +101,7 @@ public static class BilingualRunPlanner
             if (a.DrawOffsetY != b.DrawOffsetY ||
                 a.ExtraBottomPadding != b.ExtraBottomPadding ||
                 a.InterLinePadOverride != b.InterLinePadOverride ||
+                a.PrimaryScaleFactor != b.PrimaryScaleFactor ||
                 a.SecondaryScaleFactor != b.SecondaryScaleFactor ||
                 a.Spans.Count != b.Spans.Count)
             {
@@ -193,6 +195,7 @@ public static class BilingualRunPlanner
             var lineResults = new List<LineBuildResult?>(lines.Length);
             int offset = 0;
 
+            float effectivePrimaryScale = composition?.PrimaryScaleFactor ?? 1f;
             float effectiveSecondaryScale = secondaryScale * (composition?.SecondaryScaleFactor ?? 1f);
             float drawOffsetY = composition?.DrawOffsetY ?? 0f;
             float extraBottomPadding = composition?.ExtraBottomPadding ?? 0f;
@@ -208,7 +211,7 @@ public static class BilingualRunPlanner
                     continue;
                 }
 
-                List<FontTextRun> lineRuns = PlanLine(line, offset, 0f, primaryHandle, secondaryHandle, effectiveSecondaryScale, composition);
+                List<FontTextRun> lineRuns = PlanLine(line, offset, 0f, primaryHandle, secondaryHandle, effectivePrimaryScale, effectiveSecondaryScale, composition);
                 ApplyInlineOpticalAlignment(lineRuns, primaryHandle);
 
                 float lineWidth = 0f;
@@ -229,7 +232,7 @@ public static class BilingualRunPlanner
                         hasSecondary = true;
                 }
 
-                if (lineHeight <= 0f) lineHeight = primaryHandle.LineSpacing;
+                if (lineHeight <= 0f) lineHeight = primaryHandle.LineSpacing * effectivePrimaryScale;
                 lineResults.Add(new LineBuildResult(lineRuns, lineWidth, lineHeight, maxInkBottom, hasSecondary));
 
                 offset += line.Length + NewlineLength(text, offset + line.Length);
@@ -246,7 +249,7 @@ public static class BilingualRunPlanner
                 LineBuildResult? lr = lineResults[i];
                 if (lr == null)
                 {
-                    currentY += primaryHandle.LineSpacing;
+                    currentY += primaryHandle.LineSpacing * effectivePrimaryScale;
                     continue;
                 }
 
@@ -268,7 +271,7 @@ public static class BilingualRunPlanner
                 if (nextNonEmpty != null && (HasDifferentLineHandles(lr, nextNonEmpty) || interLinePadOverride.HasValue))
                 {
                     float pad = interLinePadOverride ?? InterLineOpticalPad;
-                    float minRatio = interLinePadOverride.HasValue ? 0.58f : MinInterLineRatio;
+                    float minRatio = interLinePadOverride.HasValue ? 0.50f : MinInterLineRatio;
                     advanceY = Math.Clamp(
                         MathF.Ceiling(lr.MaxInkBottom + pad),
                         lr.LineHeight * minRatio,
@@ -349,13 +352,14 @@ public static class BilingualRunPlanner
         float currentY,
         IBilingualFontHandle primaryHandle,
         IBilingualFontHandle? secondaryHandle,
+        float primaryScale,
         float secondaryScale,
         StructuredTextComposition? composition)
     {
         var result = new List<FontTextRun>();
         var buffer = new StringBuilder();
         IBilingualFontHandle currentHandle = primaryHandle;
-        float currentScale = 1f;
+        float currentScale = primaryScale;
         float lineX = 0f;
 
         for (int i = 0; i < line.Length; i++)
@@ -375,12 +379,12 @@ public static class BilingualRunPlanner
                 else if (role == FontRole.Secondary && primaryHandle.SupportsChar(c))
                 {
                     targetHandle = primaryHandle;
-                    targetScale = 1f;
+                    targetScale = composition.SecondaryScaleFactor;
                 }
                 else if (role == FontRole.Primary && (primaryHandle.SupportsChar(c) || c == ' ' || c == '\t'))
                 {
                     targetHandle = primaryHandle;
-                    targetScale = 1f;
+                    targetScale = primaryScale;
                 }
                 else if (secondaryHandle != null && secondaryHandle.SupportsChar(c))
                 {
@@ -393,7 +397,7 @@ public static class BilingualRunPlanner
                     if (skipChar)
                         continue;
                     targetHandle = primaryHandle;
-                    targetScale = 1f;
+                    targetScale = primaryScale;
                 }
             }
             else
@@ -408,7 +412,7 @@ public static class BilingualRunPlanner
                 else if (inPrimary || c is '\r' or '\n' or '\t' or ' ')
                 {
                     targetHandle = primaryHandle;
-                    targetScale = 1f;
+                    targetScale = primaryScale;
                 }
                 else
                 {
@@ -416,7 +420,7 @@ public static class BilingualRunPlanner
                     if (skipChar)
                         continue;
                     targetHandle = primaryHandle;
-                    targetScale = 1f;
+                    targetScale = primaryScale;
                 }
             }
 

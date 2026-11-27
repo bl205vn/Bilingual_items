@@ -331,15 +331,26 @@ public static class Phase3_AdditionalItemSurfacesPatch
             ? StructuredTextComposition.CreateTwoLine(secondary, FontRole.Secondary, primary, FontRole.Primary)
             : StructuredTextComposition.CreateTwoLine(primary, FontRole.Primary, secondary, FontRole.Secondary);
 
-        var twoLine = new StructuredTextComposition(baseTwoLine.FullText, baseTwoLine.Spans)
+        (float PrimaryScale, float SecondaryScale, float OffsetY, float Pad)[] twoLineRungs =
         {
-            DrawOffsetY = -14f,
-            InterLinePadOverride = 1f,
-            SecondaryScaleFactor = 0.70f
+            (1.00f, 0.70f, -14f, 1f),
+            (0.86f, 0.66f, -10f, 0f)
         };
-        Vector2 twoLineSize = measureFn(twoLine);
-        if (twoLineSize.X <= maxWidth && twoLineSize.Y <= 56f)
-            return twoLine;
+
+        for (int i = 0; i < twoLineRungs.Length; i++)
+        {
+            var rung = twoLineRungs[i];
+            var twoLine = new StructuredTextComposition(baseTwoLine.FullText, baseTwoLine.Spans)
+            {
+                DrawOffsetY = rung.OffsetY,
+                InterLinePadOverride = rung.Pad,
+                PrimaryScaleFactor = rung.PrimaryScale,
+                SecondaryScaleFactor = rung.SecondaryScale
+            };
+            Vector2 twoLineSize = measureFn(twoLine);
+            if (twoLineSize.X <= maxWidth && twoLineSize.Y <= 58f)
+                return twoLine;
+        }
 
         // Step C: Last-resort clamped 1-line compact.
         return PipelineC_CraftingRecipePatch.BuildClampedCompactComposition(

@@ -80,7 +80,8 @@ public sealed class ModEntry : Mod, IDisposable
             _catalog,
             () => _config,
             getLiveLocale,
-            () => _patchReport);
+            () => _patchReport,
+            _itemResolver);
 
         _harmony = new Harmony(ModManifest.UniqueID);
         _patchReport = PatchSignatureValidator.ApplyValidatedPatches(
@@ -98,6 +99,15 @@ public sealed class ModEntry : Mod, IDisposable
             "bilingual_audit",
             "Print diagnostic report for Bilingual Items sources, fonts, and active patches.",
             (_, _) => Monitor.Log(_diagnostics.BuildAuditReport(), LogLevel.Info));
+
+        helper.ConsoleCommands.Add(
+            "bilingual_quests",
+            "Inspect bilingual quest objective rendering cleanly without modifying save data. Usage: bilingual_quests [all|active]",
+            (_, args) =>
+            {
+                string mode = args.Length > 0 ? args[0] : "all";
+                Monitor.Log(_diagnostics.BuildQuestAuditReport(mode), LogLevel.Info);
+            });
     }
 
     private void OnGameLaunched(object? sender, GameLaunchedEventArgs e)

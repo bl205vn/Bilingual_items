@@ -154,6 +154,7 @@ public static class Optional_QuestLogObjectivePatch
 
         var sb = new StringBuilder(objectiveText.Length + 32);
         var spans = new List<RoleSpan>();
+        var atomicRanges = new List<(int Start, int Length)>();
         int cursor = 0;
         bool modified = false;
 
@@ -194,17 +195,21 @@ public static class Optional_QuestLogObjectivePatch
 
             if (isAlreadyFollowed)
             {
+                int phraseStart = sb.Length + (bestIndex - cursor);
                 int copyEnd = matchEnd + alreadyAppended.Length;
                 AppendSpan(sb, spans, objectiveText.Substring(cursor, copyEnd - cursor), FontRole.Primary);
+                atomicRanges.Add((phraseStart, sb.Length - phraseStart));
                 cursor = copyEnd;
                 continue;
             }
 
             // Primary segment covers everything up to matchEnd plus the separating space " "
             // (matching StructuredTextComposition.CreateCompact).
+            int atomicStart = sb.Length + (bestIndex - cursor);
             string beforeAndMatch = objectiveText.Substring(cursor, matchEnd - cursor) + " ";
             AppendSpan(sb, spans, beforeAndMatch, FontRole.Primary);
             AppendSpan(sb, spans, suffixChunk, FontRole.Secondary);
+            atomicRanges.Add((atomicStart, sb.Length - atomicStart));
             modified = true;
             cursor = matchEnd;
         }
@@ -215,7 +220,10 @@ public static class Optional_QuestLogObjectivePatch
         if (cursor < objectiveText.Length)
             AppendSpan(sb, spans, objectiveText[cursor..], FontRole.Primary);
 
-        return new StructuredTextComposition(sb.ToString(), spans);
+        return new StructuredTextComposition(sb.ToString(), spans)
+        {
+            AtomicPhraseRanges = atomicRanges.Count > 0 ? atomicRanges : null
+        };
     }
 
     /// <summary>
@@ -342,6 +350,24 @@ public static class Optional_QuestLogObjectivePatch
                 break;
 
             var token = new List<(char Ch, FontRole Role)>();
+            if (TryFindAtomicRangeStartingAt(comp.AtomicPhraseRanges, i, end, out int atomicEnd))
+            {
+                while (i < atomicEnd)
+                {
+                    token.Add((text[i], comp.GetRoleAt(i)));
+                    i++;
+                }
+
+                while (i < end && comp.GetRoleAt(i) != FontRole.Secondary && IsTrailingPunctuation(text[i]))
+                {
+                    token.Add((text[i], comp.GetRoleAt(i)));
+                    i++;
+                }
+
+                tokens.Add(token);
+                continue;
+            }
+
             while (i < end)
             {
                 char ch = text[i];
@@ -418,6 +444,30 @@ public static class Optional_QuestLogObjectivePatch
             }
         }
         return result;
+    }
+
+    private static bool TryFindAtomicRangeStartingAt(
+        IReadOnlyList<(int Start, int Length)>? ranges,
+        int index,
+        int lineEnd,
+        out int atomicEnd)
+    {
+        if (ranges != null)
+        {
+            for (int r = 0; r < ranges.Count; r++)
+            {
+                int rStart = ranges[r].Start;
+                int rEnd = rStart + ranges[r].Length;
+                if (rStart == index && rEnd > index && rEnd <= lineEnd)
+                {
+                    atomicEnd = rEnd;
+                    return true;
+                }
+            }
+        }
+
+        atomicEnd = 0;
+        return false;
     }
 
     private static bool IsTrailingPunctuation(char ch) =>
@@ -527,6 +577,9 @@ public static class Optional_QuestLogObjectivePatch
             case LostItemQuest lq:
                 AddItemId(lq.ItemId?.Value, seen, ids);
                 break;
+            case SecretLostItemQuest slq:
+                AddItemId(slq.ItemId?.Value, seen, ids);
+                break;
             case SpecialOrder order:
                 if (order.preSelectedItems != null)
                 {
@@ -544,7 +597,139 @@ public static class Optional_QuestLogObjectivePatch
                 break;
         }
 
+        if (quest is Quest baseQuest && ids.Count == 0 && !string.IsNullOrWhiteSpace(baseQuest.id?.Value))
+            TryExtractItemIdsFromRawQuestData(baseQuest.id.Value, seen, ids);
+
         return ids;
+    }
+
+    public sealed record QuestAuditPreview(
+        string Summary,
+        IReadOnlyList<string> ItemIds,
+        IReadOnlyList<(string Raw, string Bilingual)> Objectives);
+
+    public static QuestAuditPreview PreviewQuestBilingualObjectives(
+        IQuest quest,
+        IItemNameResolver resolver,
+        ISourceCatalog catalog,
+        ModConfig cfg,
+        string liveLocale,
+        int wrapWidth = 600)
+    {
+        if (quest == null || resolver == null || catalog == null || cfg == null)
+            return new QuestAuditPreview("<null>", Array.Empty<string>(), Array.Empty<(string, string)>());
+
+        string name = TrySafeReadString(() => quest.GetName()) ?? quest.GetType().Name;
+        string summary = $"{quest.GetType().Name}: {name}";
+        IReadOnlyList<string> itemIds = ExtractQuestItemIds(quest);
+
+        List<string>? objectiveLines = null;
+        try { objectiveLines = quest.GetObjectiveDescriptions(); }
+        catch { objectiveLines = null; }
+
+        if (objectiveLines == null || objectiveLines.Count == 0)
+            return new QuestAuditPreview(summary, itemIds, Array.Empty<(string, string)>());
+
+        SourceId primarySource = catalog.ResolvePrimarySource("auto", liveLocale);
+        SourceId secondarySource = SourceId.Parse(cfg.SecondaryLanguage);
+        var candidates = BuildCandidates(itemIds, resolver, primarySource, secondarySource, cfg.FallbackToVanillaEnglish);
+
+        var results = new List<(string Raw, string Bilingual)>(objectiveLines.Count);
+        foreach (string line in objectiveLines)
+        {
+            if (string.IsNullOrWhiteSpace(line))
+                continue;
+
+            StructuredTextComposition? comp = candidates.Count > 0
+                ? BuildQuestObjectiveComposition(line, candidates, cfg.HideDuplicateNames)
+                : null;
+            if (comp != null)
+            {
+                comp = WrapQuestObjectiveComposition(
+                    comp,
+                    Math.Max(1f, wrapWidth - 8f),
+                    static c => PipelineC_CraftingRecipePatch.MeasureCompositionSize(Game1.dialogueFont, c, 12f).X);
+                results.Add((line, comp.FullText.Replace("\n", " | ")));
+            }
+            else
+            {
+                results.Add((line, "<unchanged>"));
+            }
+        }
+
+        return new QuestAuditPreview(summary, itemIds, results);
+    }
+
+    private static List<(string Primary, string Secondary)> BuildCandidates(
+        IReadOnlyList<string> itemIds,
+        IItemNameResolver resolver,
+        SourceId primarySource,
+        SourceId secondarySource,
+        bool fallbackToVanillaEnglish)
+    {
+        var candidates = new List<(string Primary, string Secondary)>();
+        foreach (string id in itemIds)
+        {
+            string? primary = resolver.ResolveById(id, primarySource) ?? TryGetFallbackLiveDisplayName(id);
+            string? secondary = resolver.ResolveById(id, secondarySource);
+            if (string.IsNullOrWhiteSpace(secondary) && fallbackToVanillaEnglish && !secondarySource.IsBaseOrEnglish)
+                secondary = resolver.ResolveById(id, SourceId.VanillaEnglish);
+
+            if (!string.IsNullOrWhiteSpace(primary) && !string.IsNullOrWhiteSpace(secondary))
+            {
+                candidates.Add((primary, secondary));
+                string pluralPrimary = ItemNameResolver.LexiconPluralize(primary);
+                if (!string.Equals(pluralPrimary, primary, StringComparison.OrdinalIgnoreCase))
+                    candidates.Add((pluralPrimary, secondary));
+            }
+        }
+        return candidates;
+    }
+
+    private static void TryExtractItemIdsFromRawQuestData(string questId, HashSet<string> seen, List<string> ids)
+    {
+        try
+        {
+            string[]? fields = Quest.GetRawQuestFields(questId);
+            if (fields == null || fields.Length < 5)
+                return;
+
+            string questType = fields[0]?.Trim() ?? string.Empty;
+            string[] conditions = ArgUtility.SplitBySpace(fields[4]);
+            if (conditions.Length == 0)
+                return;
+
+            switch (questType)
+            {
+                case "ItemDelivery":
+                case "LostItem":
+                case "SecretLostItem":
+                    if (conditions.Length > 1)
+                        AddItemId(conditions[1], seen, ids);
+                    break;
+                case "Crafting":
+                case "ItemHarvest":
+                    AddItemId(conditions[0], seen, ids);
+                    break;
+                default:
+                    for (int i = 0; i < conditions.Length; i++)
+                    {
+                        if (ItemRegistry.IsQualifiedItemId(conditions[i]))
+                            AddItemId(conditions[i], seen, ids);
+                    }
+                    break;
+            }
+        }
+        catch
+        {
+            // Safe no-op when Quest content database is uninitialized.
+        }
+    }
+
+    private static string? TrySafeReadString(Func<string?> getter)
+    {
+        try { return getter(); }
+        catch { return null; }
     }
 
     private static Regex BuildFlexibleWhitespaceRegex(string primary)
@@ -829,23 +1014,12 @@ public static class Optional_QuestLogObjectivePatch
             string liveLocale = _getLiveLocale?.Invoke() ?? "en";
             SourceId primarySource = _catalog!.ResolvePrimarySource("auto", liveLocale);
             SourceId secondarySource = SourceId.Parse(cfg.SecondaryLanguage);
-
-            var candidates = new List<(string Primary, string Secondary)>();
-            foreach (string id in itemIds)
-            {
-                string? primary = _resolver!.ResolveById(id, primarySource) ?? TryGetFallbackLiveDisplayName(id);
-                string? secondary = _resolver.ResolveById(id, secondarySource);
-                if (string.IsNullOrWhiteSpace(secondary) && cfg.FallbackToVanillaEnglish && !secondarySource.IsBaseOrEnglish)
-                    secondary = _resolver.ResolveById(id, SourceId.VanillaEnglish);
-
-                if (!string.IsNullOrWhiteSpace(primary) && !string.IsNullOrWhiteSpace(secondary))
-                {
-                    candidates.Add((primary, secondary));
-                    string pluralPrimary = ItemNameResolver.LexiconPluralize(primary);
-                    if (!string.Equals(pluralPrimary, primary, StringComparison.OrdinalIgnoreCase))
-                        candidates.Add((pluralPrimary, secondary));
-                }
-            }
+            List<(string Primary, string Secondary)> candidates = BuildCandidates(
+                itemIds,
+                _resolver!,
+                primarySource,
+                secondarySource,
+                cfg.FallbackToVanillaEnglish);
 
             if (candidates.Count == 0)
                 return entries;

@@ -202,6 +202,39 @@ public sealed class Phase3_AdditionalItemSurfacesTests
         Assert.Equal(-14f, twoLine.DrawOffsetY);
         Assert.Equal(1f, twoLine.InterLinePadOverride);
         Assert.DoesNotContain("...", twoLine.FullText);
+
+        // Tall font 2-line fallback: when 1.00/0.70 exceeds 58px height, second rung (0.86/0.66) fits without "..."
+        static Vector2 MeasureTallMastery(StructuredTextComposition c)
+        {
+            string[] lines = c.FullText.Split('\n');
+            float maxW = 0f;
+            int offset = 0;
+            foreach (string line in lines)
+            {
+                float w = 0f;
+                for (int i = 0; i < line.Length; i++)
+                {
+                    float sc = c.GetRoleAt(offset + i) == FontRole.Secondary ? c.SecondaryScaleFactor : c.PrimaryScaleFactor;
+                    w += 12f * sc;
+                }
+                if (w > maxW) maxW = w;
+                offset += line.Length + 1;
+            }
+            float h = lines.Length > 1 ? 38f * c.PrimaryScaleFactor + 36f * c.SecondaryScaleFactor : 38f * c.PrimaryScaleFactor;
+            return new Vector2(maxW, h);
+        }
+
+        StructuredTextComposition? tallTwoLine = Phase3_AdditionalItemSurfacesPatch.BuildMasteryRewardTitleComposition(
+            "Tượng Vua người Lùn",
+            "Statue Of The Dwarf King",
+            hideDuplicates: true,
+            maxWidth: 310f,
+            MeasureTallMastery,
+            secondaryFirst: false);
+        Assert.NotNull(tallTwoLine);
+        Assert.Equal("Tượng Vua người Lùn\nStatue Of The Dwarf King", tallTwoLine!.FullText);
+        Assert.True(tallTwoLine.PrimaryScaleFactor < 1f);
+        Assert.DoesNotContain("...", tallTwoLine.FullText);
     }
 
     [Fact]
@@ -225,8 +258,8 @@ public sealed class Phase3_AdditionalItemSurfacesTests
             static c => c.FullText.Length * 10f);
 
         Assert.NotNull(status);
-        Assert.Equal("Chúng tôi cần 2 Thạch anh\n(Quartz)!", status!.FullText);
-        int secIdx = "Chúng tôi cần 2 Thạch anh\n".Length;
+        Assert.Equal("Chúng tôi cần 2\nThạch anh (Quartz)!", status!.FullText);
+        int secIdx = "Chúng tôi cần 2\nThạch anh ".Length;
         Assert.Equal(FontRole.Secondary, status.GetRoleAt(secIdx));
         Assert.Equal(FontRole.Primary, status.GetRoleAt(status.FullText.Length - 1));
     }

@@ -57,6 +57,22 @@ public sealed class PipelineATests
     }
 
     [Fact]
+    public void ComputeClampedTooltipOverrideY_PreventsBarterOverflowWithoutTouchingNormalTooltips()
+    {
+        // Fits within screen -> -1 (no override)
+        Assert.Equal(-1, PipelineA_TooltipPatch.ComputeClampedTooltipOverrideY(
+            startY: 200, mainHeight: 300, barterExtraHeight: 110, safeTop: 0, safeBottom: 720));
+
+        // Magic Rock Candy scenario: main box fits to 720, but barter extra height (115px) spills past bottom edge
+        Assert.Equal(720 - 520 - 115, PipelineA_TooltipPatch.ComputeClampedTooltipOverrideY(
+            startY: 360, mainHeight: 520, barterExtraHeight: 115, safeTop: 0, safeBottom: 720));
+
+        // Ultra-tall screen-exceeding tooltip clamps safely to safeTop + 4 without going off the top
+        Assert.Equal(24, PipelineA_TooltipPatch.ComputeClampedTooltipOverrideY(
+            startY: 300, mainHeight: 650, barterExtraHeight: 140, safeTop: 20, safeBottom: 720));
+    }
+
+    [Fact]
     public void PatchSignatureValidator_MatchesAllPhase1Stardew1615Signatures()
     {
         IReadOnlyList<PatchTargetDescriptor> descriptors = PatchSignatureValidator.BuildPhase1Descriptors();
@@ -67,6 +83,21 @@ public sealed class PipelineATests
             bool valid = PatchSignatureValidator.TryValidateTarget(desc, out var method, out string? error);
             Assert.True(valid, error ?? $"Failed to resolve {desc.Name}");
             Assert.NotNull(method);
+        }
+
+        // Verify Harmony binds all Phase 1 parameter names (including ref int overrideY on drawHoverText) cleanly.
+        var harmony = new Harmony("test.bilingual.phase1.bind");
+        var warnings = new List<string>();
+        PatchValidationReport report = PatchSignatureValidator.ApplyValidatedPatches(harmony, descriptors, warnings.Add);
+        try
+        {
+            Assert.Equal(11, report.AppliedPatches.Count);
+            Assert.Empty(report.DisabledPatches);
+            Assert.Empty(warnings);
+        }
+        finally
+        {
+            harmony.UnpatchAll(harmony.Id);
         }
     }
 

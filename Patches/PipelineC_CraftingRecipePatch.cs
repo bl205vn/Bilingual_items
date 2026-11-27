@@ -17,7 +17,14 @@ namespace BilingualItems.Patches;
 public static class PipelineC_CraftingRecipePatch
 {
     private const int MaxMemoEntries = 128;
-    private static readonly float[] CompactShrinkSteps = { 0.85f, 0.75f };
+    private static readonly (float Primary, float Secondary)[] CompactShrinkLadder =
+    {
+        (1.00f, 0.85f),
+        (1.00f, 0.75f),
+        (0.90f, 0.75f),
+        (0.84f, 0.72f),
+        (0.78f, 0.68f)
+    };
 
     private readonly record struct IngredientMemoKey(
         string Primary,
@@ -91,12 +98,14 @@ public static class PipelineC_CraftingRecipePatch
         if (measureFn(fullComp).X <= maxWidth)
             return fullComp;
 
-        // Prefer gentle secondary downscaling before resorting to "..." truncation.
-        for (int sIdx = 0; sIdx < CompactShrinkSteps.Length; sIdx++)
+        // Prefer gentle secondary downscaling, then subtle whole-row shrink, before resorting to "..." truncation.
+        for (int sIdx = 0; sIdx < CompactShrinkLadder.Length; sIdx++)
         {
+            (float pScale, float sScale) = CompactShrinkLadder[sIdx];
             var shrunkComp = new StructuredTextComposition(fullComp.FullText, fullComp.Spans)
             {
-                SecondaryScaleFactor = CompactShrinkSteps[sIdx]
+                PrimaryScaleFactor = pScale,
+                SecondaryScaleFactor = sScale
             };
             if (measureFn(shrunkComp).X <= maxWidth)
                 return shrunkComp;
@@ -126,7 +135,12 @@ public static class PipelineC_CraftingRecipePatch
                 continue;
             }
 
-            StructuredTextComposition candidate = StructuredTextComposition.CreateCompact(string.Empty, primary, prefix + "...");
+            StructuredTextComposition baseCandidate = StructuredTextComposition.CreateCompact(string.Empty, primary, prefix + "...");
+            var candidate = new StructuredTextComposition(baseCandidate.FullText, baseCandidate.Spans)
+            {
+                PrimaryScaleFactor = 0.84f,
+                SecondaryScaleFactor = 0.75f
+            };
             if (measureFn(candidate).X <= maxWidth)
             {
                 bestLen = mid;
@@ -145,7 +159,12 @@ public static class PipelineC_CraftingRecipePatch
         if (shortSec.Length == 0)
             return null;
 
-        return StructuredTextComposition.CreateCompact(string.Empty, primary, shortSec + "...");
+        StructuredTextComposition finalBase = StructuredTextComposition.CreateCompact(string.Empty, primary, shortSec + "...");
+        return new StructuredTextComposition(finalBase.FullText, finalBase.Spans)
+        {
+            PrimaryScaleFactor = 0.84f,
+            SecondaryScaleFactor = 0.75f
+        };
     }
 
     public static string? ResolveIngredientSecondary(

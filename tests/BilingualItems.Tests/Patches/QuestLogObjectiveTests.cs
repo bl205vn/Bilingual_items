@@ -211,6 +211,9 @@ public sealed class QuestLogObjectiveTests
         var lq = new LostItemQuest { ItemId = { Value = "(O)789" } };
         Assert.Equal(new[] { "(O)789" }, Optional_QuestLogObjectivePatch.ExtractQuestItemIds(lq));
 
+        var slq = new SecretLostItemQuest { ItemId = { Value = "(O)107" } };
+        Assert.Equal(new[] { "(O)107" }, Optional_QuestLogObjectivePatch.ExtractQuestItemIds(slq));
+
         var order = new SpecialOrder();
         order.preSelectedItems["TargetFish"] = "(O)128";
         order.itemToRemoveOnEnd.Value = "(O)867";
@@ -257,7 +260,7 @@ public sealed class QuestLogObjectiveTests
             shortComp!, maxWidth: 440f, MeasureMonospace);
         Assert.Same(shortComp, shortWrapped);
 
-        // Long SpecialOrder objective ("Bỏ vào thùng chuyển hàng 100 Khoai tây (Potato)." length = 49) wraps cleanly
+        // Long SpecialOrder objective keeps "Khoai tây (Potato)." together cleanly instead of stranding "(Potato)." alone
         StructuredTextComposition? longComp = Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
             "Bỏ vào thùng chuyển hàng 100 Khoai tây.",
             potatoCandidates,
@@ -266,8 +269,8 @@ public sealed class QuestLogObjectiveTests
         StructuredTextComposition longWrapped = Optional_QuestLogObjectivePatch.WrapQuestObjectiveComposition(
             longComp!, maxWidth: 440f, MeasureMonospace);
 
-        Assert.Equal("Bỏ vào thùng chuyển hàng 100 Khoai tây\n(Potato).", longWrapped.FullText);
-        int secStart = "Bỏ vào thùng chuyển hàng 100 Khoai tây\n".Length;
+        Assert.Equal("Bỏ vào thùng chuyển hàng 100\nKhoai tây (Potato).", longWrapped.FullText);
+        int secStart = "Bỏ vào thùng chuyển hàng 100\nKhoai tây ".Length;
         Assert.Equal(FontRole.Primary, longWrapped.GetRoleAt(0));
         Assert.Equal(FontRole.Primary, longWrapped.GetRoleAt(secStart - 1));
         Assert.Equal(FontRole.Secondary, longWrapped.GetRoleAt(secStart));

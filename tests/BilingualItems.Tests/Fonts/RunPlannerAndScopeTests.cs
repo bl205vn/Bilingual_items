@@ -334,4 +334,39 @@ public sealed class RunPlannerAndScopeTests
         Assert.Equal(60f, plan.VisualHeight, precision: 2);
         Assert.True(plan.VisualHeight <= 66f);
     }
+
+    [Fact]
+    public void Planner_AppliesPrimaryScaleFactor_AndSecondaryScaleWhenFallingBackToPrimaryHandle()
+    {
+        BilingualRunPlanner.ClearCache();
+        BilingualStringTracker.Clear();
+
+        var primary = new MockFontHandle("Primary", 40, 10f, "ABXY()", new FontOpticalMetrics(4f, 32f));
+        var comp = StructuredTextComposition.CreateTwoLine("AB", FontRole.Primary, "XY", FontRole.Secondary);
+        var scaled = new StructuredTextComposition(comp.FullText, comp.Spans)
+        {
+            PrimaryScaleFactor = 0.80f,
+            SecondaryScaleFactor = 0.70f,
+            InterLinePadOverride = 0f
+        };
+
+        TextRunPlan? plan = BilingualRunPlanner.PlanComposition(scaled, primary, secondaryHandle: null, secondaryScale: 1f);
+        Assert.NotNull(plan);
+        Assert.Equal(2, plan!.Runs.Count);
+        Assert.Equal(0.80f, plan.Runs[0].ScaleMultiplier, precision: 3);
+        Assert.Equal(0.70f, plan.Runs[1].ScaleMultiplier, precision: 3);
+        Assert.Equal(16f, plan.TotalSize.X, precision: 2); // 2 * 10 * 0.80 = 16
+
+        // Different PrimaryScaleFactor produces a distinct cached plan
+        var scaledOther = new StructuredTextComposition(comp.FullText, comp.Spans)
+        {
+            PrimaryScaleFactor = 0.90f,
+            SecondaryScaleFactor = 0.70f,
+            InterLinePadOverride = 0f
+        };
+        TextRunPlan? otherPlan = BilingualRunPlanner.PlanComposition(scaledOther, primary, secondaryHandle: null, secondaryScale: 1f);
+        Assert.NotNull(otherPlan);
+        Assert.NotSame(plan, otherPlan);
+        Assert.Equal(0.90f, otherPlan!.Runs[0].ScaleMultiplier, precision: 3);
+    }
 }

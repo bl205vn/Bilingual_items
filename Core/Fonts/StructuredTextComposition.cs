@@ -20,8 +20,14 @@ public sealed class StructuredTextComposition
     /// <summary>Optional override for optical inter-line padding when planning multi-line text.</summary>
     public float? InterLinePadOverride { get; init; }
 
+    /// <summary>Optional multiplier applied on top of primary font scale.</summary>
+    public float PrimaryScaleFactor { get; init; } = 1f;
+
     /// <summary>Optional multiplier applied on top of resolved secondary font scale.</summary>
     public float SecondaryScaleFactor { get; init; } = 1f;
+
+    /// <summary>Optional character ranges treated as unbreakable phrase tokens during word-wrapping.</summary>
+    public IReadOnlyList<(int Start, int Length)>? AtomicPhraseRanges { get; init; }
 
     public StructuredTextComposition(string fullText, IReadOnlyList<RoleSpan> spans)
     {

@@ -25,6 +25,21 @@ public static class PipelineC_CarpenterMenuPatch
     public const float CompactTwoLineFallbackSecondaryScale = 0.72f;
     private const int MaxMemoEntries = 128;
 
+    private readonly record struct TwoLineRung(
+        float PrimaryScale,
+        float SecondaryScale,
+        float DrawOffsetY,
+        float InterLinePad);
+
+    private static readonly TwoLineRung[] TwoLineLadder =
+    {
+        new(1.00f, CompactTwoLineSecondaryScale, CompactTwoLineOffsetY, CompactTwoLineInterLinePad),
+        new(1.00f, CompactTwoLineFallbackSecondaryScale, CompactTwoLineOffsetY, 1f),
+        new(0.90f, 0.72f, -12f, 1f),
+        new(0.82f, 0.68f, -10f, 0f),
+        new(0.74f, 0.64f, -8f, 0f)
+    };
+
     private readonly record struct CarpenterMemoKey(
         string Primary,
         string Secondary,
@@ -102,8 +117,16 @@ public static class PipelineC_CarpenterMenuPatch
                     return new Vector2(widthFn(c.FullText), 32f);
 
                 string[] parts = c.FullText.Split('\n');
-                float lineWidth = Math.Max(widthFn(parts[0]), parts.Length > 1 ? widthFn(parts[1]) : 0f);
-                float lineHeight = measuredTwoLineHeight * (c.SecondaryScaleFactor < 1f ? Math.Max(0.65f, c.SecondaryScaleFactor / CompactTwoLineSecondaryScale) : 1f);
+                float pScale = c.PrimaryScaleFactor;
+                float sScale = c.SecondaryScaleFactor;
+                float w0 = widthFn(parts[0]) * (parts.Length > 0 && c.GetRoleAt(0) == FontRole.Secondary ? sScale : pScale);
+                float w1 = parts.Length > 1
+                    ? widthFn(parts[1]) * (c.GetRoleAt(parts[0].Length + 1) == FontRole.Secondary ? sScale : pScale)
+                    : 0f;
+                float lineWidth = Math.Max(w0, w1);
+                float baseSum = 1f + CompactTwoLineSecondaryScale;
+                float scaledSum = c.PrimaryScaleFactor + c.SecondaryScaleFactor;
+                float lineHeight = measuredTwoLineHeight * Math.Max(0.84f, scaledSum / baseSum);
                 return new Vector2(lineWidth, lineHeight);
             },
             maxRowHeight,
@@ -140,31 +163,40 @@ public static class PipelineC_CarpenterMenuPatch
             return fullCompact;
 
         // Step B: Compact 2-line layout respecting SecondaryFirst inside the 68px row pitch.
-        StructuredTextComposition? twoLine = TryBuildCompactTwoLine(
-            primary,
-            secondary,
-            secondaryFirst,
-            CompactTwoLineSecondaryScale,
-            measureFn,
-            maxRowHeight,
-            maxWidth,
-            out bool heightExceeded);
-
-        if (twoLine == null && heightExceeded)
+        // Pass 1: Prefer unclipped full 2-line across progressive scale rungs.
+        for (int i = 0; i < TwoLineLadder.Length; i++)
         {
-            twoLine = TryBuildCompactTwoLine(
+            TwoLineRung rung = TwoLineLadder[i];
+            StructuredTextComposition candidate = CreateCompactTwoLineComposition(
                 primary,
                 secondary,
                 secondaryFirst,
-                CompactTwoLineFallbackSecondaryScale,
-                measureFn,
-                maxRowHeight,
-                maxWidth,
-                out _);
+                rung.PrimaryScale,
+                rung.SecondaryScale,
+                rung.DrawOffsetY,
+                rung.InterLinePad);
+
+            Vector2 size = measureFn(candidate);
+            if (size.Y <= maxRowHeight && size.X <= maxWidth)
+                return candidate;
         }
 
-        if (twoLine != null)
-            return twoLine;
+        // Pass 2: If ultra-long names still exceed maxWidth at every rung whose height fits,
+        // clamp only the secondary line on the tightest height-fitting rung so secondary is never dropped.
+        for (int i = 0; i < TwoLineLadder.Length; i++)
+        {
+            StructuredTextComposition? clampedTwoLine = TryBuildCompactTwoLine(
+                primary,
+                secondary,
+                secondaryFirst,
+                TwoLineLadder[i],
+                measureFn,
+                maxRowHeight,
+                maxWidth);
+
+            if (clampedTwoLine != null)
+                return clampedTwoLine;
+        }
 
         // Step C: Fallback to width-clamped 1-line compact if 2-line still cannot fit height/width.
         StructuredTextComposition? compact = PipelineC_CraftingRecipePatch.BuildClampedCompactComposition(
@@ -185,7 +217,10 @@ public static class PipelineC_CarpenterMenuPatch
         string primary,
         string secondary,
         bool secondaryFirst,
-        float secondaryScaleFactor)
+        float primaryScaleFactor,
+        float secondaryScaleFactor,
+        float drawOffsetY,
+        float interLinePad)
     {
         StructuredTextComposition baseComp = secondaryFirst
             ? StructuredTextComposition.CreateTwoLine(secondary, FontRole.Secondary, primary, FontRole.Primary)
@@ -193,8 +228,9 @@ public static class PipelineC_CarpenterMenuPatch
 
         return new StructuredTextComposition(baseComp.FullText, baseComp.Spans)
         {
-            DrawOffsetY = CompactTwoLineOffsetY,
-            InterLinePadOverride = CompactTwoLineInterLinePad,
+            DrawOffsetY = drawOffsetY,
+            InterLinePadOverride = interLinePad,
+            PrimaryScaleFactor = primaryScaleFactor,
             SecondaryScaleFactor = secondaryScaleFactor
         };
     }
@@ -203,26 +239,14 @@ public static class PipelineC_CarpenterMenuPatch
         string primary,
         string secondary,
         bool secondaryFirst,
-        float secondaryScaleFactor,
+        TwoLineRung rung,
         Func<StructuredTextComposition, Vector2> measureFn,
         float maxRowHeight,
-        float maxWidth,
-        out bool heightExceeded)
+        float maxWidth)
     {
-        heightExceeded = false;
-        StructuredTextComposition twoLine = CreateCompactTwoLineComposition(primary, secondary, secondaryFirst, secondaryScaleFactor);
-        Vector2 twoLineSize = measureFn(twoLine);
-        if (twoLineSize.Y > maxRowHeight)
-        {
-            heightExceeded = true;
-            return null;
-        }
-
-        if (twoLineSize.X <= maxWidth)
-            return twoLine;
-
-        // If primary line alone already overflows width, 2-line clamping secondary won't fix primary width.
-        StructuredTextComposition primaryOnlyCheck = CreateCompactTwoLineComposition(primary, ".", secondaryFirst, secondaryScaleFactor);
+        // If primary line alone already overflows height/width, clamping secondary won't fix primary width.
+        StructuredTextComposition primaryOnlyCheck = CreateCompactTwoLineComposition(
+            primary, ".", secondaryFirst, rung.PrimaryScale, rung.SecondaryScale, rung.DrawOffsetY, rung.InterLinePad);
         Vector2 primaryCheckSize = measureFn(primaryOnlyCheck);
         if (primaryCheckSize.Y > maxRowHeight || primaryCheckSize.X > maxWidth)
             return null;
@@ -250,7 +274,8 @@ public static class PipelineC_CarpenterMenuPatch
                 continue;
             }
 
-            StructuredTextComposition candidate = CreateCompactTwoLineComposition(primary, prefix + "...", secondaryFirst, secondaryScaleFactor);
+            StructuredTextComposition candidate = CreateCompactTwoLineComposition(
+                primary, prefix + "...", secondaryFirst, rung.PrimaryScale, rung.SecondaryScale, rung.DrawOffsetY, rung.InterLinePad);
             Vector2 candSize = measureFn(candidate);
             if (candSize.Y <= maxRowHeight && candSize.X <= maxWidth)
             {
@@ -270,7 +295,8 @@ public static class PipelineC_CarpenterMenuPatch
         if (clampedSec.Length == 0)
             return null;
 
-        StructuredTextComposition finalComp = CreateCompactTwoLineComposition(primary, clampedSec + "...", secondaryFirst, secondaryScaleFactor);
+        StructuredTextComposition finalComp = CreateCompactTwoLineComposition(
+            primary, clampedSec + "...", secondaryFirst, rung.PrimaryScale, rung.SecondaryScale, rung.DrawOffsetY, rung.InterLinePad);
         Vector2 finalSize = measureFn(finalComp);
         return finalSize.X <= maxWidth && finalSize.Y <= maxRowHeight ? finalComp : null;
     }

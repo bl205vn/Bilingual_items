@@ -3,8 +3,14 @@ using System.Text.RegularExpressions;
 using BilingualItems.Core.Fonts;
 using BilingualItems.Core.Resolution;
 using BilingualItems.Core.Sources;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using StardewValley;
 using StardewValley.BellsAndWhistles;
+using StardewValley.Enchantments;
+using StardewValley.ItemTypeDefinitions;
+using StardewValley.Objects;
+using StardewValley.Tools;
 
 namespace BilingualItems.Patches;
 
@@ -297,13 +303,252 @@ public static class PipelineA_TooltipPatch
         }
     }
 
+    public static int ComputeClampedTooltipOverrideY(
+        int startY,
+        int mainHeight,
+        int barterExtraHeight,
+        int safeTop,
+        int safeBottom)
+    {
+        if (barterExtraHeight <= 0 || startY + mainHeight + barterExtraHeight <= safeBottom)
+            return -1;
+
+        return Math.Max(safeTop + 4, safeBottom - mainHeight - barterExtraHeight);
+    }
+
+    private static void TryAdjustBarterOverrideY(
+        StringBuilder? text,
+        SpriteFont? font,
+        int xOffset,
+        int yOffset,
+        int moneyAmountToDisplayAtBottom,
+        string? boldTitleText,
+        int healAmountToDisplay,
+        string[]? buffIconsToDisplay,
+        Item? hoveredItem,
+        int currencySymbol,
+        string? extraItemToShowIndex,
+        int extraItemToShowAmount,
+        int overrideX,
+        ref int overrideY,
+        CraftingRecipe? craftingIngredients,
+        IList<Item>? additionalCraftMaterials,
+        int boxHeightOverride)
+    {
+        if (overrideY != -1 || font == null || text == null || text.Length == 0 || string.IsNullOrWhiteSpace(extraItemToShowIndex))
+            return;
+
+        try
+        {
+            StringBuilder effectiveText = text;
+            if (hoveredItem != null && craftingIngredients != null &&
+                string.Equals(hoveredItem.getDescription(), text.ToString(), StringComparison.Ordinal))
+            {
+                effectiveText = new StringBuilder(" ");
+            }
+
+            int effectiveMoney = moneyAmountToDisplayAtBottom;
+            if (effectiveMoney <= -1 && currencySymbol == 0 && hoveredItem != null &&
+                Game1.player?.stats != null && Game1.player.stats.Get("Book_PriceCatalogue") != 0 &&
+                hoveredItem is not Furniture && hoveredItem.CanBeLostOnDeath() &&
+                hoveredItem is not Clothing && hoveredItem is not Wallpaper &&
+                (hoveredItem is not StardewValley.Object objPrice || !objPrice.bigCraftable.Value) &&
+                hoveredItem.sellToStorePrice(-1L) > 0)
+            {
+                effectiveMoney = hoveredItem.sellToStorePrice(-1L) * hoveredItem.Stack;
+            }
+
+            string? effectiveBoldTitle = string.IsNullOrEmpty(boldTitleText) ? null : boldTitleText;
+
+            Vector2 textSize = font.MeasureString(effectiveText);
+            Vector2 boldSize = effectiveBoldTitle != null && Game1.dialogueFont != null
+                ? Game1.dialogueFont.MeasureString(effectiveBoldTitle)
+                : Vector2.Zero;
+
+            int width = Math.Max(
+                healAmountToDisplay != -1 ? (int)font.MeasureString(healAmountToDisplay + "+ Energy" + 32).X : 0,
+                Math.Max((int)textSize.X, effectiveBoldTitle != null ? (int)boldSize.X : 0)) + 32;
+
+            int height = Math.Max(
+                60,
+                (int)textSize.Y + 32 +
+                (int)(effectiveMoney > -1 ? Math.Max(font.MeasureString(effectiveMoney.ToString()).Y + 4f, 44f) : 0f) +
+                (int)(effectiveBoldTitle != null ? boldSize.Y + 16f : 0f));
+
+            ParsedItemData? sizeItemData = ItemRegistry.GetDataOrErrorItem("(O)" + extraItemToShowIndex);
+            if (sizeItemData != null && !string.IsNullOrEmpty(sizeItemData.DisplayName) && Game1.content != null)
+            {
+                string objName = extraItemToShowAmount > 1 ? SafeLexiconMakePlural(sizeItemData.DisplayName) : sizeItemData.DisplayName;
+                string sizeReq = Game1.content.LoadString("Strings\\UI:ItemHover_Requirements", extraItemToShowAmount, objName);
+                int spriteWidth = sizeItemData.GetSourceRect().Width * 2 * 4;
+                width = Math.Max(width, spriteWidth + (int)font.MeasureString(sizeReq).X);
+            }
+
+            if (buffIconsToDisplay != null)
+            {
+                foreach (string s in buffIconsToDisplay)
+                {
+                    if (!string.Equals(s, "0", StringComparison.Ordinal) && s.Length > 0)
+                        height += 39;
+                }
+                height += 4;
+            }
+
+            if (craftingIngredients != null && Game1.options?.showAdvancedCraftingInformation == true &&
+                craftingIngredients.getCraftCountText() != null)
+            {
+                height += (int)font.MeasureString("T").Y + 2;
+            }
+
+            if (hoveredItem != null)
+            {
+                if (hoveredItem is FishingRod)
+                {
+                    if (hoveredItem.attachmentSlots() == 1)
+                        height += 68;
+                    else if (hoveredItem.attachmentSlots() > 1)
+                        height += 144;
+                }
+                else
+                {
+                    height += 68 * hoveredItem.attachmentSlots();
+                }
+
+                string categoryName = hoveredItem.getCategoryName();
+                if (categoryName.Length > 0)
+                {
+                    width = Math.Max(width, (int)font.MeasureString(categoryName).X + 32);
+                    height += (int)font.MeasureString("T").Y;
+                }
+
+                const int maxStat = 9999;
+                const int buffer = 92;
+                Point extraSpace = hoveredItem.getExtraSpaceNeededForTooltipSpecialIcons(
+                    font, width, buffer, height, effectiveText, effectiveBoldTitle, effectiveMoney);
+                if (extraSpace.X != 0) width = extraSpace.X;
+                if (extraSpace.Y != 0) height = extraSpace.Y;
+
+                if (hoveredItem is MeleeWeapon weapon)
+                {
+                    if (weapon.GetTotalForgeLevels() > 0)
+                        height += (int)font.MeasureString("T").Y;
+                    if (weapon.GetEnchantmentLevel<GalaxySoulEnchantment>() > 0)
+                        height += (int)font.MeasureString("T").Y;
+                }
+                else if (hoveredItem is StardewValley.Object obj && obj.Edibility != -300 && obj.Edibility != 0)
+                {
+                    int healCheck = obj.staminaRecoveredOnConsumption();
+                    height = healCheck == -1
+                        ? height + 40
+                        : height + 40 * ((healCheck <= 0 || obj.healthRecoveredOnConsumption() <= 0) ? 1 : 2);
+                    if (Game1.content?.GetCurrentLanguage() == LocalizedContentManager.LanguageCode.zh &&
+                        Game1.options?.useChineseSmoothFont == true)
+                    {
+                        height += 16;
+                    }
+
+                    if (Game1.content != null)
+                    {
+                        width = (int)Math.Max(
+                            width,
+                            Math.Max(
+                                font.MeasureString(Game1.content.LoadString("Strings\\UI:ItemHover_Energy", maxStat)).X + buffer,
+                                font.MeasureString(Game1.content.LoadString("Strings\\UI:ItemHover_Health", maxStat)).X + buffer));
+                    }
+                }
+
+                if (buffIconsToDisplay != null && Game1.content != null)
+                {
+                    for (int j = 0; j < buffIconsToDisplay.Length; j++)
+                    {
+                        if (!string.Equals(buffIconsToDisplay[j], "0", StringComparison.Ordinal) && j <= 12)
+                        {
+                            width = (int)Math.Max(
+                                width,
+                                font.MeasureString(Game1.content.LoadString("Strings\\UI:ItemHover_Buff" + j, maxStat)).X + buffer);
+                        }
+                    }
+                }
+            }
+
+            if (craftingIngredients != null && effectiveBoldTitle != null && Game1.dialogueFont != null && Game1.smallFont != null)
+            {
+                Vector2 smallTextSize = Vector2.Zero;
+                if (Game1.options?.showAdvancedCraftingInformation == true)
+                {
+                    int craftableCount = craftingIngredients.getCraftableCount(additionalCraftMaterials);
+                    if (craftableCount > 1)
+                        smallTextSize = Game1.smallFont.MeasureString(" (" + craftableCount + ")");
+                }
+
+                width = (int)Math.Max(Game1.dialogueFont.MeasureString(effectiveBoldTitle).X + smallTextSize.X + 12f, 384f);
+                height += craftingIngredients.getDescriptionHeight(width + 4 - 8) - 32;
+                if (hoveredItem != null && string.Equals(hoveredItem.getDescription(), effectiveText.ToString(), StringComparison.Ordinal))
+                    height -= (int)font.MeasureString(effectiveText.ToString()).Y;
+                if (Game1.content?.GetCurrentLanguage() == LocalizedContentManager.LanguageCode.zh)
+                    height += 8;
+            }
+
+            int mainHeight = boxHeightOverride != -1 ? boxHeightOverride : height;
+
+            int minBarterBoxHeight = 96;
+            ParsedItemData? drawItemData = ItemRegistry.GetDataOrErrorItem(extraItemToShowIndex);
+            if (drawItemData != null && Game1.content != null)
+            {
+                string requirement2 = Game1.content.LoadString("Strings\\UI:ItemHover_Requirements", extraItemToShowAmount, drawItemData.DisplayName);
+                minBarterBoxHeight = (int)Math.Max(font.MeasureString(requirement2).Y + 21f, 96f);
+            }
+
+            int extraY = 0;
+            if (effectiveMoney > -1 &&
+                ((buffIconsToDisplay != null && buffIconsToDisplay.Length > 1) || healAmountToDisplay > 0 || craftingIngredients != null))
+            {
+                extraY = 8;
+            }
+
+            int gap = (effectiveMoney == -1 ? 8 : extraY) + 4;
+            int barterExtraHeight = gap + minBarterBoxHeight + 12;
+
+            Rectangle safeArea = Utility.getSafeArea();
+            int startX = overrideX != -1 ? overrideX : Game1.getOldMouseX() + 32 + xOffset;
+            int rightEdgeShiftY = startX + width > safeArea.Right ? 16 : 0;
+            int startY = Game1.getOldMouseY() + 32 + yOffset + rightEdgeShiftY;
+
+            int clampedFinalY = ComputeClampedTooltipOverrideY(startY, mainHeight, barterExtraHeight, safeArea.Top, safeArea.Bottom);
+            if (clampedFinalY != -1)
+            {
+                int targetOverrideY = clampedFinalY - rightEdgeShiftY;
+                if (targetOverrideY == -1)
+                    targetOverrideY = 0;
+                overrideY = targetOverrideY;
+            }
+        }
+        catch
+        {
+            // Never disrupt tooltip rendering if vanilla/mod item metadata throws while probing height.
+        }
+    }
+
     internal static class DrawHoverTextStringBuilderPatch
     {
         public static void Prefix(
             StringBuilder? text,
+            SpriteFont? font,
+            int xOffset,
+            int yOffset,
+            int moneyAmountToDisplayAtBottom,
             string? boldTitleText,
+            int healAmountToDisplay,
+            string[]? buffIconsToDisplay,
+            Item? hoveredItem,
+            int currencySymbol,
             string? extraItemToShowIndex,
             int extraItemToShowAmount,
+            int overrideX,
+            ref int overrideY,
+            CraftingRecipe? craftingIngredients,
+            IList<Item>? additional_craft_materials,
+            int boxHeightOverride,
             out IDisposable? __state)
         {
             __state = null;
@@ -316,7 +561,27 @@ public static class PipelineA_TooltipPatch
 
             __state = BilingualRenderScope.Begin();
             if (hasBarter)
+            {
                 RegisterBarterSubstitutionsIfNeeded(extraItemToShowIndex, extraItemToShowAmount);
+                TryAdjustBarterOverrideY(
+                    text,
+                    font,
+                    xOffset,
+                    yOffset,
+                    moneyAmountToDisplayAtBottom,
+                    boldTitleText,
+                    healAmountToDisplay,
+                    buffIconsToDisplay,
+                    hoveredItem,
+                    currencySymbol,
+                    extraItemToShowIndex,
+                    extraItemToShowAmount,
+                    overrideX,
+                    ref overrideY,
+                    craftingIngredients,
+                    additional_craft_materials,
+                    boxHeightOverride);
+            }
         }
 
         public static void Postfix(IDisposable? __state) => __state?.Dispose();

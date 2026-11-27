@@ -165,11 +165,33 @@ public sealed class PipelineC_DirectDrawTests
         Assert.Equal(0.75f, shrunk.SecondaryScaleFactor);
         Assert.DoesNotContain("...", shrunk.FullText);
 
-        // If maxWidth is tighter (e.g. 140), scale 0.75 still overflows (80 + 105 = 185 > 140), so ellipsis fallback kicks in cleanly.
+        // If maxWidth is tighter (e.g. 140), even whole-row 0.78/0.68 overflows (80*0.78 + 140*0.68 = 157.6 > 140) -> ellipsis fallback kicks in cleanly.
         StructuredTextComposition? clamped = PipelineC_CraftingRecipePatch.BuildClampedCompactComposition(
             "Parsnip", "Sweet Potato", maxWidth: 140f, MeasureScaled, hideDuplicates: true);
         Assert.NotNull(clamped);
         Assert.EndsWith("...)", clamped!.FullText);
+
+        // Whole-row scaling test for CraftingRecipe 36px rows:
+        // "Parsnip " (80) + "(Sweet Potato)" (140) -> at (0.78, 0.68) = 62.4 + 95.2 = 157.6 <= 165 -> fits FULL without "..."!
+        static Vector2 MeasureBothScaled(StructuredTextComposition c)
+        {
+            float width = 0f;
+            for (int i = 0; i < c.FullText.Length; i++)
+            {
+                float charW = c.GetRoleAt(i) == FontRole.Secondary
+                    ? 10f * c.SecondaryScaleFactor
+                    : 10f * c.PrimaryScaleFactor;
+                width += charW;
+            }
+            return new Vector2(width, 24f * c.PrimaryScaleFactor);
+        }
+
+        StructuredTextComposition? wholeRowScaled = PipelineC_CraftingRecipePatch.BuildClampedCompactComposition(
+            "Parsnip", "Sweet Potato", maxWidth: 165f, MeasureBothScaled, hideDuplicates: true);
+        Assert.NotNull(wholeRowScaled);
+        Assert.Equal("Parsnip (Sweet Potato)", wholeRowScaled!.FullText);
+        Assert.True(wholeRowScaled.PrimaryScaleFactor < 1f);
+        Assert.DoesNotContain("...", wholeRowScaled.FullText);
     }
 
     [Theory]
@@ -316,6 +338,62 @@ public sealed class PipelineC_DirectDrawTests
             c => new Vector2(100f, 70f),
             maxRowHeight: 66f,
             maxWidth: 300f));
+
+        // Tall Kou.ViethoaSV dialogueFont regression (Image 1: Slime Hutch):
+        // When InkBottom = 42px (accents like Tinh luyện / Iridium), 1.0x two-line exceeds 66px, so progressive
+        // ladder downscales both lines slightly to fit inside 66px height & 300px width WITHOUT "..." and WITHOUT dropping secondary!
+        static Vector2 MeasureTallViDialogue(StructuredTextComposition c)
+        {
+            string[] lines = c.FullText.Split('\n');
+            float maxW = 0f;
+            int off = 0;
+            float visualBottom = 0f;
+            float y = 0f;
+            for (int li = 0; li < lines.Length; li++)
+            {
+                string line = lines[li];
+                float w = 0f;
+                float maxScale = 0f;
+                for (int ci = 0; ci < line.Length; ci++)
+                {
+                    float sc = c.GetRoleAt(off + ci) == FontRole.Secondary ? c.SecondaryScaleFactor : c.PrimaryScaleFactor;
+                    w += 13f * sc;
+                    if (sc > maxScale) maxScale = sc;
+                }
+                if (w > maxW) maxW = w;
+                float inkBottom = 42f * maxScale;
+                visualBottom = y + inkBottom;
+                y += MathF.Ceiling(inkBottom + (c.InterLinePadOverride ?? 2f));
+                off += line.Length + 1;
+            }
+            return new Vector2(maxW, visualBottom);
+        }
+
+        StructuredTextComposition? quartz = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+            "Thạch anh Tinh luyện",
+            "Refined Quartz",
+            secondaryFirst: false,
+            hideDuplicates: true,
+            MeasureTallViDialogue,
+            maxRowHeight: 66f,
+            maxWidth: 300f);
+        Assert.NotNull(quartz);
+        Assert.Equal("Thạch anh Tinh luyện\nRefined Quartz", quartz!.FullText);
+        Assert.True(quartz.PrimaryScaleFactor < 1f);
+        Assert.DoesNotContain("...", quartz.FullText);
+
+        StructuredTextComposition? iridium = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+            "Thỏi Iridium",
+            "Iridium Bar",
+            secondaryFirst: false,
+            hideDuplicates: true,
+            MeasureTallViDialogue,
+            maxRowHeight: 66f,
+            maxWidth: 300f);
+        Assert.NotNull(iridium);
+        Assert.Equal("Thỏi Iridium\nIridium Bar", iridium!.FullText);
+        Assert.True(iridium.PrimaryScaleFactor < 1f);
+        Assert.DoesNotContain("...", iridium.FullText);
     }
 
     [Fact]
