@@ -114,7 +114,11 @@ public static class PipelineB_MuseumGeodeStoragePatch
             typeof(SpriteTextDrawStringPatch), HasPrefix: true, HasPostfix: false, HasFinalizer: false)
     };
 
-    public static StructuredTextComposition? BuildCompactTitleSubstitution(string primary, string? secondary, bool hideDuplicates)
+    public static StructuredTextComposition? BuildCompactTitleSubstitution(
+        string primary,
+        string? secondary,
+        bool hideDuplicates,
+        bool secondaryFirst = false)
     {
         if (string.IsNullOrWhiteSpace(primary) || string.IsNullOrWhiteSpace(secondary))
             return null;
@@ -124,7 +128,9 @@ public static class PipelineB_MuseumGeodeStoragePatch
         if (hideDuplicates && ItemNameResolver.AreEquivalentNames(trimmedPrimary, trimmedSecondary))
             return null;
 
-        return StructuredTextComposition.CreateCompact(string.Empty, trimmedPrimary, trimmedSecondary);
+        return secondaryFirst
+            ? StructuredTextComposition.CreateTwoLine(trimmedSecondary, FontRole.Secondary, trimmedPrimary, FontRole.Primary)
+            : StructuredTextComposition.CreateTwoLine(trimmedPrimary, FontRole.Primary, trimmedSecondary, FontRole.Secondary);
     }
 
     public static StructuredTextComposition? BuildMuseumPlaqueComposition(string primary, string? secondary, bool hideDuplicates)
@@ -153,7 +159,8 @@ public static class PipelineB_MuseumGeodeStoragePatch
         string? hoverText,
         string? itemDisplayName,
         string? secondaryName,
-        bool hideDuplicates)
+        bool hideDuplicates,
+        bool secondaryFirst = false)
     {
         if (string.IsNullOrEmpty(hoverText) || string.IsNullOrWhiteSpace(itemDisplayName) || string.IsNullOrWhiteSpace(secondaryName))
             return null;
@@ -164,7 +171,11 @@ public static class PipelineB_MuseumGeodeStoragePatch
             return null;
 
         if (string.Equals(hoverText.Trim(), trimmedItem, StringComparison.Ordinal))
-            return StructuredTextComposition.CreateCompact(string.Empty, trimmedItem, trimmedSecondary);
+        {
+            return secondaryFirst
+                ? StructuredTextComposition.CreateTwoLine(trimmedSecondary, FontRole.Secondary, trimmedItem, FontRole.Primary)
+                : StructuredTextComposition.CreateTwoLine(trimmedItem, FontRole.Primary, trimmedSecondary, FontRole.Secondary);
+        }
 
         int matchIndex = hoverText.IndexOf(trimmedItem, StringComparison.Ordinal);
         if (matchIndex < 0)
@@ -172,8 +183,33 @@ public static class PipelineB_MuseumGeodeStoragePatch
         if (matchIndex < 0)
             return null;
 
-        string prefix = hoverText[..(matchIndex + trimmedItem.Length)];
-        string suffix = hoverText[(matchIndex + trimmedItem.Length)..];
+        int afterMatch = matchIndex + trimmedItem.Length;
+        string suffix = hoverText[afterMatch..];
+
+        // Multi-line hover box starting with item title line followed by description lines -> vertical 2-line title header without parens
+        if (matchIndex == 0 && (suffix.StartsWith('\n') || suffix.StartsWith('\r')))
+        {
+            string line1 = secondaryFirst ? trimmedSecondary : trimmedItem;
+            FontRole role1 = secondaryFirst ? FontRole.Secondary : FontRole.Primary;
+            string line2 = secondaryFirst ? trimmedItem : trimmedSecondary;
+            FontRole role2 = secondaryFirst ? FontRole.Primary : FontRole.Secondary;
+
+            string fullHeaderAndBody = string.Concat(line1, "\n", line2, suffix);
+            int line2Start = line1.Length + 1;
+            int suffixStart = line2Start + line2.Length;
+
+            var titleBodySpans = new List<RoleSpan>(3)
+            {
+                new(0, line1.Length, role1),
+                new(line2Start, line2.Length, role2)
+            };
+            if (suffix.Length > 0)
+                titleBodySpans.Add(new(suffixStart, suffix.Length, FontRole.Primary));
+
+            return new StructuredTextComposition(fullHeaderAndBody, titleBodySpans);
+        }
+
+        string prefix = hoverText[..afterMatch];
         string secChunk = $"({trimmedSecondary})";
         string fullText = $"{prefix} {secChunk}{suffix}";
 
@@ -356,34 +392,34 @@ public static class PipelineB_MuseumGeodeStoragePatch
         if (pair == null || string.IsNullOrWhiteSpace(pair.Secondary))
             return;
 
-        StructuredTextComposition? displayComp = BuildCompactTitleSubstitution(item.DisplayName, pair.Secondary, cfg.HideDuplicateNames);
+        StructuredTextComposition? displayComp = BuildCompactTitleSubstitution(item.DisplayName, pair.Secondary, cfg.HideDuplicateNames, cfg.SecondaryFirst);
         if (displayComp != null)
             BilingualRenderScope.RegisterScopedSubstitution(item.DisplayName, displayComp);
 
         if (!string.Equals(pair.Primary, item.DisplayName, StringComparison.Ordinal))
         {
-            StructuredTextComposition? primaryComp = BuildCompactTitleSubstitution(pair.Primary, pair.Secondary, cfg.HideDuplicateNames);
+            StructuredTextComposition? primaryComp = BuildCompactTitleSubstitution(pair.Primary, pair.Secondary, cfg.HideDuplicateNames, cfg.SecondaryFirst);
             if (primaryComp != null)
                 BilingualRenderScope.RegisterScopedSubstitution(pair.Primary, primaryComp);
         }
 
         if (!string.IsNullOrWhiteSpace(extraTitle) && MatchesItemTitle(extraTitle, item.DisplayName))
         {
-            StructuredTextComposition? extraComp = BuildHoverTextSubstitution(extraTitle, item.DisplayName, pair.Secondary, cfg.HideDuplicateNames);
+            StructuredTextComposition? extraComp = BuildHoverTextSubstitution(extraTitle, item.DisplayName, pair.Secondary, cfg.HideDuplicateNames, cfg.SecondaryFirst);
             if (extraComp != null)
                 BilingualRenderScope.RegisterScopedSubstitution(extraTitle, extraComp);
         }
 
         if (!string.IsNullOrEmpty(hoverText))
         {
-            StructuredTextComposition? hoverComp = BuildHoverTextSubstitution(hoverText, item.DisplayName, pair.Secondary, cfg.HideDuplicateNames);
+            StructuredTextComposition? hoverComp = BuildHoverTextSubstitution(hoverText, item.DisplayName, pair.Secondary, cfg.HideDuplicateNames, cfg.SecondaryFirst);
             if (hoverComp != null)
                 BilingualRenderScope.RegisterScopedSubstitution(hoverText, hoverComp);
         }
 
         if (!string.IsNullOrEmpty(extraHoverText) && !string.Equals(extraHoverText, hoverText, StringComparison.Ordinal))
         {
-            StructuredTextComposition? extraHoverComp = BuildHoverTextSubstitution(extraHoverText, item.DisplayName, pair.Secondary, cfg.HideDuplicateNames);
+            StructuredTextComposition? extraHoverComp = BuildHoverTextSubstitution(extraHoverText, item.DisplayName, pair.Secondary, cfg.HideDuplicateNames, cfg.SecondaryFirst);
             if (extraHoverComp != null)
                 BilingualRenderScope.RegisterScopedSubstitution(extraHoverText, extraHoverComp);
         }

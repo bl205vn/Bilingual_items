@@ -42,7 +42,7 @@ public sealed class PipelineATests
         StructuredTextComposition? vi = PipelineA_TooltipPatch.BuildBarterComposition(
             "Yêu cầu 1\nCà-rốt Hang", "Cà-rốt Hang", "Cave Carrot");
         Assert.NotNull(vi);
-        Assert.Equal("Yêu cầu 1\nCà-rốt Hang\n(Cave Carrot)", vi!.FullText);
+        Assert.Equal("Yêu cầu 1\nCà-rốt Hang\nCave Carrot", vi!.FullText);
         Assert.Equal(-4f, vi.DrawOffsetY);
         Assert.Equal(3f, vi.InterLinePadOverride);
         Assert.Equal(12f, vi.ExtraBottomPadding);

@@ -122,7 +122,7 @@ public sealed class PipelineB_CollectionsJunimoTests
     [Fact]
     public void TryBuildJunimoIngredientComposition_EnforcesSpoilerLocksAndCompactFormat()
     {
-        // Normal readable bundle ingredient
+        // Normal readable bundle ingredient -> vertical 2-line without parens
         StructuredTextComposition? comp = PipelineB_JunimoNotePatch.TryBuildJunimoIngredientComposition(
             "Wild Horseradish",
             "Cải ngựa dại",
@@ -132,10 +132,24 @@ public sealed class PipelineB_CollectionsJunimoTests
             hideDuplicates: true);
 
         Assert.NotNull(comp);
-        Assert.Equal("Wild Horseradish (Cải ngựa dại)", comp!.FullText);
+        Assert.Equal("Wild Horseradish\nCải ngựa dại", comp!.FullText);
         Assert.Equal(FontRole.Primary, comp.GetRoleAt(0));
-        int secStart = "Wild Horseradish ".Length;
+        int secStart = "Wild Horseradish\n".Length;
         Assert.Equal(FontRole.Secondary, comp.GetRoleAt(secStart));
+
+        // SecondaryFirst swaps line order and keeps roles anchored
+        StructuredTextComposition? swapped = PipelineB_JunimoNotePatch.TryBuildJunimoIngredientComposition(
+            "Wild Horseradish",
+            "Cải ngựa dại",
+            isScrambledText: false,
+            canReadJunimoText: true,
+            isSingleBundleMenu: false,
+            hideDuplicates: true,
+            secondaryFirst: true);
+        Assert.NotNull(swapped);
+        Assert.Equal("Cải ngựa dại\nWild Horseradish", swapped!.FullText);
+        Assert.Equal(FontRole.Secondary, swapped.GetRoleAt(0));
+        Assert.Equal(FontRole.Primary, swapped.GetRoleAt("Cải ngựa dại\n".Length));
 
         // LOCK-03: scrambledText blocks bilingual hover
         Assert.Null(PipelineB_JunimoNotePatch.TryBuildJunimoIngredientComposition(
@@ -152,7 +166,7 @@ public sealed class PipelineB_CollectionsJunimoTests
             "Wild Horseradish", "Cải ngựa dại",
             isScrambledText: false, canReadJunimoText: false, isSingleBundleMenu: true, hideDuplicates: true);
         Assert.NotNull(singleBundle);
-        Assert.Equal("Wild Horseradish (Cải ngựa dại)", singleBundle!.FullText);
+        Assert.Equal("Wild Horseradish\nCải ngựa dại", singleBundle!.FullText);
 
         // "???" spoiler literal is preserved as null
         Assert.Null(PipelineB_JunimoNotePatch.TryBuildJunimoIngredientComposition(

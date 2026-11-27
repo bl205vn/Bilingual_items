@@ -48,7 +48,8 @@ public static class PipelineB_JunimoNotePatch
         bool isScrambledText,
         bool canReadJunimoText,
         bool isSingleBundleMenu,
-        bool hideDuplicates)
+        bool hideDuplicates,
+        bool secondaryFirst = false)
     {
         if (isScrambledText || (!isSingleBundleMenu && !canReadJunimoText))
             return null;
@@ -64,7 +65,9 @@ public static class PipelineB_JunimoNotePatch
         if (hideDuplicates && ItemNameResolver.AreEquivalentNames(trimmedPrimary, trimmedSecondary))
             return null;
 
-        return StructuredTextComposition.CreateCompact(string.Empty, trimmedPrimary, trimmedSecondary);
+        return secondaryFirst
+            ? StructuredTextComposition.CreateTwoLine(trimmedSecondary, FontRole.Secondary, trimmedPrimary, FontRole.Primary)
+            : StructuredTextComposition.CreateTwoLine(trimmedPrimary, FontRole.Primary, trimmedSecondary, FontRole.Secondary);
     }
 
     private static bool IsSingleBundleMenu(JunimoNoteMenu menu) =>
@@ -122,7 +125,8 @@ public static class PipelineB_JunimoNotePatch
                     __instance.scrambledText,
                     canReadJunimo,
                     singleBundle,
-                    cfg.HideDuplicateNames);
+                    cfg.HideDuplicateNames,
+                    cfg.SecondaryFirst);
 
                 if (comp != null)
                 {

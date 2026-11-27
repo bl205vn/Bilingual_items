@@ -120,17 +120,24 @@ public sealed class PipelineB_MuseumGeodeStorageTests
     }
 
     [Fact]
-    public void BuildCompactTitleSubstitution_CreatesCompactSpanAndSuppressesDuplicates()
+    public void BuildCompactTitleSubstitution_CreatesVerticalSpanAndSuppressesDuplicates()
     {
         StructuredTextComposition? comp = PipelineB_MuseumGeodeStoragePatch.BuildCompactTitleSubstitution(
             " Omni Geode ", " Địa tinh cầu ", hideDuplicates: true);
 
         Assert.NotNull(comp);
-        Assert.Equal("Omni Geode (Địa tinh cầu)", comp!.FullText);
+        Assert.Equal("Omni Geode\nĐịa tinh cầu", comp!.FullText);
         Assert.Equal(FontRole.Primary, comp.GetRoleAt(0));
-        Assert.Equal(FontRole.Primary, comp.GetRoleAt("Omni Geode ".Length - 1));
-        Assert.Equal(FontRole.Secondary, comp.GetRoleAt("Omni Geode ".Length));
+        Assert.Equal(FontRole.Primary, comp.GetRoleAt("Omni Geode".Length - 1));
+        Assert.Equal(FontRole.Secondary, comp.GetRoleAt("Omni Geode\n".Length));
         Assert.Equal(FontRole.Secondary, comp.GetRoleAt(comp.FullText.Length - 1));
+
+        StructuredTextComposition? swapped = PipelineB_MuseumGeodeStoragePatch.BuildCompactTitleSubstitution(
+            "Omni Geode", "Địa tinh cầu", hideDuplicates: true, secondaryFirst: true);
+        Assert.NotNull(swapped);
+        Assert.Equal("Địa tinh cầu\nOmni Geode", swapped!.FullText);
+        Assert.Equal(FontRole.Secondary, swapped.GetRoleAt(0));
+        Assert.Equal(FontRole.Primary, swapped.GetRoleAt("Địa tinh cầu\n".Length));
 
         Assert.Null(PipelineB_MuseumGeodeStoragePatch.BuildCompactTitleSubstitution("Quartz", "quartz", hideDuplicates: true));
         Assert.Null(PipelineB_MuseumGeodeStoragePatch.BuildCompactTitleSubstitution("Quartz", "", hideDuplicates: false));
@@ -139,24 +146,40 @@ public sealed class PipelineB_MuseumGeodeStorageTests
         StructuredTextComposition? dupKept = PipelineB_MuseumGeodeStoragePatch.BuildCompactTitleSubstitution(
             "Quartz", "Quartz", hideDuplicates: false);
         Assert.NotNull(dupKept);
-        Assert.Equal("Quartz (Quartz)", dupKept!.FullText);
+        Assert.Equal("Quartz\nQuartz", dupKept!.FullText);
     }
 
     [Fact]
-    public void BuildHoverTextSubstitution_HandlesSingleLineAndMultiLineHoverText()
+    public void BuildHoverTextSubstitution_HandlesSingleLineMultiLineVerticalAndInlineHoverText()
     {
         StructuredTextComposition? singleExact = PipelineB_MuseumGeodeStoragePatch.BuildHoverTextSubstitution(
             "Dwarf Scroll I", "Dwarf Scroll I", "Cuộn giấy Người Lùn I", hideDuplicates: true);
         Assert.NotNull(singleExact);
-        Assert.Equal("Dwarf Scroll I (Cuộn giấy Người Lùn I)", singleExact!.FullText);
+        Assert.Equal("Dwarf Scroll I\nCuộn giấy Người Lùn I", singleExact!.FullText);
+        Assert.Equal(FontRole.Primary, singleExact.GetRoleAt(0));
+        Assert.Equal(FontRole.Secondary, singleExact.GetRoleAt("Dwarf Scroll I\n".Length));
+
+        StructuredTextComposition? singleSwapped = PipelineB_MuseumGeodeStoragePatch.BuildHoverTextSubstitution(
+            "Dwarf Scroll I", "Dwarf Scroll I", "Cuộn giấy Người Lùn I", hideDuplicates: true, secondaryFirst: true);
+        Assert.NotNull(singleSwapped);
+        Assert.Equal("Cuộn giấy Người Lùn I\nDwarf Scroll I", singleSwapped!.FullText);
+        Assert.Equal(FontRole.Secondary, singleSwapped.GetRoleAt(0));
+        Assert.Equal(FontRole.Primary, singleSwapped.GetRoleAt("Cuộn giấy Người Lùn I\n".Length));
 
         StructuredTextComposition? multiLine = PipelineB_MuseumGeodeStoragePatch.BuildHoverTextSubstitution(
             "Dwarf Scroll I\nA yellowed scroll.", "Dwarf Scroll I", "Cuộn giấy Người Lùn I", hideDuplicates: true);
         Assert.NotNull(multiLine);
-        Assert.Equal("Dwarf Scroll I (Cuộn giấy Người Lùn I)\nA yellowed scroll.", multiLine!.FullText);
+        Assert.Equal("Dwarf Scroll I\nCuộn giấy Người Lùn I\nA yellowed scroll.", multiLine!.FullText);
         Assert.Equal(FontRole.Primary, multiLine.GetRoleAt(0));
-        Assert.Equal(FontRole.Secondary, multiLine.GetRoleAt("Dwarf Scroll I ".Length));
+        Assert.Equal(FontRole.Secondary, multiLine.GetRoleAt("Dwarf Scroll I\n".Length));
         Assert.Equal(FontRole.Primary, multiLine.GetRoleAt(multiLine.FullText.Length - 1));
+
+        // Embedded inline item name keeps horizontal parens
+        StructuredTextComposition? embedded = PipelineB_MuseumGeodeStoragePatch.BuildHoverTextSubstitution(
+            "Donate Dwarf Scroll I now", "Dwarf Scroll I", "Cuộn giấy Người Lùn I", hideDuplicates: true);
+        Assert.NotNull(embedded);
+        Assert.Equal("Donate Dwarf Scroll I (Cuộn giấy Người Lùn I) now", embedded!.FullText);
+        Assert.Equal(FontRole.Secondary, embedded.GetRoleAt("Donate Dwarf Scroll I ".Length));
 
         // Multi-line description without item title should not be rewritten blindly
         Assert.Null(PipelineB_MuseumGeodeStoragePatch.BuildHoverTextSubstitution(
