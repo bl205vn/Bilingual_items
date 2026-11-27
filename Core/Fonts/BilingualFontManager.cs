@@ -29,12 +29,12 @@ public sealed class BilingualFontManager : IDisposable
 
     private readonly object _syncLock = new();
     private readonly int _gameThreadId = Environment.CurrentManagedThreadId;
-    private IBilingualFontHandle? _secondarySmallHandle;
-    private IBilingualFontHandle? _secondaryDialogueHandle;
-    private bool _attemptedSmall;
-    private bool _attemptedDialogue;
+    private volatile IBilingualFontHandle? _secondarySmallHandle;
+    private volatile IBilingualFontHandle? _secondaryDialogueHandle;
+    private volatile bool _attemptedSmall;
+    private volatile bool _attemptedDialogue;
     private volatile bool _pendingInvalidation;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     public SecondaryFontSizeMode SecondaryFontSize => _fontSizeMode;
 
@@ -90,21 +90,30 @@ public sealed class BilingualFontManager : IDisposable
             ? FontRoleKind.DialogueFont
             : FontRoleKind.SmallFont;
 
+        if (targetRole == FontRoleKind.DialogueFont)
+        {
+            if (_attemptedDialogue)
+                return _secondaryDialogueHandle;
+        }
+        else
+        {
+            if (_attemptedSmall)
+                return _secondarySmallHandle;
+        }
+
         lock (_syncLock)
         {
             if (targetRole == FontRoleKind.DialogueFont)
             {
-                if (_secondaryDialogueHandle != null) return _secondaryDialogueHandle;
-                if (_attemptedDialogue) return null;
-                _attemptedDialogue = true;
+                if (_attemptedDialogue) return _secondaryDialogueHandle;
                 _secondaryDialogueHandle = LoadHandle(FontRoleKind.DialogueFont, primaryFont);
+                _attemptedDialogue = true;
                 return _secondaryDialogueHandle;
             }
 
-            if (_secondarySmallHandle != null) return _secondarySmallHandle;
-            if (_attemptedSmall) return null;
-            _attemptedSmall = true;
+            if (_attemptedSmall) return _secondarySmallHandle;
             _secondarySmallHandle = LoadHandle(FontRoleKind.SmallFont, primaryFont);
+            _attemptedSmall = true;
             return _secondarySmallHandle;
         }
     }

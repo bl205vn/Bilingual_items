@@ -61,7 +61,7 @@ public static class BilingualFontRenderer
     public static bool TryMeasureString(SpriteFont font, StringBuilder? text, out Vector2 size)
     {
         size = Vector2.Zero;
-        if (text == null || text.Length == 0)
+        if (!BilingualRenderScope.IsActive || IsMeasuring.Value || font == null || text == null || text.Length == 0)
             return false;
         return TryMeasureString(font, text.ToString(), out size);
     }
@@ -107,6 +107,7 @@ public static class BilingualFontRenderer
             return false;
 
         Vector2 baseScale = scale ?? Vector2.One;
+        bool prevRender = IsRendering.Value;
         IsRendering.Value = true;
         try
         {
@@ -127,7 +128,7 @@ public static class BilingualFontRenderer
         }
         finally
         {
-            IsRendering.Value = false;
+            IsRendering.Value = prevRender;
         }
     }
 
@@ -143,7 +144,7 @@ public static class BilingualFontRenderer
         SpriteEffects effects = SpriteEffects.None,
         float layerDepth = 0f)
     {
-        if (text == null || text.Length == 0)
+        if (!BilingualRenderScope.IsActive || IsRendering.Value || spriteBatch == null || font == null || text == null || text.Length == 0)
             return false;
         return TryDrawString(spriteBatch, font, text.ToString(), position, color, rotation, origin, scale, effects, layerDepth);
     }

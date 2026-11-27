@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using BilingualItems.Core.Fonts;
 using BilingualItems.Core.Resolution;
@@ -15,12 +16,25 @@ namespace BilingualItems.Patches;
 /// </summary>
 public static class PipelineC_CraftingRecipePatch
 {
+    private const int MaxMemoEntries = 128;
+
+    private readonly record struct IngredientMemoKey(
+        string Primary,
+        string Secondary,
+        int MaxWidthRounded,
+        bool HideDuplicates,
+        int FontMode);
+
+    private static readonly ConcurrentDictionary<IngredientMemoKey, StructuredTextComposition?> IngredientCache = new();
+
     private static IItemNameResolver? _resolver;
     private static ISourceCatalog? _catalog;
     private static Func<ModConfig>? _getConfig;
     private static Func<bool>? _isEnabled;
     private static Action<string>? _warnOnce;
     private static bool _loggedError;
+
+    public static void InvalidateCaches() => IngredientCache.Clear();
 
     public static void Configure(
         IItemNameResolver resolver,
@@ -211,12 +225,27 @@ public static class PipelineC_CraftingRecipePatch
                     if (string.IsNullOrWhiteSpace(primaryDisplay) || primaryDisplay.Trim() == "???")
                         continue;
 
-                    StructuredTextComposition? comp = BuildClampedCompactComposition(
+                    int fontMode = (int)cfg.SecondaryFontSize;
+                    var memoKey = new IngredientMemoKey(
                         primaryDisplay,
                         secondary,
-                        maxIngredientWidth,
-                        c => MeasureCompositionSize(Game1.smallFont, c, 10f),
-                        cfg.HideDuplicateNames);
+                        (int)MathF.Round(maxIngredientWidth),
+                        cfg.HideDuplicateNames,
+                        fontMode);
+
+                    if (!IngredientCache.TryGetValue(memoKey, out StructuredTextComposition? comp))
+                    {
+                        comp = BuildClampedCompactComposition(
+                            primaryDisplay,
+                            secondary,
+                            maxIngredientWidth,
+                            c => MeasureCompositionSize(Game1.smallFont, c, 10f),
+                            cfg.HideDuplicateNames);
+
+                        if (IngredientCache.Count >= MaxMemoEntries)
+                            IngredientCache.Clear();
+                        IngredientCache[memoKey] = comp;
+                    }
 
                     if (comp != null)
                         BilingualRenderScope.RegisterScopedSubstitution(primaryDisplay, comp);

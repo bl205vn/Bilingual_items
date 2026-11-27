@@ -251,4 +251,61 @@ public sealed class RunPlannerAndScopeTests
         Assert.Equal(0.80f, hintedPlan.Runs[1].ScaleMultiplier, precision: 3);
         Assert.Equal(70.8f, hintedPlan.TotalSize.Y, precision: 2);
     }
+
+    [Fact]
+    public void FontRenderer_StringBuilderFastPath_SkipsWhenScopeInactive()
+    {
+        BilingualRenderScope.Reset();
+        var sb = new System.Text.StringBuilder("12:00 pm");
+        Assert.False(BilingualFontRenderer.TryMeasureString(null!, sb, out _));
+        Assert.False(BilingualFontRenderer.TryDrawString(null!, null!, sb, Vector2.Zero, Color.White));
+    }
+
+    [Fact]
+    public void RunPlanner_ValueCacheKeyDistinguishesHandlesAndLayoutHints()
+    {
+        BilingualRunPlanner.ClearCache();
+        BilingualStringTracker.Clear();
+
+        var primaryA = new MockFontHandle("PrimaryA", 28, 10f, "AB");
+        var primaryB = new MockFontHandle("PrimaryB", 28, 12f, "AB");
+        var secondary = new MockFontHandle("Secondary", 28, 10f, "XY");
+        var compA = StructuredTextComposition.CreateTwoLine("AB", FontRole.Primary, "XY", FontRole.Secondary);
+        var compB = new StructuredTextComposition(compA.FullText, compA.Spans) { DrawOffsetY = -6f };
+
+        TextRunPlan? planA1 = BilingualRunPlanner.PlanComposition(compA, primaryA, secondary, 1f);
+        TextRunPlan? planA2 = BilingualRunPlanner.PlanComposition(compA, primaryA, secondary, 1f);
+        TextRunPlan? planPrimaryB = BilingualRunPlanner.PlanComposition(compA, primaryB, secondary, 1f);
+        TextRunPlan? planHintB = BilingualRunPlanner.PlanComposition(compB, primaryA, secondary, 1f);
+
+        Assert.Same(planA1, planA2);
+        Assert.NotSame(planA1, planPrimaryB);
+        Assert.NotSame(planA1, planHintB);
+        Assert.Equal(20f, planA1!.TotalSize.X);
+        Assert.Equal(24f, planPrimaryB!.TotalSize.X);
+        Assert.Equal(-6f, planHintB!.Runs[0].Offset.Y);
+    }
+
+    [Fact]
+    public void BilingualStringTracker_TwoGenerationRolloverPreservesRecentItems()
+    {
+        BilingualStringTracker.Clear();
+        try
+        {
+            Assert.False(BilingualStringTracker.HasAnyTracked);
+            BilingualStringTracker.Register("Warm Item Before Rollover");
+            Assert.True(BilingualStringTracker.HasAnyTracked);
+
+            for (int i = 0; i < 520; i++)
+                BilingualStringTracker.Register($"Item_{i}");
+
+            // Recent entries in current OR previous generation remain tracked across the rollover boundary
+            Assert.True(BilingualStringTracker.IsTracked("Warm Item Before Rollover"));
+            Assert.True(BilingualStringTracker.IsTracked("Item_519"));
+        }
+        finally
+        {
+            BilingualStringTracker.Clear();
+        }
+    }
 }

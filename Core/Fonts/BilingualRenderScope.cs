@@ -8,9 +8,13 @@ namespace BilingualItems.Core.Fonts;
 /// </summary>
 public static class BilingualRenderScope
 {
+    private const int MaxPooledDictionariesPerThread = 8;
+
     private static readonly ThreadLocal<int> Depth = new(() => 0);
     private static readonly ThreadLocal<Stack<Dictionary<string, StructuredTextComposition>?>> ScopedSubStack =
         new(() => new Stack<Dictionary<string, StructuredTextComposition>?>());
+    private static readonly ThreadLocal<Stack<Dictionary<string, StructuredTextComposition>>> DictPool =
+        new(() => new Stack<Dictionary<string, StructuredTextComposition>>());
 
     public static int CurrentDepth => Depth.Value;
     public static bool IsActive => Depth.Value > 0;
@@ -27,12 +31,19 @@ public static class BilingualRenderScope
         if (Depth.Value <= 0 || string.IsNullOrEmpty(vanillaText) || composition == null)
             return;
 
-        string nfc = vanillaText.Normalize(NormalizationForm.FormC);
         Stack<Dictionary<string, StructuredTextComposition>?> stack = ScopedSubStack.Value!;
         Dictionary<string, StructuredTextComposition>? dict = stack.Count > 0 ? stack.Pop() : null;
-        dict ??= new Dictionary<string, StructuredTextComposition>(StringComparer.Ordinal);
+        if (dict == null)
+        {
+            Stack<Dictionary<string, StructuredTextComposition>> pool = DictPool.Value!;
+            dict = pool.Count > 0
+                ? pool.Pop()
+                : new Dictionary<string, StructuredTextComposition>(StringComparer.Ordinal);
+        }
+
         dict[vanillaText] = composition;
-        dict[nfc] = composition;
+        if (!vanillaText.IsNormalized(NormalizationForm.FormC))
+            dict[vanillaText.Normalize(NormalizationForm.FormC)] = composition;
         stack.Push(dict);
     }
 
@@ -42,10 +53,17 @@ public static class BilingualRenderScope
         if (Depth.Value <= 0 || string.IsNullOrEmpty(text))
             return false;
 
-        string nfc = text.Normalize(NormalizationForm.FormC);
+        string? nfc = null;
         foreach (Dictionary<string, StructuredTextComposition>? dict in ScopedSubStack.Value!)
         {
-            if (dict != null && (dict.TryGetValue(text, out composition) || dict.TryGetValue(nfc, out composition)))
+            if (dict == null)
+                continue;
+
+            if (dict.TryGetValue(text, out composition))
+                return true;
+
+            nfc ??= text.IsNormalized(NormalizationForm.FormC) ? text : text.Normalize(NormalizationForm.FormC);
+            if (!ReferenceEquals(nfc, text) && dict.TryGetValue(nfc, out composition))
                 return true;
         }
         return false;
@@ -56,15 +74,36 @@ public static class BilingualRenderScope
         if (Depth.Value > 0)
         {
             Depth.Value--;
-            if (ScopedSubStack.Value!.Count > 0)
-                ScopedSubStack.Value!.Pop();
+            Stack<Dictionary<string, StructuredTextComposition>?> stack = ScopedSubStack.Value!;
+            if (stack.Count > 0)
+            {
+                Dictionary<string, StructuredTextComposition>? dict = stack.Pop();
+                if (dict != null)
+                {
+                    dict.Clear();
+                    Stack<Dictionary<string, StructuredTextComposition>> pool = DictPool.Value!;
+                    if (pool.Count < MaxPooledDictionariesPerThread)
+                        pool.Push(dict);
+                }
+            }
         }
     }
 
     public static void Reset()
     {
         Depth.Value = 0;
-        ScopedSubStack.Value!.Clear();
+        Stack<Dictionary<string, StructuredTextComposition>?> stack = ScopedSubStack.Value!;
+        Stack<Dictionary<string, StructuredTextComposition>> pool = DictPool.Value!;
+        while (stack.Count > 0)
+        {
+            Dictionary<string, StructuredTextComposition>? dict = stack.Pop();
+            if (dict != null)
+            {
+                dict.Clear();
+                if (pool.Count < MaxPooledDictionariesPerThread)
+                    pool.Push(dict);
+            }
+        }
     }
 
     public sealed class ScopeCookie : IDisposable

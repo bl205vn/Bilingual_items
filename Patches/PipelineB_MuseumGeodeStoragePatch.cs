@@ -29,9 +29,12 @@ public static class PipelineB_MuseumGeodeStoragePatch
 
     private static readonly ConditionalWeakTable<IClickableMenu, Item> TrackedHoveredItems = new();
     private static readonly ConditionalWeakTable<DialogueBox, PlaqueBinding> PlaqueDialogues = new();
+    private static readonly char[] PlaqueSeparators = { '\r', '\n', '^' };
 
     private static readonly AccessTools.FieldRef<MuseumMenu, bool>? HoldingMuseumPieceRef =
         TryCreateHoldingMuseumPieceRef();
+
+    internal static bool IsHoldingMuseumPieceFieldBound => HoldingMuseumPieceRef != null;
 
     [ThreadStatic]
     private static PlaqueBinding? _activePlaque;
@@ -261,7 +264,7 @@ public static class PipelineB_MuseumGeodeStoragePatch
         if (!TryMatchWrappedHeaderLength(text, expectedHeader, out int headerEnd))
             return false;
 
-        int sepIndex = text.IndexOfAny(new[] { '\r', '\n', '^' }, headerEnd);
+        int sepIndex = text.IndexOfAny(PlaqueSeparators, headerEnd);
         if (sepIndex < 0)
         {
             int visLen = Math.Clamp(characterPosition, 0, text.Length);

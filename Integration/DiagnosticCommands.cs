@@ -37,7 +37,7 @@ public sealed class DiagnosticCommands
         PatchValidationReport? patchReport = _getPatchReport();
 
         var sb = new StringBuilder();
-        sb.AppendLine("=== Bilingual Items Audit (Phase 1) ===");
+        sb.AppendLine("=== Bilingual Items Audit ===");
         sb.AppendLine($"Live Locale: {liveLocale}");
         sb.AppendLine($"Primary Source (auto): {primary}");
         sb.AppendLine($"Secondary Language: {secondary} (config='{cfg.SecondaryLanguage}', fallbackToEn={cfg.FallbackToVanillaEnglish})");
@@ -67,6 +67,13 @@ public sealed class DiagnosticCommands
             }
         }
 
+        sb.AppendLine("Private Field Bindings:");
+        sb.AppendLine($"  - JunimoNoteMenu.singleBundleMenu: {FormatBinding(PipelineB_JunimoNotePatch.IsSingleBundleFieldBound)}");
+        sb.AppendLine($"  - MuseumMenu.holdingMuseumPiece: {FormatBinding(PipelineB_MuseumGeodeStoragePatch.IsHoldingMuseumPieceFieldBound)}");
+        sb.AppendLine($"  - QuestLog.questPage/_shownQuest/_objectiveText: {FormatBinding(Optional_QuestLogObjectivePatch.IsQuestPageBound && Optional_QuestLogObjectivePatch.IsShownQuestBound && Optional_QuestLogObjectivePatch.IsObjectiveTextBound)}");
+
         return sb.ToString();
     }
+
+    private static string FormatBinding(bool ok) => ok ? "OK" : "MISSING";
 }

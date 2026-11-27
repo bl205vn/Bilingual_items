@@ -2,6 +2,7 @@ using System.Reflection;
 using BilingualItems.Core.Fonts;
 using BilingualItems.Core.Resolution;
 using BilingualItems.Core.Sources;
+using HarmonyLib;
 using StardewValley;
 using StardewValley.Menus;
 
@@ -14,8 +15,10 @@ namespace BilingualItems.Patches;
 /// </summary>
 public static class PipelineB_JunimoNotePatch
 {
-    private static readonly FieldInfo? SingleBundleMenuField =
-        typeof(JunimoNoteMenu).GetField("singleBundleMenu", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly AccessTools.FieldRef<JunimoNoteMenu, bool>? SingleBundleMenuRef =
+        TryCreateSingleBundleMenuRef();
+
+    internal static bool IsSingleBundleFieldBound => SingleBundleMenuRef != null;
 
     private static IItemNameResolver? _resolver;
     private static ISourceCatalog? _catalog;
@@ -71,7 +74,19 @@ public static class PipelineB_JunimoNotePatch
     }
 
     private static bool IsSingleBundleMenu(JunimoNoteMenu menu) =>
-        SingleBundleMenuField?.GetValue(menu) is true;
+        SingleBundleMenuRef != null && SingleBundleMenuRef(menu);
+
+    private static AccessTools.FieldRef<JunimoNoteMenu, bool>? TryCreateSingleBundleMenuRef()
+    {
+        try
+        {
+            return AccessTools.FieldRefAccess<JunimoNoteMenu, bool>("singleBundleMenu");
+        }
+        catch
+        {
+            return null;
+        }
+    }
 
     internal static class PerformHoverActionPatch
     {

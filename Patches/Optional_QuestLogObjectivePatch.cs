@@ -1,10 +1,12 @@
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using BilingualItems.Core.Fonts;
 using BilingualItems.Core.Resolution;
 using BilingualItems.Core.Sources;
+using HarmonyLib;
 using StardewValley;
 using StardewValley.Menus;
 using StardewValley.Quests;
@@ -20,12 +22,53 @@ namespace BilingualItems.Patches;
 /// </summary>
 public static class Optional_QuestLogObjectivePatch
 {
-    private static readonly FieldInfo? QuestPageField =
-        typeof(QuestLog).GetField("questPage", BindingFlags.Instance | BindingFlags.NonPublic);
-    private static readonly FieldInfo? ShownQuestField =
-        typeof(QuestLog).GetField("_shownQuest", BindingFlags.Instance | BindingFlags.NonPublic);
-    private static readonly FieldInfo? ObjectiveTextField =
-        typeof(QuestLog).GetField("_objectiveText", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly AccessTools.FieldRef<QuestLog, int>? QuestPageRef =
+        TryCreateFieldRef<QuestLog, int>("questPage");
+    private static readonly AccessTools.FieldRef<QuestLog, IQuest?>? ShownQuestRef =
+        TryCreateFieldRef<QuestLog, IQuest?>("_shownQuest");
+    private static readonly AccessTools.FieldRef<QuestLog, List<string>?>? ObjectiveTextRef =
+        TryCreateFieldRef<QuestLog, List<string>?>("_objectiveText");
+
+    internal static bool IsQuestPageBound => QuestPageRef != null;
+    internal static bool IsShownQuestBound => ShownQuestRef != null;
+    internal static bool IsObjectiveTextBound => ObjectiveTextRef != null;
+
+    private static readonly ConcurrentDictionary<Type, FieldInfo?> ContextTagSetsFields = new();
+    private static readonly char[] TagSeparators = { ',', ' ', '\t' };
+    private static readonly char[] LineBreakChars = { '\r', '\n' };
+
+    private static Dictionary<string, List<string>>? _itemNameTagIndex;
+    private static IQuest? _cachedQuest;
+    private static int _cachedWrapWidth;
+    private static string _cachedSecondaryLang = string.Empty;
+    private static bool _cachedHideDuplicates;
+    private static SecondaryFontSizeMode _cachedFontMode;
+    private static string[]? _cachedObjectiveSnapshot;
+    private static List<(string VanillaKey, StructuredTextComposition Composition)>? _cachedEntries;
+    private static readonly object CacheSync = new();
+
+    public static void InvalidateCaches()
+    {
+        lock (CacheSync)
+        {
+            _itemNameTagIndex = null;
+            _cachedQuest = null;
+            _cachedObjectiveSnapshot = null;
+            _cachedEntries = null;
+        }
+    }
+
+    private static AccessTools.FieldRef<TOwner, TField>? TryCreateFieldRef<TOwner, TField>(string fieldName)
+    {
+        try
+        {
+            return AccessTools.FieldRefAccess<TOwner, TField>(fieldName);
+        }
+        catch
+        {
+            return null;
+        }
+    }
 
     private static readonly Dictionary<string, string> ContextIdPrefixMap = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -195,7 +238,7 @@ public static class Optional_QuestLogObjectivePatch
         int pos = 0;
         while (pos <= text.Length)
         {
-            int nl = text.IndexOfAny(new[] { '\r', '\n' }, pos);
+            int nl = text.IndexOfAny(LineBreakChars, pos);
             int lineEnd = nl < 0 ? text.Length : nl;
             int lineLen = lineEnd - pos;
 
@@ -564,9 +607,9 @@ public static class Optional_QuestLogObjectivePatch
         if (objective == null)
             return;
 
-        FieldInfo? field = objective.GetType().GetField(
-            "acceptableContextTagSets",
-            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        FieldInfo? field = ContextTagSetsFields.GetOrAdd(
+            objective.GetType(),
+            static t => t.GetField("acceptableContextTagSets", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic));
 
         if (field?.GetValue(objective) is not IEnumerable tagSets)
             return;
@@ -576,7 +619,7 @@ public static class Optional_QuestLogObjectivePatch
             if (entry is not string tagSet || string.IsNullOrWhiteSpace(tagSet))
                 continue;
 
-            string[] tokens = tagSet.Split(new[] { ',', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            string[] tokens = tagSet.Split(TagSeparators, StringSplitOptions.RemoveEmptyEntries);
             foreach (string rawToken in tokens)
             {
                 string token = rawToken.Trim();
@@ -622,18 +665,39 @@ public static class Optional_QuestLogObjectivePatch
 
         try
         {
-            if (Game1.objectData == null)
-                return;
-
-            foreach (var kvp in Game1.objectData)
+            Dictionary<string, List<string>>? index = _itemNameTagIndex;
+            if (index == null)
             {
-                string? internalName = kvp.Value?.Name;
-                if (string.IsNullOrWhiteSpace(internalName))
-                    continue;
+                if (Game1.objectData == null)
+                    return;
 
-                string candidateTag = ItemContextTagManager.SanitizeContextTag(internalName);
-                if (string.Equals(candidateTag, sanitizedName, StringComparison.OrdinalIgnoreCase))
-                    AddItemId("(O)" + kvp.Key, seen, ids);
+                var built = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+                foreach (var kvp in Game1.objectData)
+                {
+                    string? internalName = kvp.Value?.Name;
+                    if (string.IsNullOrWhiteSpace(internalName))
+                        continue;
+
+                    string candidateTag = ItemContextTagManager.SanitizeContextTag(internalName);
+                    if (!built.TryGetValue(candidateTag, out List<string>? list))
+                    {
+                        list = new List<string>(1);
+                        built[candidateTag] = list;
+                    }
+                    list.Add("(O)" + kvp.Key);
+                }
+
+                lock (CacheSync)
+                {
+                    _itemNameTagIndex ??= built;
+                    index = _itemNameTagIndex;
+                }
+            }
+
+            if (index.TryGetValue(sanitizedName, out List<string>? matchedIds))
+            {
+                for (int i = 0; i < matchedIds.Count; i++)
+                    AddItemId(matchedIds[i], seen, ids);
             }
         }
         catch
@@ -669,97 +733,61 @@ public static class Optional_QuestLogObjectivePatch
                 if (cfg == null || !cfg.ShowSecondaryInTooltip || _resolver == null || _catalog == null)
                     return;
 
-                if (QuestPageField == null || ShownQuestField == null || ObjectiveTextField == null)
+                if (QuestPageRef == null || ShownQuestRef == null || ObjectiveTextRef == null)
                     return;
 
-                int questPage = (int)(QuestPageField.GetValue(__instance) ?? -1);
+                int questPage = QuestPageRef(__instance);
                 if (questPage == -1)
                     return;
 
-                if (ShownQuestField.GetValue(__instance) is not IQuest shownQuest || shownQuest.ShouldDisplayAsComplete())
+                IQuest? shownQuest = ShownQuestRef(__instance);
+                if (shownQuest == null || shownQuest.ShouldDisplayAsComplete())
                     return;
 
-                if (ObjectiveTextField.GetValue(__instance) is not List<string> objectiveLines || objectiveLines.Count == 0)
+                List<string>? objectiveLines = ObjectiveTextRef(__instance);
+                if (objectiveLines == null || objectiveLines.Count == 0)
                     return;
-
-                IReadOnlyList<string> itemIds = ExtractQuestItemIds(shownQuest);
-                if (itemIds.Count == 0)
-                    return;
-
-                string liveLocale = _getLiveLocale?.Invoke() ?? "en";
-                SourceId primarySource = _catalog.ResolvePrimarySource("auto", liveLocale);
-                SourceId secondarySource = SourceId.Parse(cfg.SecondaryLanguage);
-
-                var candidates = new List<(string Primary, string Secondary)>();
-                foreach (string id in itemIds)
-                {
-                    string? primary = _resolver.ResolveById(id, primarySource) ?? TryGetFallbackLiveDisplayName(id);
-                    string? secondary = _resolver.ResolveById(id, secondarySource);
-                    if (string.IsNullOrWhiteSpace(secondary) && cfg.FallbackToVanillaEnglish && !secondarySource.IsBaseOrEnglish)
-                        secondary = _resolver.ResolveById(id, SourceId.VanillaEnglish);
-
-                    if (!string.IsNullOrWhiteSpace(primary) && !string.IsNullOrWhiteSpace(secondary))
-                    {
-                        candidates.Add((primary, secondary));
-                        string pluralPrimary = ItemNameResolver.LexiconPluralize(primary);
-                        if (!string.Equals(pluralPrimary, primary, StringComparison.OrdinalIgnoreCase))
-                            candidates.Add((pluralPrimary, secondary));
-                    }
-                }
-
-                if (candidates.Count == 0)
-                    return;
-
-                string? questTitle = TrySafeRead(() => shownQuest.GetName());
-                string? questDesc = TrySafeRead(() => shownQuest.GetDescription());
-                int descWrapWidth = Math.Max(1, __instance.width - 128);
-                string? parsedDesc = !string.IsNullOrWhiteSpace(questDesc)
-                    ? TrySafeRead(() => Game1.parseText(questDesc, Game1.dialogueFont, descWrapWidth))
-                    : null;
-
-                __state = BilingualRenderScope.Begin();
 
                 int wrapWidth = Math.Max(1, __instance.width - 192);
-                float objectiveMaxWidth = Math.Max(1f, wrapWidth - 8f);
-                static float MeasureObjectiveLineWidth(StructuredTextComposition comp) =>
-                    PipelineC_CraftingRecipePatch.MeasureCompositionSize(Game1.dialogueFont, comp, 12f).X;
+                string secondaryLang = cfg.SecondaryLanguage ?? string.Empty;
+                SecondaryFontSizeMode fontMode = cfg.SecondaryFontSize;
+                bool hideDuplicates = cfg.HideDuplicateNames;
 
-                for (int i = 0; i < objectiveLines.Count; i++)
+                List<(string VanillaKey, StructuredTextComposition Composition)>? entries = null;
+                lock (CacheSync)
                 {
-                    string rawLine = objectiveLines[i];
-                    if (string.IsNullOrWhiteSpace(rawLine))
-                        continue;
-
-                    string parsedText = Game1.parseText(rawLine, Game1.dialogueFont, wrapWidth);
-                    if (!MatchesTitleOrProse(parsedText, questTitle, questDesc, parsedDesc))
+                    if (ReferenceEquals(_cachedQuest, shownQuest) &&
+                        _cachedWrapWidth == wrapWidth &&
+                        string.Equals(_cachedSecondaryLang, secondaryLang, StringComparison.Ordinal) &&
+                        _cachedHideDuplicates == hideDuplicates &&
+                        _cachedFontMode == fontMode &&
+                        MatchesObjectiveSnapshot(objectiveLines, _cachedObjectiveSnapshot))
                     {
-                        StructuredTextComposition? parsedComp = BuildQuestObjectiveComposition(
-                            parsedText,
-                            candidates,
-                            cfg.HideDuplicateNames);
-
-                        if (parsedComp != null)
-                        {
-                            parsedComp = WrapQuestObjectiveComposition(parsedComp, objectiveMaxWidth, MeasureObjectiveLineWidth);
-                            BilingualRenderScope.RegisterScopedSubstitution(parsedText, parsedComp);
-                        }
-                    }
-
-                    if (!string.Equals(rawLine, parsedText, StringComparison.Ordinal) &&
-                        !MatchesTitleOrProse(rawLine, questTitle, questDesc, parsedDesc))
-                    {
-                        StructuredTextComposition? rawComp = BuildQuestObjectiveComposition(
-                            rawLine,
-                            candidates,
-                            cfg.HideDuplicateNames);
-
-                        if (rawComp != null)
-                        {
-                            rawComp = WrapQuestObjectiveComposition(rawComp, objectiveMaxWidth, MeasureObjectiveLineWidth);
-                            BilingualRenderScope.RegisterScopedSubstitution(rawLine, rawComp);
-                        }
+                        entries = _cachedEntries;
                     }
                 }
+
+                if (entries == null)
+                {
+                    entries = BuildEntriesForQuest(__instance, shownQuest, objectiveLines, wrapWidth, cfg);
+                    lock (CacheSync)
+                    {
+                        _cachedQuest = shownQuest;
+                        _cachedWrapWidth = wrapWidth;
+                        _cachedSecondaryLang = secondaryLang;
+                        _cachedHideDuplicates = hideDuplicates;
+                        _cachedFontMode = fontMode;
+                        _cachedObjectiveSnapshot = objectiveLines.ToArray();
+                        _cachedEntries = entries;
+                    }
+                }
+
+                if (entries.Count == 0)
+                    return;
+
+                __state = BilingualRenderScope.Begin();
+                for (int i = 0; i < entries.Count; i++)
+                    BilingualRenderScope.RegisterScopedSubstitution(entries[i].VanillaKey, entries[i].Composition);
             }
             catch (Exception ex)
             {
@@ -771,6 +799,106 @@ public static class Optional_QuestLogObjectivePatch
                     _warnOnce?.Invoke($"Optional QuestLog.draw error: {ex.Message}");
                 }
             }
+        }
+
+        private static bool MatchesObjectiveSnapshot(List<string> lines, string[]? snapshot)
+        {
+            if (snapshot == null || lines.Count != snapshot.Length)
+                return false;
+            for (int i = 0; i < snapshot.Length; i++)
+            {
+                if (!string.Equals(lines[i], snapshot[i], StringComparison.Ordinal))
+                    return false;
+            }
+            return true;
+        }
+
+        private static List<(string VanillaKey, StructuredTextComposition Composition)> BuildEntriesForQuest(
+            QuestLog instance,
+            IQuest shownQuest,
+            List<string> objectiveLines,
+            int wrapWidth,
+            ModConfig cfg)
+        {
+            var entries = new List<(string VanillaKey, StructuredTextComposition Composition)>();
+
+            IReadOnlyList<string> itemIds = ExtractQuestItemIds(shownQuest);
+            if (itemIds.Count == 0)
+                return entries;
+
+            string liveLocale = _getLiveLocale?.Invoke() ?? "en";
+            SourceId primarySource = _catalog!.ResolvePrimarySource("auto", liveLocale);
+            SourceId secondarySource = SourceId.Parse(cfg.SecondaryLanguage);
+
+            var candidates = new List<(string Primary, string Secondary)>();
+            foreach (string id in itemIds)
+            {
+                string? primary = _resolver!.ResolveById(id, primarySource) ?? TryGetFallbackLiveDisplayName(id);
+                string? secondary = _resolver.ResolveById(id, secondarySource);
+                if (string.IsNullOrWhiteSpace(secondary) && cfg.FallbackToVanillaEnglish && !secondarySource.IsBaseOrEnglish)
+                    secondary = _resolver.ResolveById(id, SourceId.VanillaEnglish);
+
+                if (!string.IsNullOrWhiteSpace(primary) && !string.IsNullOrWhiteSpace(secondary))
+                {
+                    candidates.Add((primary, secondary));
+                    string pluralPrimary = ItemNameResolver.LexiconPluralize(primary);
+                    if (!string.Equals(pluralPrimary, primary, StringComparison.OrdinalIgnoreCase))
+                        candidates.Add((pluralPrimary, secondary));
+                }
+            }
+
+            if (candidates.Count == 0)
+                return entries;
+
+            string? questTitle = TrySafeRead(() => shownQuest.GetName());
+            string? questDesc = TrySafeRead(() => shownQuest.GetDescription());
+            int descWrapWidth = Math.Max(1, instance.width - 128);
+            string? parsedDesc = !string.IsNullOrWhiteSpace(questDesc)
+                ? TrySafeRead(() => Game1.parseText(questDesc, Game1.dialogueFont, descWrapWidth))
+                : null;
+
+            float objectiveMaxWidth = Math.Max(1f, wrapWidth - 8f);
+            static float MeasureObjectiveLineWidth(StructuredTextComposition comp) =>
+                PipelineC_CraftingRecipePatch.MeasureCompositionSize(Game1.dialogueFont, comp, 12f).X;
+
+            for (int i = 0; i < objectiveLines.Count; i++)
+            {
+                string rawLine = objectiveLines[i];
+                if (string.IsNullOrWhiteSpace(rawLine))
+                    continue;
+
+                string parsedText = Game1.parseText(rawLine, Game1.dialogueFont, wrapWidth);
+                if (!MatchesTitleOrProse(parsedText, questTitle, questDesc, parsedDesc))
+                {
+                    StructuredTextComposition? parsedComp = BuildQuestObjectiveComposition(
+                        parsedText,
+                        candidates,
+                        cfg.HideDuplicateNames);
+
+                    if (parsedComp != null)
+                    {
+                        parsedComp = WrapQuestObjectiveComposition(parsedComp, objectiveMaxWidth, MeasureObjectiveLineWidth);
+                        entries.Add((parsedText, parsedComp));
+                    }
+                }
+
+                if (!string.Equals(rawLine, parsedText, StringComparison.Ordinal) &&
+                    !MatchesTitleOrProse(rawLine, questTitle, questDesc, parsedDesc))
+                {
+                    StructuredTextComposition? rawComp = BuildQuestObjectiveComposition(
+                        rawLine,
+                        candidates,
+                        cfg.HideDuplicateNames);
+
+                    if (rawComp != null)
+                    {
+                        rawComp = WrapQuestObjectiveComposition(rawComp, objectiveMaxWidth, MeasureObjectiveLineWidth);
+                        entries.Add((rawLine, rawComp));
+                    }
+                }
+            }
+
+            return entries;
         }
 
         public static void Postfix(IDisposable? __state) => __state?.Dispose();

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using BilingualItems.Core.Fonts;
 using BilingualItems.Core.Resolution;
@@ -22,6 +23,17 @@ public static class PipelineC_CarpenterMenuPatch
     public const float CompactTwoLineInterLinePad = 2f;
     public const float CompactTwoLineSecondaryScale = 0.80f;
     public const float CompactTwoLineFallbackSecondaryScale = 0.72f;
+    private const int MaxMemoEntries = 128;
+
+    private readonly record struct CarpenterMemoKey(
+        string Primary,
+        string Secondary,
+        int MaxWidthRounded,
+        bool SecondaryFirst,
+        bool HideDuplicates,
+        int FontMode);
+
+    private static readonly ConcurrentDictionary<CarpenterMemoKey, StructuredTextComposition?> IngredientCache = new();
 
     private static IItemNameResolver? _resolver;
     private static ISourceCatalog? _catalog;
@@ -30,6 +42,8 @@ public static class PipelineC_CarpenterMenuPatch
     private static Func<bool>? _isEnabled;
     private static Action<string>? _warnOnce;
     private static bool _loggedError;
+
+    public static void InvalidateCaches() => IngredientCache.Clear();
 
     public static void Configure(
         IItemNameResolver resolver,
@@ -297,14 +311,29 @@ public static class PipelineC_CarpenterMenuPatch
 
                     string primaryName = string.IsNullOrWhiteSpace(pair.Primary) ? displayName : pair.Primary;
 
-                    StructuredTextComposition? comp = BuildCarpenterIngredientComposition(
+                    var memoKey = new CarpenterMemoKey(
                         primaryName,
                         pair.Secondary,
+                        (int)MathF.Round(maxWidth),
                         cfg.SecondaryFirst,
                         cfg.HideDuplicateNames,
-                        c => PipelineC_CraftingRecipePatch.MeasureCompositionSize(Game1.dialogueFont, c, 12f),
-                        DefaultMaxRowHeight,
-                        maxWidth);
+                        (int)cfg.SecondaryFontSize);
+
+                    if (!IngredientCache.TryGetValue(memoKey, out StructuredTextComposition? comp))
+                    {
+                        comp = BuildCarpenterIngredientComposition(
+                            primaryName,
+                            pair.Secondary,
+                            cfg.SecondaryFirst,
+                            cfg.HideDuplicateNames,
+                            c => PipelineC_CraftingRecipePatch.MeasureCompositionSize(Game1.dialogueFont, c, 12f),
+                            DefaultMaxRowHeight,
+                            maxWidth);
+
+                        if (IngredientCache.Count >= MaxMemoEntries)
+                            IngredientCache.Clear();
+                        IngredientCache[memoKey] = comp;
+                    }
 
                     if (comp != null)
                         BilingualRenderScope.RegisterScopedSubstitution(displayName, comp);

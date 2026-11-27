@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Microsoft.Xna.Framework;
 
@@ -29,7 +30,89 @@ public static class BilingualRunPlanner
     private const float MinInterLineRatio = 0.72f;
     private const float MaxInlineShift = 8f;
 
-    private static readonly ConcurrentDictionary<string, TextRunPlan?> Cache = new(StringComparer.Ordinal);
+    private static readonly string[] LineSplitSeparators = { "\r\n", "\r", "\n" };
+    private static readonly ConcurrentDictionary<PlanCacheKey, TextRunPlan?> Cache = new();
+
+    private readonly struct PlanCacheKey : IEquatable<PlanCacheKey>
+    {
+        public readonly string Text;
+        public readonly IBilingualFontHandle Primary;
+        public readonly IBilingualFontHandle? Secondary;
+        public readonly int ScaleBucket;
+        public readonly StructuredTextComposition? Composition;
+
+        public PlanCacheKey(
+            string text,
+            IBilingualFontHandle primary,
+            IBilingualFontHandle? secondary,
+            float scale,
+            StructuredTextComposition? composition)
+        {
+            Text = text;
+            Primary = primary;
+            Secondary = secondary;
+            ScaleBucket = (int)MathF.Round(scale * 100f);
+            Composition = composition;
+        }
+
+        public bool Equals(PlanCacheKey other) =>
+            ScaleBucket == other.ScaleBucket &&
+            ReferenceEquals(Primary, other.Primary) &&
+            ReferenceEquals(Secondary, other.Secondary) &&
+            string.Equals(Text, other.Text, StringComparison.Ordinal) &&
+            CompositionsEqual(Composition, other.Composition);
+
+        public override bool Equals(object? obj) => obj is PlanCacheKey other && Equals(other);
+
+        public override int GetHashCode()
+        {
+            var hash = new HashCode();
+            hash.Add(Text, StringComparer.Ordinal);
+            hash.Add(RuntimeHelpers.GetHashCode(Primary));
+            hash.Add(Secondary != null ? RuntimeHelpers.GetHashCode(Secondary) : 0);
+            hash.Add(ScaleBucket);
+
+            if (Composition != null)
+            {
+                hash.Add(Composition.Spans.Count);
+                hash.Add(Composition.DrawOffsetY);
+                hash.Add(Composition.ExtraBottomPadding);
+                hash.Add(Composition.InterLinePadOverride);
+                hash.Add(Composition.SecondaryScaleFactor);
+                if (Composition.Spans.Count > 0)
+                {
+                    hash.Add(Composition.Spans[0]);
+                    hash.Add(Composition.Spans[^1]);
+                }
+            }
+
+            return hash.ToHashCode();
+        }
+
+        private static bool CompositionsEqual(StructuredTextComposition? a, StructuredTextComposition? b)
+        {
+            if (ReferenceEquals(a, b))
+                return true;
+            if (a == null || b == null)
+                return false;
+
+            if (a.DrawOffsetY != b.DrawOffsetY ||
+                a.ExtraBottomPadding != b.ExtraBottomPadding ||
+                a.InterLinePadOverride != b.InterLinePadOverride ||
+                a.SecondaryScaleFactor != b.SecondaryScaleFactor ||
+                a.Spans.Count != b.Spans.Count)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < a.Spans.Count; i++)
+            {
+                if (a.Spans[i] != b.Spans[i])
+                    return false;
+            }
+            return true;
+        }
+    }
 
     private sealed record LineBuildResult(
         List<FontTextRun> Runs,
@@ -50,7 +133,7 @@ public static class BilingualRunPlanner
             return null;
 
         string resolvedText = BilingualStringTracker.ResolveEffectiveText(rawText, out StructuredTextComposition? composition);
-        string nfcText = resolvedText.Normalize(NormalizationForm.FormC);
+        string nfcText = NormalizeNfc(resolvedText);
         bool normalizedChanged = !string.Equals(rawText, nfcText, StringComparison.Ordinal);
 
         if (composition == null && !normalizedChanged && secondaryHandle == null)
@@ -59,7 +142,7 @@ public static class BilingualRunPlanner
                 return null;
         }
 
-        string cacheKey = BuildCacheKey(nfcText, primaryHandle, secondaryHandle, secondaryScale, composition);
+        var cacheKey = new PlanCacheKey(nfcText, primaryHandle, secondaryHandle, secondaryScale, composition);
         if (Cache.TryGetValue(cacheKey, out TextRunPlan? cached))
             return cached;
 
@@ -79,8 +162,8 @@ public static class BilingualRunPlanner
         if (composition == null || string.IsNullOrEmpty(composition.FullText) || primaryHandle == null)
             return null;
 
-        string nfcText = composition.FullText.Normalize(NormalizationForm.FormC);
-        string cacheKey = BuildCacheKey(nfcText, primaryHandle, secondaryHandle, secondaryScale, composition);
+        string nfcText = NormalizeNfc(composition.FullText);
+        var cacheKey = new PlanCacheKey(nfcText, primaryHandle, secondaryHandle, secondaryScale, composition);
         if (Cache.TryGetValue(cacheKey, out TextRunPlan? cached))
             return cached;
 
@@ -90,6 +173,9 @@ public static class BilingualRunPlanner
         Cache[cacheKey] = plan;
         return plan;
     }
+
+    private static string NormalizeNfc(string value) =>
+        value.IsNormalized(NormalizationForm.FormC) ? value : value.Normalize(NormalizationForm.FormC);
 
     private static TextRunPlan? BuildPlan(
         string text,
@@ -102,7 +188,7 @@ public static class BilingualRunPlanner
         BilingualFontRenderer.IsMeasuringActive = true;
         try
         {
-            string[] lines = text.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None);
+            string[] lines = text.Split(LineSplitSeparators, StringSplitOptions.None);
             var lineResults = new List<LineBuildResult?>(lines.Length);
             int offset = 0;
 
@@ -219,12 +305,18 @@ public static class BilingualRunPlanner
         if (lineRuns.Count < 2)
             return;
 
-        FontTextRun? refRun = lineRuns.FirstOrDefault(r => ReferenceEquals(r.Handle, primaryHandle));
-        if (refRun == null)
-            return;
+        FontTextRun? refRun = null;
+        bool hasDifferentHandle = false;
+        for (int i = 0; i < lineRuns.Count; i++)
+        {
+            FontTextRun r = lineRuns[i];
+            if (ReferenceEquals(r.Handle, primaryHandle))
+                refRun ??= r;
+            else
+                hasDifferentHandle = true;
+        }
 
-        bool hasDifferentHandle = lineRuns.Any(r => !ReferenceEquals(r.Handle, refRun.Handle));
-        if (!hasDifferentHandle)
+        if (refRun == null || !hasDifferentHandle)
             return;
 
         FontOpticalMetrics refMetrics = refRun.Handle.OpticalMetrics;
@@ -368,27 +460,6 @@ public static class BilingualRunPlanner
                 return false;
         }
         return true;
-    }
-
-    private static string BuildCacheKey(
-        string raw,
-        IBilingualFontHandle p,
-        IBilingualFontHandle? s,
-        float scale,
-        StructuredTextComposition? comp)
-    {
-        if (comp == null)
-            return $"{raw}|{p.GetHashCode()}|{s?.GetHashCode() ?? 0}|{scale:F2}";
-
-        var sb = new StringBuilder(raw).Append('|').Append(p.GetHashCode()).Append('|')
-            .Append(s?.GetHashCode() ?? 0).Append('|').Append(scale.ToString("F2")).Append('|')
-            .Append(comp.DrawOffsetY.ToString("F2")).Append('|')
-            .Append(comp.ExtraBottomPadding.ToString("F2")).Append('|')
-            .Append(comp.InterLinePadOverride?.ToString("F2") ?? "null").Append('|')
-            .Append(comp.SecondaryScaleFactor.ToString("F2")).Append('|');
-        foreach (RoleSpan span in comp.Spans)
-            sb.Append(span.Role == FontRole.Secondary ? 'S' : 'P').Append(span.Start).Append(':').Append(span.Length).Append(';');
-        return sb.ToString();
     }
 
     private static int NewlineLength(string text, int index)

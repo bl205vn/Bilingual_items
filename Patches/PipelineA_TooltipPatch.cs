@@ -307,10 +307,11 @@ public static class PipelineA_TooltipPatch
             out IDisposable? __state)
         {
             __state = null;
-            string? textStr = text?.ToString();
             bool hasBarter = !string.IsNullOrWhiteSpace(extraItemToShowIndex);
-            bool shouldScope = hasBarter || BilingualStringTracker.IsTracked(textStr) || BilingualStringTracker.IsTracked(boldTitleText);
-            if (!shouldScope)
+            bool hasTrackedText = !hasBarter &&
+                (BilingualStringTracker.IsTracked(boldTitleText) ||
+                 (BilingualStringTracker.HasAnyTracked && text != null && text.Length > 0 && BilingualStringTracker.IsTracked(text.ToString())));
+            if (!hasBarter && !hasTrackedText)
                 return;
 
             __state = BilingualRenderScope.Begin();
