@@ -1,10 +1,10 @@
 {
   "protocol": "reuseforge/1.0",
   "project_id": "BILINGUAL-ITEMS-SDV",
-  "workflow_state": "EXECUTION_APPROVAL_REQUIRED",
+  "workflow_state": "VERIFYING",
   "domain_profile": "RF-DOM-SDV-SMAPI-1.6",
   "current_phase": "P-02",
-  "current_task": "Phase 2 (P-02 / RUN-002: T-007..T-012) Gate C handoff manifests prepared; awaiting explicit user approval.",
+  "current_task": "Phase 2 (P-02 / RUN-002: T-007..T-012) build, 117 tests, 13 Codex fixes, Release ZIP audit, and 1.6.15 deploy complete; ready for live SMAPI/MCP verification.",
   "execution_mode": "external-harness",
   "inputs": [
     {
@@ -60,6 +60,11 @@
   ],
   "outputs": [
     {
+      "ref": "reuseforge/runtime/P-02_VERIFICATION_REPORT.md",
+      "sha256": "5868bcca3429da2677a5c87390f3823d5f4222678b8897c4ce5a3f3224aa083e",
+      "evidence_status": "IMPLEMENTATION_VERIFIED"
+    },
+    {
       "ref": "reuseforge/execution/P-02/RUN_MANIFEST.json",
       "sha256": "de0f51b4603893ea1994684cc9864a582382598a3c65d2efa4d6d76fe92fed17",
       "evidence_status": "SOURCE_VERIFIED"
@@ -81,7 +86,7 @@
     },
     {
       "ref": "reuseforge/execution/P-02/APPROVAL_RECEIPT.json",
-      "sha256": "a1091c067f6342a7dca1b7b596b5e9691c9c2f25d1bcc193e73286b6f7d843f5",
+      "sha256": "b86e1f531282825c88b5c8f0b16fc528d2a4bc74d02a21131b8ef4d8cab526e0",
       "evidence_status": "SOURCE_VERIFIED"
     }
   ],
@@ -232,7 +237,7 @@
     "required": true,
     "approval_id": "reuseforge:approval:BILINGUAL-ITEMS-SDV:C:002",
     "scope": "Gate C: Execution Handoff (RUN-002 / Phase 2 P-02: T-007..T-012)",
-    "approved": false,
+    "approved": true,
     "approved_items": [
       "T-007",
       "T-008",
@@ -242,7 +247,7 @@
       "T-012"
     ]
   },
-  "evidence_status": "SOURCE_VERIFIED",
+  "evidence_status": "IMPLEMENTATION_VERIFIED",
   "next_actor": "user",
-  "next_action": "Review Gate C package for Phase 2 (RUN-002 / P-02: T-007..T-012) and explicitly approve (e.g. '/goal Duyệt Gate C Phase 2') before execution starts."
+  "next_action": "Launch Stardew Valley 1.6.15 via SMAPI for live in-game verification & StardewValleyMCP read-only state check."
 }
