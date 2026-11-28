@@ -20,25 +20,27 @@ public static class PipelineC_CarpenterMenuPatch
 {
     public const float DefaultMaxRowHeight = 66f;
     public const float DefaultMaxRowWidth = 340f;
+    public const float TargetIconCenterOffsetY = 12f;
     public const float CompactTwoLineOffsetY = -14f;
     public const float CompactTwoLineInterLinePad = 2f;
-    public const float CompactTwoLineSecondaryScale = 0.80f;
-    public const float CompactTwoLineFallbackSecondaryScale = 0.72f;
+    public const float CompactTwoLineSecondaryScale = 1.00f;
+    public const float CompactTwoLineFallbackSecondaryScale = 0.94f;
     private const int MaxMemoEntries = 128;
 
     private readonly record struct TwoLineRung(
         float PrimaryScale,
         float SecondaryScale,
-        float DrawOffsetY,
         float InterLinePad);
 
     private static readonly TwoLineRung[] TwoLineLadder =
     {
-        new(1.00f, CompactTwoLineSecondaryScale, CompactTwoLineOffsetY, CompactTwoLineInterLinePad),
-        new(1.00f, CompactTwoLineFallbackSecondaryScale, CompactTwoLineOffsetY, 1f),
-        new(0.90f, 0.72f, -12f, 1f),
-        new(0.82f, 0.68f, -10f, 0f),
-        new(0.74f, 0.64f, -8f, 0f)
+        new(1.00f, 1.00f, 2f),
+        new(0.94f, 0.94f, 2f),
+        new(0.88f, 0.88f, 1f),
+        new(0.82f, 0.82f, 1f),
+        new(0.76f, 0.76f, 0f),
+        new(0.70f, 0.70f, 0f),
+        new(0.64f, 0.64f, 0f)
     };
 
     private readonly record struct CarpenterMemoKey(
@@ -114,10 +116,10 @@ public static class PipelineC_CarpenterMenuPatch
             secondaryName,
             secondaryFirst,
             hideDuplicates,
-            c =>
+            (Func<StructuredTextComposition, (float Width, float VisualTop, float VisualBottom)>)(c =>
             {
                 if (!c.FullText.Contains('\n'))
-                    return new Vector2(widthFn(c.FullText), 32f);
+                    return (widthFn(c.FullText), 0f, 32f);
 
                 string[] parts = c.FullText.Split('\n');
                 float pScale = c.PrimaryScaleFactor;
@@ -127,11 +129,10 @@ public static class PipelineC_CarpenterMenuPatch
                     ? widthFn(parts[1]) * (c.GetRoleAt(parts[0].Length + 1) == FontRole.Secondary ? sScale : pScale)
                     : 0f;
                 float lineWidth = Math.Max(w0, w1);
-                float baseSum = 1f + CompactTwoLineSecondaryScale;
                 float scaledSum = c.PrimaryScaleFactor + c.SecondaryScaleFactor;
-                float lineHeight = measuredTwoLineHeight * Math.Max(0.84f, scaledSum / baseSum);
-                return new Vector2(lineWidth, lineHeight);
-            },
+                float lineHeight = measuredTwoLineHeight * (scaledSum * 0.5f);
+                return (lineWidth, 0f, lineHeight);
+            }),
             maxRowHeight,
             maxWidth);
     }
@@ -142,6 +143,33 @@ public static class PipelineC_CarpenterMenuPatch
         bool secondaryFirst,
         bool hideDuplicates,
         Func<StructuredTextComposition, Vector2> measureComposition,
+        float maxRowHeight = DefaultMaxRowHeight,
+        float maxWidth = DefaultMaxRowWidth,
+        bool isMagical = false)
+    {
+        Func<StructuredTextComposition, Vector2> measureFn =
+            measureComposition ?? (static c => new Vector2(c.FullText.Length * 12f, 32f));
+        return BuildCarpenterIngredientComposition(
+            primaryName,
+            secondaryName,
+            secondaryFirst,
+            hideDuplicates,
+            (Func<StructuredTextComposition, (float Width, float VisualTop, float VisualBottom)>)(c =>
+            {
+                Vector2 sz = measureFn(c);
+                return (sz.X, 0f, sz.Y);
+            }),
+            maxRowHeight,
+            maxWidth,
+            isMagical);
+    }
+
+    public static StructuredTextComposition? BuildCarpenterIngredientComposition(
+        string primaryName,
+        string? secondaryName,
+        bool secondaryFirst,
+        bool hideDuplicates,
+        Func<StructuredTextComposition, (float Width, float VisualTop, float VisualBottom)> measureInkBounds,
         float maxRowHeight = DefaultMaxRowHeight,
         float maxWidth = DefaultMaxRowWidth,
         bool isMagical = false)
@@ -159,37 +187,44 @@ public static class PipelineC_CarpenterMenuPatch
         if (hideDuplicates && ItemNameResolver.AreEquivalentNames(primary, secondary))
             return null;
 
-        Func<StructuredTextComposition, Vector2> measureFn =
-            measureComposition ?? (static c => new Vector2(c.FullText.Length * 12f, 32f));
+        Func<StructuredTextComposition, (float Width, float VisualTop, float VisualBottom)> measureFn =
+            measureInkBounds ?? (static c => (c.FullText.Length * 12f, 0f, 32f));
 
-        // Account for shadow clearance (+4px on Wizard MagicalConstruction draws at iconY+24, +3px standard)
-        // except when caller explicitly uses a generous custom maxRowHeight without live font metrics.
+        // Account for shadow clearance (+4px on Wizard MagicalConstruction draws at iconY+24).
         float shadowReserve = isMagical ? 4f : 0f;
         float heightBudget = Math.Max(1f, maxRowHeight - shadowReserve);
 
-        // Uniform 2-line vertical layout without parentheses across all CarpenterMenu ingredients.
-        // Pass 1: Prefer unclipped full 2-line across progressive scale rungs.
+        // Pass 1: Uniform 2-line proportional ladder preserving Small/MatchPrimary/Large ratio with tight optical ink stacking.
         for (int i = 0; i < TwoLineLadder.Length; i++)
         {
             TwoLineRung rung = TwoLineLadder[i];
-            StructuredTextComposition candidate = CreateCompactTwoLineComposition(
+            StructuredTextComposition probe = CreateCompactTwoLineComposition(
                 primary,
                 secondary,
                 secondaryFirst,
                 rung.PrimaryScale,
                 rung.SecondaryScale,
-                rung.DrawOffsetY,
+                0f,
                 rung.InterLinePad);
 
-            Vector2 size = measureFn(candidate);
-            if (size.Y <= heightBudget && size.X <= maxWidth)
-                return candidate;
+            (float width, float visualTop, float visualBottom) = measureFn(probe);
+            float inkHeight = MathF.Max(0f, visualBottom - visualTop);
+            if (inkHeight <= heightBudget && width <= maxWidth)
+            {
+                float centeredOffsetY = MathF.Round(TargetIconCenterOffsetY - ((visualTop + visualBottom) * 0.5f));
+                return CreateCompactTwoLineComposition(
+                    primary,
+                    secondary,
+                    secondaryFirst,
+                    rung.PrimaryScale,
+                    rung.SecondaryScale,
+                    centeredOffsetY,
+                    rung.InterLinePad);
+            }
         }
 
-        // Pass 2: If ultra-long mod names still exceed maxWidth on every height-fitting rung,
-        // apply grapheme-safe "..." clamping to whichever line(s) overflow on the tightest height-fitting rung,
-        // returning null (vanilla primary only, ZERO parentheses) if still unrecoverable.
-        for (int i = TwoLineLadder.Length - 1; i >= 0; i--)
+        // Pass 2: If ultra-long mod names overflow maxWidth, clamp only overflowing line(s) on the largest height-fitting rung.
+        for (int i = 0; i < TwoLineLadder.Length; i++)
         {
             StructuredTextComposition? clampedTwoLine = TryBuildCompactTwoLine(
                 primary,
@@ -225,7 +260,8 @@ public static class PipelineC_CarpenterMenuPatch
             DrawOffsetY = drawOffsetY,
             InterLinePadOverride = interLinePad,
             PrimaryScaleFactor = primaryScaleFactor,
-            SecondaryScaleFactor = secondaryScaleFactor
+            SecondaryScaleFactor = secondaryScaleFactor,
+            UseTightOpticalStack = true
         };
     }
 
@@ -234,14 +270,14 @@ public static class PipelineC_CarpenterMenuPatch
         string secondary,
         bool secondaryFirst,
         TwoLineRung rung,
-        Func<StructuredTextComposition, Vector2> measureFn,
+        Func<StructuredTextComposition, (float Width, float VisualTop, float VisualBottom)> measureFn,
         float maxRowHeight,
         float maxWidth)
     {
         StructuredTextComposition minimalProbe = CreateCompactTwoLineComposition(
-            ".", ".", secondaryFirst, rung.PrimaryScale, rung.SecondaryScale, rung.DrawOffsetY, rung.InterLinePad);
-        Vector2 minimalSize = measureFn(minimalProbe);
-        if (minimalSize.Y > maxRowHeight || minimalSize.X > maxWidth)
+            ".", ".", secondaryFirst, rung.PrimaryScale, rung.SecondaryScale, 0f, rung.InterLinePad);
+        (float minW, float minTop, float minBot) = measureFn(minimalProbe);
+        if (MathF.Max(0f, minBot - minTop) > maxRowHeight || minW > maxWidth)
             return null;
 
         // Clamp only overflowing line(s) independently at grapheme cluster boundaries.
@@ -250,9 +286,9 @@ public static class PipelineC_CarpenterMenuPatch
             candidate =>
             {
                 StructuredTextComposition c = CreateCompactTwoLineComposition(
-                    candidate, ".", secondaryFirst, rung.PrimaryScale, rung.SecondaryScale, rung.DrawOffsetY, rung.InterLinePad);
-                Vector2 sz = measureFn(c);
-                return sz.Y <= maxRowHeight && sz.X <= maxWidth;
+                    candidate, ".", secondaryFirst, rung.PrimaryScale, rung.SecondaryScale, 0f, rung.InterLinePad);
+                (float w, float top, float bot) = measureFn(c);
+                return MathF.Max(0f, bot - top) <= maxRowHeight && w <= maxWidth;
             }) ?? string.Empty;
 
         if (fittedPrimary.Length == 0)
@@ -263,18 +299,23 @@ public static class PipelineC_CarpenterMenuPatch
             candidate =>
             {
                 StructuredTextComposition c = CreateCompactTwoLineComposition(
-                    fittedPrimary, candidate, secondaryFirst, rung.PrimaryScale, rung.SecondaryScale, rung.DrawOffsetY, rung.InterLinePad);
-                Vector2 sz = measureFn(c);
-                return sz.Y <= maxRowHeight && sz.X <= maxWidth;
+                    fittedPrimary, candidate, secondaryFirst, rung.PrimaryScale, rung.SecondaryScale, 0f, rung.InterLinePad);
+                (float w, float top, float bot) = measureFn(c);
+                return MathF.Max(0f, bot - top) <= maxRowHeight && w <= maxWidth;
             }) ?? string.Empty;
 
         if (fittedSecondary.Length == 0)
             return null;
 
-        StructuredTextComposition finalComp = CreateCompactTwoLineComposition(
-            fittedPrimary, fittedSecondary, secondaryFirst, rung.PrimaryScale, rung.SecondaryScale, rung.DrawOffsetY, rung.InterLinePad);
-        Vector2 finalSize = measureFn(finalComp);
-        return finalSize.X <= maxWidth && finalSize.Y <= maxRowHeight ? finalComp : null;
+        StructuredTextComposition probeFinal = CreateCompactTwoLineComposition(
+            fittedPrimary, fittedSecondary, secondaryFirst, rung.PrimaryScale, rung.SecondaryScale, 0f, rung.InterLinePad);
+        (float finalW, float finalTop, float finalBot) = measureFn(probeFinal);
+        if (finalW > maxWidth || MathF.Max(0f, finalBot - finalTop) > maxRowHeight)
+            return null;
+
+        float centeredOffsetY = MathF.Round(TargetIconCenterOffsetY - ((finalTop + finalBot) * 0.5f));
+        return CreateCompactTwoLineComposition(
+            fittedPrimary, fittedSecondary, secondaryFirst, rung.PrimaryScale, rung.SecondaryScale, centeredOffsetY, rung.InterLinePad);
     }
 
     private static string? FitTwoLinePartGraphemeSafe(string value, Func<string, bool> fits)
@@ -378,7 +419,7 @@ public static class PipelineC_CarpenterMenuPatch
                                 pair.Secondary,
                                 cfg.SecondaryFirst,
                                 cfg.HideDuplicateNames,
-                                static c => PipelineC_CraftingRecipePatch.MeasureCompositionVisualSize(Game1.dialogueFont, c, 12f),
+                                static c => PipelineC_CraftingRecipePatch.MeasureCompositionInkBounds(Game1.dialogueFont, c, 12f),
                                 rowHeightBudget,
                                 maxWidth,
                                 isMagical);

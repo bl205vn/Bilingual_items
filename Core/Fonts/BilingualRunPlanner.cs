@@ -16,7 +16,8 @@ public sealed record TextRunPlan(
     IReadOnlyList<FontTextRun> Runs,
     Vector2 TotalSize,
     int LineCount,
-    float VisualHeight = 0f);
+    float VisualHeight = 0f,
+    float VisualTop = 0f);
 
 /// <summary>
 /// Plans NFC-normalized, Fixed-Role text runs over abstracted <see cref="IBilingualFontHandle"/> instances
@@ -98,6 +99,8 @@ public static class BilingualRunPlanner
                 hash.Add(Composition.SecondaryScaleFactor);
                 hash.Add(Composition.UseExplicitDialogueSecondary);
                 hash.Add(Composition.RubyMaxLineWidth);
+                hash.Add(Composition.UseTightOpticalStack);
+                hash.Add(Composition.HonorSecondaryFontSizeOnSmallSurface);
                 hash.Add(Composition.RubyAnnotations?.Count ?? 0);
                 if (Composition.Spans.Count > 0)
                 {
@@ -128,6 +131,8 @@ public static class BilingualRunPlanner
                 a.SecondaryScaleFactor != b.SecondaryScaleFactor ||
                 a.UseExplicitDialogueSecondary != b.UseExplicitDialogueSecondary ||
                 a.RubyMaxLineWidth != b.RubyMaxLineWidth ||
+                a.UseTightOpticalStack != b.UseTightOpticalStack ||
+                a.HonorSecondaryFontSizeOnSmallSurface != b.HonorSecondaryFontSizeOnSmallSurface ||
                 a.Spans.Count != b.Spans.Count ||
                 (a.RubyAnnotations?.Count ?? 0) != (b.RubyAnnotations?.Count ?? 0))
             {
@@ -159,7 +164,8 @@ public static class BilingualRunPlanner
         float MaxInkBottom,
         bool HasSecondaryRun,
         float MaxRubyBottom = 0f,
-        float MaxRubyInkBottom = 0f);
+        float MaxRubyInkBottom = 0f,
+        float MinCapTop = 0f);
 
     public static void ClearCache() => Cache.Clear();
 
@@ -295,7 +301,10 @@ public static class BilingualRunPlanner
             float currentY = 0f;
             float maxLineWidth = 0f;
             float maxVisualBottom = 0f;
+            float firstNonEmptyVisualTop = 0f;
+            bool hasFirstVisualTop = false;
             LineBuildResult? lastNonEmpty = null;
+            bool tightOpticalStack = composition?.UseTightOpticalStack == true;
 
             for (int i = 0; i < lineResults.Count; i++)
             {
@@ -304,6 +313,12 @@ public static class BilingualRunPlanner
                 {
                     currentY += primaryHandle.LineSpacing * effectivePrimaryScale;
                     continue;
+                }
+
+                if (!hasFirstVisualTop)
+                {
+                    hasFirstVisualTop = true;
+                    firstNonEmptyVisualTop = currentY + lr.MinCapTop;
                 }
 
                 for (int r = 0; r < lr.Runs.Count; r++)
@@ -324,7 +339,14 @@ public static class BilingualRunPlanner
 
                 float advanceY = lr.LineHeight;
                 LineBuildResult? nextNonEmpty = i + 1 < lineResults.Count ? lineResults[i + 1] : null;
-                if (nextNonEmpty != null && (HasDifferentLineHandles(lr, nextNonEmpty) || interLinePadOverride.HasValue))
+                if (nextNonEmpty != null && tightOpticalStack)
+                {
+                    float pad = interLinePadOverride ?? 2f;
+                    float desired = MathF.Ceiling(lr.MaxInkBottom - nextNonEmpty.MinCapTop + pad);
+                    float lineInkSpan = MathF.Max(8f, lr.MaxInkBottom - lr.MinCapTop);
+                    advanceY = Math.Clamp(desired, MathF.Max(8f, lineInkSpan * 0.85f), lr.LineHeight);
+                }
+                else if (nextNonEmpty != null && (HasDifferentLineHandles(lr, nextNonEmpty) || interLinePadOverride.HasValue))
                 {
                     float pad = interLinePadOverride ?? InterLineOpticalPad;
                     float minRatio = interLinePadOverride.HasValue ? 0.50f : MinInterLineRatio;
@@ -360,7 +382,7 @@ public static class BilingualRunPlanner
             }
 
             float visualHeight = maxVisualBottom > 0f ? maxVisualBottom : currentY;
-            return new TextRunPlan(runs, new Vector2(maxLineWidth, currentY), lines.Length, visualHeight);
+            return new TextRunPlan(runs, new Vector2(maxLineWidth, currentY), lines.Length, visualHeight, firstNonEmptyVisualTop);
         }
         finally
         {
@@ -383,6 +405,7 @@ public static class BilingualRunPlanner
         float lineWidth = 0f;
         float lineHeight = 0f;
         float maxInkBottom = 0f;
+        float minCapTop = float.MaxValue;
         bool hasSecondary = false;
 
         for (int i = 0; i < lineRuns.Count; i++)
@@ -392,15 +415,19 @@ public static class BilingualRunPlanner
             float h = MathF.Max(r.Size.Y, r.Handle.LineSpacing * r.ScaleMultiplier);
             if (h > lineHeight) lineHeight = h;
 
-            float inkB = r.Handle.OpticalMetrics.InkBottom * r.ScaleMultiplier;
+            float inkB = r.Offset.Y + (r.Handle.OpticalMetrics.InkBottom * r.ScaleMultiplier);
             if (inkB > maxInkBottom) maxInkBottom = inkB;
+
+            float capT = r.Offset.Y + (r.Handle.OpticalMetrics.CapTop * r.ScaleMultiplier);
+            if (capT < minCapTop) minCapTop = capT;
 
             if (secondaryHandle != null && ReferenceEquals(r.Handle, secondaryHandle))
                 hasSecondary = true;
         }
 
         if (lineHeight <= 0f) lineHeight = primaryHandle.LineSpacing * effectivePrimaryScale;
-        return new LineBuildResult(lineRuns, lineWidth, lineHeight, maxInkBottom, hasSecondary);
+        if (minCapTop == float.MaxValue) minCapTop = primaryHandle.OpticalMetrics.CapTop * effectivePrimaryScale;
+        return new LineBuildResult(lineRuns, lineWidth, lineHeight, maxInkBottom, hasSecondary, MinCapTop: minCapTop);
     }
 
     private sealed class PlacedRubyItem
@@ -534,6 +561,7 @@ public static class BilingualRunPlanner
         float lineWidth = cursorX;
         float lineHeight = 0f;
         float maxInkBottom = 0f;
+        float minCapTop = float.MaxValue;
         bool hasSecondary = false;
 
         for (int i = 0; i < baseRuns.Count; i++)
@@ -548,12 +576,16 @@ public static class BilingualRunPlanner
             float inkB = r.Offset.Y + (r.Handle.OpticalMetrics.InkBottom * r.ScaleMultiplier);
             if (inkB > maxInkBottom) maxInkBottom = inkB;
 
+            float capT = r.Offset.Y + (r.Handle.OpticalMetrics.CapTop * r.ScaleMultiplier);
+            if (capT < minCapTop) minCapTop = capT;
+
             if (secondaryHandle != null && ReferenceEquals(r.Handle, secondaryHandle))
                 hasSecondary = true;
         }
 
         if (lineHeight <= 0f) lineHeight = primaryHandle.LineSpacing * effectivePrimaryScale;
         if (maxInkBottom <= 0f) maxInkBottom = primaryHandle.OpticalMetrics.InkBottom * effectivePrimaryScale;
+        if (minCapTop == float.MaxValue) minCapTop = primaryHandle.OpticalMetrics.CapTop * effectivePrimaryScale;
 
         // True Ruby Overhang placement: base sentence runs uninterrupted; ruby centers under base,
         // overhangs neighboring plain text inside [0, maxRight], and nudges apart if multiple rubies crowd.
@@ -634,7 +666,7 @@ public static class BilingualRunPlanner
             }
         }
 
-        return new LineBuildResult(baseRuns, lineWidth, lineHeight, maxInkBottom, hasSecondary, maxRubyBottom, maxRubyInkBottom);
+        return new LineBuildResult(baseRuns, lineWidth, lineHeight, maxInkBottom, hasSecondary, maxRubyBottom, maxRubyInkBottom, minCapTop);
     }
 
     private static float SumRunWidths(List<FontTextRun> runs)

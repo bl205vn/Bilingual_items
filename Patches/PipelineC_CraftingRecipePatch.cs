@@ -191,6 +191,69 @@ public static class PipelineC_CraftingRecipePatch
     internal static Vector2 MeasureCompositionVisualSize(SpriteFont? font, StructuredTextComposition composition, float fallbackCharWidth) =>
         MeasureCompositionCore(font, composition, fallbackCharWidth, useVisualHeight: true);
 
+    internal static (float Width, float VisualTop, float VisualBottom) MeasureCompositionInkBounds(
+        SpriteFont? font,
+        StructuredTextComposition composition,
+        float fallbackCharWidth)
+    {
+        BilingualFontManager? manager = BilingualFontManager.Instance;
+        manager?.FlushPendingInvalidationIfSafe();
+
+        bool prevMeasure = BilingualFontRenderer.IsMeasuringActive;
+        BilingualFontRenderer.IsMeasuringActive = true;
+        try
+        {
+            if (manager != null && font != null)
+            {
+                BilingualFontRenderer.ResolveHandlesForComposition(
+                    manager,
+                    font,
+                    composition,
+                    out IBilingualFontHandle primaryHandle,
+                    out IBilingualFontHandle? secondaryHandle,
+                    out float secondaryScale,
+                    out IBilingualFontHandle? rubyPrimary,
+                    out IBilingualFontHandle? rubySecondary,
+                    out SecondaryFontSizeMode rubySizeMode);
+                TextRunPlan? plan = BilingualRunPlanner.PlanComposition(
+                    composition,
+                    primaryHandle,
+                    secondaryHandle,
+                    secondaryScale,
+                    rubyPrimary,
+                    rubySecondary,
+                    rubySizeMode);
+                if (plan != null)
+                {
+                    float bottom = plan.VisualHeight > 0f ? plan.VisualHeight : plan.TotalSize.Y;
+                    return (plan.TotalSize.X, plan.VisualTop, bottom);
+                }
+
+                Vector2 fallback = primaryHandle.MeasureString(composition.FullText);
+                return (fallback.X, primaryHandle.OpticalMetrics.CapTop, fallback.Y);
+            }
+
+            if (font != null)
+            {
+                Vector2 sz = font.MeasureString(composition.FullText);
+                return (sz.X, 0f, sz.Y);
+            }
+
+            string[] lines = composition.FullText.Split('\n');
+            float maxW = 0f;
+            foreach (string l in lines)
+            {
+                float w = l.Length * fallbackCharWidth;
+                if (w > maxW) maxW = w;
+            }
+            return (maxW, 0f, lines.Length * fallbackCharWidth * 2f);
+        }
+        finally
+        {
+            BilingualFontRenderer.IsMeasuringActive = prevMeasure;
+        }
+    }
+
     private static Vector2 MeasureCompositionCore(
         SpriteFont? font,
         StructuredTextComposition composition,

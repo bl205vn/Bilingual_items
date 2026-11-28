@@ -140,6 +140,7 @@ public sealed class ModEntry : Mod, IDisposable
         Optional_QuestLogObjectivePatch.InvalidateCaches();
         PipelineC_CarpenterMenuPatch.InvalidateCaches();
         PipelineC_CraftingRecipePatch.InvalidateCaches();
+        PipelineC_HudMessagePatch.InvalidateCaches();
         Phase3_AdditionalItemSurfacesPatch.InvalidateCaches();
         _itemResolver?.InvalidateCache();
         _fontManager?.Invalidate();
@@ -158,6 +159,7 @@ public sealed class ModEntry : Mod, IDisposable
             Optional_QuestLogObjectivePatch.InvalidateCaches();
             PipelineC_CarpenterMenuPatch.InvalidateCaches();
             PipelineC_CraftingRecipePatch.InvalidateCaches();
+            PipelineC_HudMessagePatch.InvalidateCaches();
             Phase3_AdditionalItemSurfacesPatch.InvalidateCaches();
             _fontManager?.Invalidate();
         }
@@ -197,6 +199,7 @@ public sealed class ModEntry : Mod, IDisposable
         Optional_QuestLogObjectivePatch.InvalidateCaches();
         PipelineC_CarpenterMenuPatch.InvalidateCaches();
         PipelineC_CraftingRecipePatch.InvalidateCaches();
+        PipelineC_HudMessagePatch.InvalidateCaches();
         Phase3_AdditionalItemSurfacesPatch.InvalidateCaches();
         _itemResolver?.InvalidateCache();
         _fontManager?.Reconfigure(

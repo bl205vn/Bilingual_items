@@ -592,4 +592,40 @@ public sealed class RunPlannerAndScopeTests
         int g1 = manager.FlushAndGetGeneration();
         Assert.Equal(g0 + 1, g1);
     }
+
+    [Fact]
+    public void Planner_UseTightOpticalStack_ReportsVisualTopAndEliminatesDeadCapTopGap()
+    {
+        BilingualRunPlanner.ClearCache();
+        BilingualStringTracker.Clear();
+
+        // CapTop = 8f, InkBottom = 36f -> real glyph ink = 28px; without tight stack advanceY = 44 (CapTop of line 2 at 52);
+        // with UseTightOpticalStack=true and InterLinePadOverride=2: desired = ceil(36 - 8 + 2) = 30px -> line 2 ink [38, 66], real ink = 66 - 8 = 58px.
+        var font = new MockFontHandle("TallUi", 44, 12f, "ABXY", new FontOpticalMetrics(8f, 36f));
+        var baseComp = StructuredTextComposition.CreateTwoLine("AB", FontRole.Primary, "XY", FontRole.Secondary);
+        var tightComp = new StructuredTextComposition(baseComp.FullText, baseComp.Spans)
+        {
+            InterLinePadOverride = 2f,
+            UseTightOpticalStack = true
+        };
+
+        TextRunPlan? tightPlan = BilingualRunPlanner.PlanComposition(tightComp, font, font, secondaryScale: 1f);
+        Assert.NotNull(tightPlan);
+        Assert.Equal(8f, tightPlan!.VisualTop, precision: 2);
+        Assert.Equal(30f, tightPlan.Runs[1].Offset.Y, precision: 2);
+        Assert.Equal(66f, tightPlan.VisualHeight, precision: 2);
+        Assert.Equal(58f, tightPlan.VisualHeight - tightPlan.VisualTop, precision: 2);
+    }
+
+    [Fact]
+    public void Renderer_ResolveSecondaryScale_HonorsSmallSurfaceOptInForSmallMatchPrimaryAndLarge()
+    {
+        var smallPrim = new MockFontHandle("SmallP", 28, 9f, "Wood", new FontOpticalMetrics(3f, 21f)); // VH = 18
+        var secSmall = new MockFontHandle("SecSmall", 28, 9f, "Gỗ", new FontOpticalMetrics(3f, 21f)); // VH = 18
+        var secDialogue = new MockFontHandle("SecDlg", 44, 12f, "Gỗ", new FontOpticalMetrics(4f, 32f)); // VH = 28
+
+        Assert.Equal(0.78f, BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Small, smallPrim, secSmall, isDialogue: true, allowTtfOpticalMatch: true), precision: 2);
+        Assert.Equal(1.00f, BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.MatchPrimary, smallPrim, secSmall, isDialogue: true, allowTtfOpticalMatch: true), precision: 2);
+        Assert.Equal(0.784f, BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Large, smallPrim, secDialogue, isDialogue: true, allowTtfOpticalMatch: true), precision: 2); // 18 * 1.22 / 28 ≈ 0.784
+    }
 }

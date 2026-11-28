@@ -255,7 +255,7 @@ public sealed class PipelineC_DirectDrawTests
         Assert.Equal(FontRole.Primary, shortStacked.GetRoleAt(0));
         Assert.Equal(FontRole.Secondary, shortStacked.GetRoleAt("Đá\n".Length));
 
-        // Long 1-line name ("Thạch anh Tinh luyện (Refined Quartz)") exceeds maxWidth -> compact 2-line within 66px
+        // Long 1-line name ("Thạch anh Tinh luyện (Refined Quartz)") exceeds maxWidth -> proportional 2-line within 66px
         StructuredTextComposition? twoLinePrimaryFirst = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Thạch anh Tinh luyện",
             "Refined Quartz",
@@ -269,11 +269,13 @@ public sealed class PipelineC_DirectDrawTests
         Assert.Equal("Thạch anh Tinh luyện\nRefined Quartz", twoLinePrimaryFirst!.FullText);
         Assert.Equal(FontRole.Primary, twoLinePrimaryFirst.GetRoleAt(0));
         Assert.Equal(FontRole.Secondary, twoLinePrimaryFirst.GetRoleAt("Thạch anh Tinh luyện\n".Length));
-        Assert.Equal(PipelineC_CarpenterMenuPatch.CompactTwoLineOffsetY, twoLinePrimaryFirst.DrawOffsetY);
+        Assert.True(twoLinePrimaryFirst.UseTightOpticalStack);
         Assert.Equal(PipelineC_CarpenterMenuPatch.CompactTwoLineInterLinePad, twoLinePrimaryFirst.InterLinePadOverride);
-        Assert.Equal(PipelineC_CarpenterMenuPatch.CompactTwoLineSecondaryScale, twoLinePrimaryFirst.SecondaryScaleFactor);
+        Assert.Equal(1.00f, twoLinePrimaryFirst.PrimaryScaleFactor, precision: 2);
+        Assert.Equal(1.00f, twoLinePrimaryFirst.SecondaryScaleFactor, precision: 2);
+        Assert.Equal(-19f, twoLinePrimaryFirst.DrawOffsetY, precision: 1);
 
-        // SecondaryFirst inverts 2-line order and keeps roles anchored; also falls back to 0.72 scale when 0.80 slightly exceeds 66px
+        // SecondaryFirst inverts 2-line order and keeps roles anchored; steps cleanly to 0.94x when 68 slightly exceeds 66px
         StructuredTextComposition? twoLineSecondaryFirst = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Thạch anh Tinh luyện",
             "Refined Quartz",
@@ -289,13 +291,13 @@ public sealed class PipelineC_DirectDrawTests
         Assert.Equal(FontRole.Primary, twoLineSecondaryFirst.GetRoleAt("Refined Quartz\n".Length));
         Assert.Equal(PipelineC_CarpenterMenuPatch.CompactTwoLineFallbackSecondaryScale, twoLineSecondaryFirst.SecondaryScaleFactor);
 
-        // If 2-line height STILL exceeds 66px on every rung -> return null (vanilla primary only, zero 1-line parens fallback)
+        // If 2-line height STILL exceeds 66px on every rung (110 * 0.64 > 66) -> return null (vanilla primary only, zero parens fallback)
         StructuredTextComposition? heightOverflow = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Hardwood",
             "Gỗ cứng rất dài vượt quá chiều rộng",
             secondaryFirst: true,
             hideDuplicates: true,
-            measuredTwoLineHeight: 80f,
+            measuredTwoLineHeight: 110f,
             maxRowHeight: 66f,
             maxWidth: 220f,
             measureWidth: s => s.Length * 10f);
@@ -426,16 +428,65 @@ public sealed class PipelineC_DirectDrawTests
             isMagical: true);
         Assert.NotNull(wizardRow);
         Assert.Equal("Tinh thể Đất\nEarth Crystal", wizardRow!.FullText);
+
+        // Large mode (1.22x secondary) on tall Vietnamese font still fits via proportional rung + optical ink bounds instead of dropping to null!
+        StructuredTextComposition? largeModeWizard = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+            "Thỏi Iridium",
+            "Iridium Bar",
+            secondaryFirst: false,
+            hideDuplicates: true,
+            c =>
+            {
+                // CapTop=7, InkBottom=34 -> real ink = 27 per line; Large line 2 = 27*1.22 = 33 -> total ~ 27*sc + 2 + 33*sc
+                float sc = c.PrimaryScaleFactor;
+                float top = 7f * sc;
+                float bot = top + (27f * sc) + (c.InterLinePadOverride ?? 2f) + (33f * sc);
+                return (180f * sc, top, bot);
+            },
+            maxRowHeight: 66f,
+            maxWidth: 300f,
+            isMagical: true);
+        Assert.NotNull(largeModeWizard);
+        Assert.Equal("Thỏi Iridium\nIridium Bar", largeModeWizard!.FullText);
+        Assert.True(largeModeWizard.PrimaryScaleFactor >= 0.90f);
+        Assert.Equal(largeModeWizard.PrimaryScaleFactor, largeModeWizard.SecondaryScaleFactor, precision: 3);
     }
 
     [Fact]
     public void HudMessage_BuildHudMessageComposition_And_DrawPatchGuards_WorkWithoutMutation()
     {
-        // Pure helper tests
-        StructuredTextComposition? compact = PipelineC_HudMessagePatch.BuildHudMessageComposition(
+        // Vertical 2-line without parentheses, centered optically inside 96px ribbon
+        StructuredTextComposition? vertical = PipelineC_HudMessagePatch.BuildHudMessageComposition(
             "Wood", "Gỗ", hideDuplicates: true, maxWidth: 200f, measureWidth: s => s.Length * 10f);
-        Assert.NotNull(compact);
-        Assert.Equal("Wood (Gỗ)", compact!.FullText);
+        Assert.NotNull(vertical);
+        Assert.Equal("Wood\nGỗ", vertical!.FullText);
+        Assert.DoesNotContain("(", vertical.FullText);
+        Assert.True(vertical.UseTightOpticalStack);
+        Assert.True(vertical.HonorSecondaryFontSizeOnSmallSurface);
+        Assert.Equal(FontRole.Primary, vertical.GetRoleAt(0));
+        Assert.Equal(FontRole.Secondary, vertical.GetRoleAt("Wood\n".Length));
+
+        // SecondaryFirst & Large optical scaling inside 60px ink budget
+        StructuredTextComposition? largeVertical = PipelineC_HudMessagePatch.BuildHudMessageComposition(
+            "Bánh Bọt biển",
+            "Seafoam Pudding",
+            secondaryFirst: true,
+            hideDuplicates: true,
+            c =>
+            {
+                float sc = c.PrimaryScaleFactor;
+                float top = 3f * sc;
+                float bot = top + (24f * sc) + (c.InterLinePadOverride ?? 2f) + (20f * sc);
+                return (180f * sc, top, bot);
+            },
+            maxInkHeight: PipelineC_HudMessagePatch.DefaultMaxInkHeight,
+            maxWidth: 320f);
+        Assert.NotNull(largeVertical);
+        Assert.Equal("Seafoam Pudding\nBánh Bọt biển", largeVertical!.FullText);
+        Assert.Equal(FontRole.Secondary, largeVertical.GetRoleAt(0));
+        Assert.Equal(FontRole.Primary, largeVertical.GetRoleAt("Seafoam Pudding\n".Length));
+        Assert.Equal(1.00f, largeVertical.PrimaryScaleFactor, precision: 2);
+        Assert.True(largeVertical.DrawOffsetY < 0f); // shifted up from boxY+34 toward ribbon midpoint boxY+48
 
         Assert.Null(PipelineC_HudMessagePatch.BuildHudMessageComposition(
             "Coffee Bean", "coffee bean", hideDuplicates: true));
@@ -455,6 +506,7 @@ public sealed class PipelineC_DirectDrawTests
         bool enabled = true;
 
         PipelineC_HudMessagePatch.Configure(resolver, catalog, () => cfg, () => "en", () => enabled);
+        PipelineC_HudMessagePatch.InvalidateCaches();
         BilingualRenderScope.Reset();
 
         try
@@ -478,7 +530,7 @@ public sealed class PipelineC_DirectDrawTests
             Assert.Null(s3);
             Assert.False(BilingualRenderScope.IsActive);
 
-            // 4. Valid HUDMessage -> opens scope, registers substitution, NEVER mutates message or type (LOCK-02)
+            // 4. Valid HUDMessage -> opens scope, registers vertical 2-line substitution, NEVER mutates message or type (LOCK-02)
             var woodItem = new FakeNamedItem("Wood", "(O)388");
             var woodMsg = new HUDMessage("Wood") { noIcon = false, messageSubject = woodItem, type = "WoodTypeKey" };
             PipelineC_HudMessagePatch.HudMessageDrawPatch.Prefix(woodMsg, out IDisposable? s4);
@@ -489,7 +541,8 @@ public sealed class PipelineC_DirectDrawTests
                 Assert.Equal("Wood", woodMsg.message);
                 Assert.Equal("WoodTypeKey", woodMsg.type);
                 Assert.True(BilingualRenderScope.TryGetScopedSubstitution("Wood", out StructuredTextComposition? resolved));
-                Assert.Equal("Wood (Gỗ)", resolved!.FullText);
+                Assert.Equal("Wood\nGỗ", resolved!.FullText);
+                Assert.True(resolved.HonorSecondaryFontSizeOnSmallSurface);
             }
             finally
             {

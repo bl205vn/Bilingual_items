@@ -42,6 +42,12 @@ public sealed class StructuredTextComposition
     /// <summary>Optional line wrap width budget used by True Ruby Overhang right-edge clamping.</summary>
     public float RubyMaxLineWidth { get; init; }
 
+    /// <summary>When true, stacks consecutive lines using measured ink bounds (removing wasted top CapTop padding).</summary>
+    public bool UseTightOpticalStack { get; init; }
+
+    /// <summary>When true on a SmallFont surface (e.g., HUDMessage), honors SecondaryFontSize Small/MatchPrimary/Large.</summary>
+    public bool HonorSecondaryFontSizeOnSmallSurface { get; init; }
+
     public StructuredTextComposition(string fullText, IReadOnlyList<RoleSpan> spans)
     {
         FullText = fullText ?? string.Empty;
