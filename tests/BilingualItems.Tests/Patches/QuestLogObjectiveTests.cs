@@ -322,7 +322,7 @@ public sealed class QuestLogObjectiveTests
             new[] { ("防风草", "Parsnip") },
             secondaryFirst: false,
             hideDuplicates: true,
-            maxWidth: 90f,
+            maxWidth: 66f,
             MeasureRubyMonospace);
         Assert.NotNull(zhWrapped);
         Assert.Contains("\n", zhWrapped!.FullText);
@@ -334,6 +334,82 @@ public sealed class QuestLogObjectiveTests
             "Harvest 1 Parsnip.", new[] { ("Parsnip", "parsnip") }, false, true, 640f, MeasureRubyMonospace));
         Assert.Null(Optional_QuestLogObjectivePatch.BuildQuestRubyObjectiveComposition(
             "Find ???", new[] { ("???", "Secret") }, false, true, 640f, MeasureRubyMonospace));
+    }
+
+    [Fact]
+    public void BuildQuestRubyObjectiveComposition_HandlesKoreanParticlesFrenchNbspFallbackWrapAndCollision()
+    {
+        static float MeasureMonospace11(StructuredTextComposition comp)
+        {
+            string[] lines = comp.FullText.Split('\n');
+            float maxW = 0f;
+            foreach (string line in lines)
+            {
+                float w = line.Length * 11f;
+                if (w > maxW) maxW = w;
+            }
+            return maxW;
+        }
+
+        // 1. Korean Hangul particle ('를') matches item name and stays outside ruby span without stray spaces
+        StructuredTextComposition? koComp = Optional_QuestLogObjectivePatch.BuildQuestRubyObjectiveComposition(
+            "기차역 상자에 무지개 껍데기를 넣으세요.",
+            new[] { ("무지개 껍데기", "Rainbow Shell") },
+            secondaryFirst: false,
+            hideDuplicates: true,
+            maxWidth: 640f,
+            MeasureMonospace11);
+        Assert.NotNull(koComp);
+        Assert.Equal("기차역 상자에 무지개 껍데기를 넣으세요.", koComp!.FullText);
+        RubyAnnotation koAnn = Assert.Single(koComp.RubyAnnotations!);
+        Assert.Equal("무지개 껍데기", koComp.FullText.Substring(koAnn.BaseStart, koAnn.BaseLength));
+        Assert.Equal("Rainbow Shell", koAnn.GlossText);
+
+        // 2. French NBSP (\u00A0 / \u202F) is preserved (not degraded into regular ASCII spaces)
+        StructuredTextComposition? frComp = Optional_QuestLogObjectivePatch.BuildQuestRubyObjectiveComposition(
+            "Apporter 1\u00A0Navet\u00A0!",
+            new[] { ("Navet", "Parsnip") },
+            secondaryFirst: false,
+            hideDuplicates: true,
+            maxWidth: 640f,
+            MeasureMonospace11);
+        Assert.NotNull(frComp);
+        Assert.Contains("\u00A0", frComp!.FullText);
+        Assert.Single(frComp.RubyAnnotations!);
+
+        // 3. Oversized fallback after flushing to a new line STILL wraps fallback plain words within maxWidth
+        // Line 1: "Bring" (55 <= 90), then "Refined Super Quartz" -> Ruby can't fit (maxWidth=90),
+        // fallback splits into "Refined", "Super", "Quartz" across lines each <= 90px.
+        static float MeasureTightRuby(StructuredTextComposition comp)
+        {
+            if (comp.RubyAnnotations is { Count: > 0 } && comp.RubyAnnotations.Any(r => r.GlossText.Length > 5))
+                return Math.Max(MeasureMonospace11(comp), 200f);
+            return MeasureMonospace11(comp);
+        }
+
+        StructuredTextComposition? fallbackWrapped = Optional_QuestLogObjectivePatch.BuildQuestRubyObjectiveComposition(
+            "Bring Refined Super Quartz and Beet.",
+            new[] { ("Refined Super Quartz", "VeryLongRubyGloss"), ("Beet", "B") },
+            secondaryFirst: false,
+            hideDuplicates: true,
+            maxWidth: 90f,
+            MeasureTightRuby);
+        Assert.NotNull(fallbackWrapped);
+        foreach (string line in fallbackWrapped!.FullText.Split('\n'))
+            Assert.True(line.Length * 11f <= 90f || !line.Contains(' '), $"Line '{line}' exceeded 90px budget.");
+
+        // 4. Collision equality distinguishes identical FullText with differing ruby glosses and null compositions
+        var rubyA = new StructuredTextComposition("Give 1 Item", new[] { new RoleSpan(0, 11, FontRole.Primary) })
+        {
+            RubyAnnotations = new[] { new RubyAnnotation(7, 4, "GlossA", FontRole.Secondary) }
+        };
+        var rubyB = new StructuredTextComposition("Give 1 Item", new[] { new RoleSpan(0, 11, FontRole.Primary) })
+        {
+            RubyAnnotations = new[] { new RubyAnnotation(7, 4, "GlossB", FontRole.Secondary) }
+        };
+        Assert.False(Optional_QuestLogObjectivePatch.QuestLogDrawPatch.AreCompositionsEquivalent(rubyA, rubyB));
+        Assert.False(Optional_QuestLogObjectivePatch.QuestLogDrawPatch.AreCompositionsEquivalent(rubyA, null));
+        Assert.True(Optional_QuestLogObjectivePatch.QuestLogDrawPatch.AreCompositionsEquivalent(rubyA, rubyA));
     }
 
     [Fact]

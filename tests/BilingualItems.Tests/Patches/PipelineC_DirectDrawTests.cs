@@ -413,6 +413,19 @@ public sealed class PipelineC_DirectDrawTests
         Assert.Equal("Thỏi Iridium\nIridium Bar", iridium!.FullText);
         Assert.True(iridium.PrimaryScaleFactor < 1f);
         Assert.DoesNotContain("...", iridium.FullText);
+
+        // Wizard MagicalConstruction subtracts 4px shadow clearance once (66 - 4 = 62 -> accepts a 60px 2-line row cleanly).
+        StructuredTextComposition? wizardRow = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+            "Tinh thể Đất",
+            "Earth Crystal",
+            secondaryFirst: false,
+            hideDuplicates: true,
+            c => new Vector2(180f, 60f),
+            maxRowHeight: 66f,
+            maxWidth: 300f,
+            isMagical: true);
+        Assert.NotNull(wizardRow);
+        Assert.Equal("Tinh thể Đất\nEarth Crystal", wizardRow!.FullText);
     }
 
     [Fact]

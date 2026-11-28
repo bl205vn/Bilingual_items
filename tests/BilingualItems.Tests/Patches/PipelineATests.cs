@@ -43,10 +43,19 @@ public sealed class PipelineATests
             "Yêu cầu 1\nCà-rốt Hang", "Cà-rốt Hang", "Cave Carrot");
         Assert.NotNull(vi);
         Assert.Equal("Yêu cầu 1\nCà-rốt Hang\nCave Carrot", vi!.FullText);
-        Assert.Equal(-6f, vi.DrawOffsetY);
+        Assert.Equal(0f, vi.DrawOffsetY);
         Assert.Equal(1f, vi.InterLinePadOverride);
         Assert.Equal(0.88f, vi.SecondaryScaleFactor, precision: 3);
         Assert.Equal(4f, vi.ExtraBottomPadding);
+
+        // NFD decomposed inputs normalize cleanly to NFC before computing role spans
+        StructuredTextComposition? nfd = PipelineA_TooltipPatch.BuildBarterComposition(
+            "1 a\u0301", "a\u0301", "b\u0301");
+        Assert.NotNull(nfd);
+        Assert.Equal("1 \u00E1\n\u1E03".Replace("\u1E03", "b\u0301".Normalize(System.Text.NormalizationForm.FormC)), nfd!.FullText);
+        int nfdSecStart = "1 \u00E1\n".Length;
+        Assert.Equal(FontRole.Primary, nfd.GetRoleAt(nfdSecStart - 2));
+        Assert.Equal(FontRole.Secondary, nfd.GetRoleAt(nfdSecStart));
 
         StructuredTextComposition? ja = PipelineA_TooltipPatch.BuildBarterComposition(
             "1つの\n洞窟ニンジンが必要", "洞窟ニンジン", "Cave Carrot");

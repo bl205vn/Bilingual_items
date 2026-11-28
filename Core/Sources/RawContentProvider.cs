@@ -73,12 +73,14 @@ public sealed class RawContentProvider : IDisposable
             }
         }
 
-        int spacingOverride = 0;
-        if (role == FontRoleKind.SmallFont)
-        {
-            if (canonical == "ko") spacingOverride = 16;
-            else if (canonical == "tr") spacingOverride = 4;
-        }
+        int spacingOverride = role == FontRoleKind.SmallFont
+            ? canonical switch
+            {
+                "ko" => 44,
+                "tr" => 32,
+                _ => 28
+            }
+            : 0;
 
         descriptor = new FontDescriptor
         {

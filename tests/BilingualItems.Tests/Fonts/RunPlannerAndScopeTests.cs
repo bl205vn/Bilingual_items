@@ -384,7 +384,8 @@ public sealed class RunPlannerAndScopeTests
         // Fast-path returns null when composition == null and primary supports every glyph, even if secondaryHandle != null
         Assert.Null(BilingualRunPlanner.Plan("Dừa.", primaryDialogue, secondaryDialogue));
 
-        // Ruby wider than base: "Dừa" (3*12=36) vs "Coconut" (7*9=63) -> slotW=63, base shifted +14, ruby at slot start
+        // True Ruby Overhang: "A " (24) + "Dừa" (36) + "." (12) stay continuous without artificial gaps;
+        // "Coconut" (63) centers under [24, 60] (center 42 -> 42 - 31.5 = 10.5 -> rounded 10f) and overhangs smoothly under "A ".
         string baseText = "A Dừa.";
         int baseStart = "A ".Length;
         var rubyComp = new StructuredTextComposition(baseText, new[] { new RoleSpan(0, baseText.Length, FontRole.Primary) })
@@ -409,14 +410,53 @@ public sealed class RunPlannerAndScopeTests
         Assert.NotNull(rubyRun);
         Assert.NotNull(punctRun);
 
-        // "A " = 24px -> slot starts at 24px; base center shift = round((63-36)/2) = 14 -> base at 38px, "." after slot at 24+63 = 87px
-        Assert.Equal(38f, baseItemRun!.Offset.X, precision: 1);
-        Assert.Equal(24f, rubyRun!.Offset.X, precision: 1);
-        Assert.Equal(87f, punctRun!.Offset.X, precision: 1);
+        Assert.Equal(24f, baseItemRun!.Offset.X, precision: 1);
+        Assert.Equal(60f, punctRun!.Offset.X, precision: 1);
+        Assert.Equal(10f, rubyRun!.Offset.X, precision: 1);
+
+        // Right-edge clamping when RubyMaxLineWidth = 72f and base is at the right end
+        var rightClampedComp = new StructuredTextComposition(baseText, new[] { new RoleSpan(0, baseText.Length, FontRole.Primary) })
+        {
+            RubyAnnotations = new[] { new RubyAnnotation(baseStart, "Dừa".Length, "Coconut", FontRole.Secondary) },
+            RubyMaxLineWidth = 72f
+        };
+        TextRunPlan? rightPlan = BilingualRunPlanner.PlanComposition(
+            rightClampedComp,
+            primaryDialogue,
+            secondaryDialogue,
+            secondaryScale: 1f,
+            rubyPrimaryHandle: primarySmall,
+            rubySecondaryHandle: secondarySmall);
+        FontTextRun? clampedRuby = rightPlan!.Runs.FirstOrDefault(r => r.Text == "Coconut");
+        Assert.NotNull(clampedRuby);
+        Assert.True(clampedRuby!.Offset.X + clampedRuby.Size.X <= 72f + 0.1f);
 
         // Ruby sits at ceiling(maxInkBottom(32) + 2) = 34f; height reserves >= 34 + 24 = 58f (> 44f base line height)
         Assert.Equal(34f, rubyRun.Offset.Y, precision: 1);
         Assert.True(plan.TotalSize.Y >= 58f);
+
+        // Adjacent rubies on the same line nudge apart to maintain >= 8px horizontal gap without splitting the base sentence
+        string twoItems = "Dừa và Khế.";
+        var twoRubyComp = new StructuredTextComposition(twoItems, new[] { new RoleSpan(0, twoItems.Length, FontRole.Primary) })
+        {
+            RubyAnnotations = new[]
+            {
+                new RubyAnnotation(0, 3, "Coconut", FontRole.Secondary),
+                new RubyAnnotation(7, 3, "Starfruit", FontRole.Secondary)
+            }
+        };
+        TextRunPlan? twoPlan = BilingualRunPlanner.PlanComposition(
+            twoRubyComp,
+            new MockFontHandle("PrimaryDlg2", 44, 12f, "Dừa và Khế.", new FontOpticalMetrics(4f, 32f)),
+            secondaryDialogue,
+            secondaryScale: 1f,
+            rubyPrimaryHandle: primarySmall,
+            rubySecondaryHandle: new MockFontHandle("SecSmall2", 24, 9f, "CoconutStarfruit", new FontOpticalMetrics(2f, 19f)));
+        FontTextRun? r1 = twoPlan!.Runs.FirstOrDefault(r => r.Text == "Coconut");
+        FontTextRun? r2 = twoPlan.Runs.FirstOrDefault(r => r.Text == "Starfruit");
+        Assert.NotNull(r1);
+        Assert.NotNull(r2);
+        Assert.True(r2!.Offset.X >= r1!.Offset.X + r1.Size.X + 7.9f);
 
         // Distinct ruby handles produce distinct cached plans
         var altRubySmall = new MockFontHandle("AltSecSmall", 28, 10f, "Coconut", new FontOpticalMetrics(2f, 20f));
@@ -428,6 +468,115 @@ public sealed class RunPlannerAndScopeTests
             rubyPrimaryHandle: primarySmall,
             rubySecondaryHandle: altRubySmall);
         Assert.NotSame(plan, altPlan);
+    }
+
+    [Fact]
+    public void Planner_RubyFollowsSecondaryFontSize_FallsBackToPrimaryForMissingGlyph_AndRespectsAlignmentShift()
+    {
+        BilingualRunPlanner.ClearCache();
+        BilingualStringTracker.Clear();
+
+        // 1. Primary ruby gloss missing Ukrainian 'і' in SmallFont falls back to primaryDialogue (Game1.dialogueFont) instead of '?'
+        var baseSecondary = new MockFontHandle("SecDlg", 44, 12f, "Wire.", new FontOpticalMetrics(4f, 32f));
+        var primarySmallMissingI = new MockFontHandle("PrimSmall", 24, 8f, "Дрт?", new FontOpticalMetrics(2f, 18f));
+        var primaryDlgFull = new MockFontHandle("PrimDlg", 44, 11f, "Дріт.", new FontOpticalMetrics(4f, 32f));
+        var fallbackComp = new StructuredTextComposition("Wire.", new[] { new RoleSpan(0, 5, FontRole.Secondary) })
+        {
+            RubyAnnotations = new[] { new RubyAnnotation(0, 4, "Дріт", FontRole.Primary) },
+            UseExplicitDialogueSecondary = true
+        };
+
+        TextRunPlan? fbPlan = BilingualRunPlanner.PlanComposition(
+            fallbackComp,
+            primaryDlgFull,
+            baseSecondary,
+            secondaryScale: 1f,
+            rubyPrimaryHandle: primarySmallMissingI,
+            rubySecondaryHandle: baseSecondary,
+            rubySizeMode: SecondaryFontSizeMode.Small);
+        Assert.NotNull(fbPlan);
+        Assert.DoesNotContain(fbPlan!.Runs, r => r.Offset.Y > 20f && r.Text.Contains('?'));
+        Assert.Contains(fbPlan.Runs, r => r.Offset.Y > 20f && r.Text.Contains('і') && ReferenceEquals(r.Handle, primaryDlgFull));
+
+        // MatchPrimary mode keeps dialogue-sized ruby at ~1.0x
+        TextRunPlan? matchPlan = BilingualRunPlanner.PlanComposition(
+            fallbackComp,
+            primaryDlgFull,
+            baseSecondary,
+            secondaryScale: 1f,
+            rubyPrimaryHandle: primaryDlgFull,
+            rubySecondaryHandle: baseSecondary,
+            rubySizeMode: SecondaryFontSizeMode.MatchPrimary);
+        FontTextRun? matchRuby = matchPlan!.Runs.FirstOrDefault(r => r.Offset.Y > 20f);
+        Assert.NotNull(matchRuby);
+        Assert.Equal(1f, matchRuby!.ScaleMultiplier, precision: 2);
+
+        // 2. Vertical ink bottom accounts for r.Offset.Y added by ApplyInlineOpticalAlignment
+        var mixedPrim = new MockFontHandle("MixedP", 44, 10f, "A B", new FontOpticalMetrics(4f, 32f)); // mid=18, ink=32
+        var tallLowSec = new MockFontHandle("TallLowS", 20, 10f, "B", new FontOpticalMetrics(2f, 20f)); // mid=11 -> shifted +7 -> ink becomes 7+20=27; or bigger shift
+        // Better: small mid = 6 vs big mid = 18 -> shifts +8 (MaxInlineShift); InkBottom 28 + 8 = 36 > Primary InkBottom 32!
+        var shiftedSec = new MockFontHandle("ShiftedS", 30, 10f, "X", new FontOpticalMetrics(0f, 30f)); // VisualH=30 -> Wait: capTop=-2 or capTop=2, inkBottom=30 -> mid=16 -> +2
+        // Let primary mid = 2 + 24/2 = 14 (cap=2, ink=26), shiftedSec cap=0, ink=28, mid=14? No: want shiftedSec mid < primary mid while shiftedSec.ink + shift > primary.ink!
+        // Set primary cap=10, ink=26 (VH=16, mid=18). Set shiftedSec cap=0, ink=24 (VH=24, mid=12) -> shift = +6 -> 24 + 6 = 30 > 26!
+        var highMidPrim = new MockFontHandle("HighPrim", 36, 10f, "AX", new FontOpticalMetrics(10f, 26f));
+        var lowMidSec = new MockFontHandle("LowSec", 36, 10f, "X", new FontOpticalMetrics(0f, 24f));
+        var shiftRuby = new MockFontHandle("ShiftR", 24, 8f, "G", new FontOpticalMetrics(2f, 18f));
+        var mixedComp = new StructuredTextComposition("A X", new RoleSpan[] { new(0, 2, FontRole.Primary), new(2, 1, FontRole.Secondary) })
+        {
+            RubyAnnotations = new[] { new RubyAnnotation(0, 1, "G", FontRole.Secondary) }
+        };
+        TextRunPlan? shiftPlan = BilingualRunPlanner.PlanComposition(
+            mixedComp,
+            highMidPrim,
+            lowMidSec,
+            secondaryScale: 1f,
+            rubyPrimaryHandle: highMidPrim,
+            rubySecondaryHandle: shiftRuby,
+            rubySizeMode: SecondaryFontSizeMode.Small);
+        FontTextRun? placedRuby = shiftPlan!.Runs.FirstOrDefault(r => r.Text == "G");
+        Assert.NotNull(placedRuby);
+        Assert.True(placedRuby!.Offset.Y >= 32f); // ceil(30 + 2) = 32f
+    }
+
+    [Fact]
+    public void Composition_And_KoreanSmallFontLineSpacing_HandleNfdAndAbsolute44()
+    {
+        // NFD decomposed primary & secondary normalize BEFORE RoleSpan calculation
+        StructuredTextComposition twoLine = StructuredTextComposition.CreateTwoLine("a\u0301", FontRole.Primary, "X", FontRole.Secondary);
+        Assert.Equal("\u00E1\nX", twoLine.FullText);
+        Assert.Equal(FontRole.Primary, twoLine.GetRoleAt(0));
+        Assert.Equal(FontRole.Secondary, twoLine.GetRoleAt(2));
+
+        StructuredTextComposition compact = StructuredTextComposition.CreateCompact("", "a\u0301", "X");
+        Assert.Equal("\u00E1 (X)", compact.FullText);
+        Assert.Equal(FontRole.Primary, compact.GetRoleAt(1));
+        Assert.Equal(FontRole.Secondary, compact.GetRoleAt(2));
+
+        // RawContentProvider returns absolute vanilla LineSpacing (44 for Korean SmallFont, 32 for Turkish, 28 for English)
+        string tempContent = Path.Combine(Path.GetTempPath(), "BilingualItems_FontMetaTest_" + Guid.NewGuid().ToString("N"));
+        string fontsDir = Path.Combine(tempContent, "Fonts");
+        Directory.CreateDirectory(fontsDir);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(fontsDir, "SmallFont.xnb"), Array.Empty<byte>());
+            File.WriteAllBytes(Path.Combine(fontsDir, "SmallFont.ko-KR.xnb"), Array.Empty<byte>());
+            File.WriteAllBytes(Path.Combine(fontsDir, "SmallFont.tr-TR.xnb"), Array.Empty<byte>());
+
+            using var raw = new BilingualItems.Core.Sources.RawContentProvider(() => null, tempContent);
+            Assert.True(raw.TryGetVanillaFontAsset("ko", BilingualItems.Core.Sources.FontRoleKind.SmallFont, out var koDesc));
+            Assert.Equal(44, koDesc!.LineSpacingOverride);
+
+            Assert.True(raw.TryGetVanillaFontAsset("tr", BilingualItems.Core.Sources.FontRoleKind.SmallFont, out var trDesc));
+            Assert.Equal(32, trDesc!.LineSpacingOverride);
+
+            Assert.True(raw.TryGetVanillaFontAsset("en", BilingualItems.Core.Sources.FontRoleKind.SmallFont, out var enDesc));
+            Assert.Equal(28, enDesc!.LineSpacingOverride);
+        }
+        finally
+        {
+            if (Directory.Exists(tempContent))
+                Directory.Delete(tempContent, recursive: true);
+        }
     }
 
     [Fact]

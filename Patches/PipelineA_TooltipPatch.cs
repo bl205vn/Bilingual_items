@@ -32,7 +32,8 @@ public static class PipelineA_TooltipPatch
         bool FallbackToEn,
         bool HideDuplicates,
         int FontMode,
-        int FontGeneration);
+        int FontGeneration,
+        Gender PlayerGender);
 
     private static readonly ConcurrentDictionary<BarterMemoKey, List<(string VanillaKey, StructuredTextComposition Comp)>> BarterCache = new();
 
@@ -126,6 +127,7 @@ public static class PipelineA_TooltipPatch
 
         string liveLocale = _getLiveLocale?.Invoke() ?? "en";
         int fontGen = BilingualFontManager.Instance?.FlushAndGetGeneration() ?? 0;
+        Gender playerGender = TryGetPlayerGender();
         var memoKey = new BarterMemoKey(
             extraItemToShowIndex,
             extraItemToShowAmount,
@@ -134,7 +136,8 @@ public static class PipelineA_TooltipPatch
             cfg.FallbackToVanillaEnglish,
             cfg.HideDuplicateNames,
             (int)cfg.SecondaryFontSize,
-            fontGen);
+            fontGen,
+            playerGender);
 
         if (!BarterCache.TryGetValue(memoKey, out List<(string VanillaKey, StructuredTextComposition Comp)>? cached))
         {
@@ -146,6 +149,41 @@ public static class PipelineA_TooltipPatch
 
         for (int i = 0; i < cached.Count; i++)
             BilingualRenderScope.RegisterScopedSubstitution(cached[i].VanillaKey, cached[i].Comp);
+    }
+
+    internal static string? NormalizeBarterItemIdForVanillaSizing(string? extraItemToShowIndex)
+    {
+        if (string.IsNullOrWhiteSpace(extraItemToShowIndex) ||
+            !extraItemToShowIndex.StartsWith("(O)", StringComparison.Ordinal))
+        {
+            return extraItemToShowIndex;
+        }
+
+        string bareId = extraItemToShowIndex[3..];
+        if (string.IsNullOrWhiteSpace(bareId))
+            return extraItemToShowIndex;
+
+        try
+        {
+            ParsedItemData? data = ItemRegistry.GetDataOrErrorItem(bareId);
+            if (data != null && !data.IsErrorItem &&
+                string.Equals(data.QualifiedItemId, extraItemToShowIndex, StringComparison.Ordinal))
+            {
+                return bareId;
+            }
+        }
+        catch
+        {
+            // Safe no-op in headless tests when ItemRegistry is uninitialized.
+        }
+
+        return extraItemToShowIndex;
+    }
+
+    private static Gender TryGetPlayerGender()
+    {
+        try { return Game1.player?.Gender ?? Gender.Male; }
+        catch { return Gender.Male; }
     }
 
     private static List<(string VanillaKey, StructuredTextComposition Comp)> BuildBarterCacheEntries(
@@ -189,42 +227,45 @@ public static class PipelineA_TooltipPatch
         if (string.IsNullOrEmpty(fullReq) || string.IsNullOrWhiteSpace(primaryDisplay) || string.IsNullOrWhiteSpace(secondaryName))
             return null;
 
-        int idx = fullReq.LastIndexOf(primaryDisplay, StringComparison.Ordinal);
+        string normReq = fullReq.IsNormalized(NormalizationForm.FormC) ? fullReq : fullReq.Normalize(NormalizationForm.FormC);
+        string normPrimary = primaryDisplay.IsNormalized(NormalizationForm.FormC) ? primaryDisplay : primaryDisplay.Normalize(NormalizationForm.FormC);
+        string normSecondary = secondaryName.Trim();
+        normSecondary = normSecondary.IsNormalized(NormalizationForm.FormC) ? normSecondary : normSecondary.Normalize(NormalizationForm.FormC);
+
+        int idx = normReq.LastIndexOf(normPrimary, StringComparison.Ordinal);
         if (idx < 0)
             return null;
 
-        string prefix = fullReq[..idx];
-        string suffix = fullReq[(idx + primaryDisplay.Length)..];
+        string prefix = normReq[..idx];
+        string suffix = normReq[(idx + normPrimary.Length)..];
 
         if (string.IsNullOrWhiteSpace(suffix))
         {
-            // Wrap secondary item name onto its own line without parentheses and compact height (~98-102px)
-            // so vanilla's right-column icon (boxTop + 16) sits visually centered vertically without a SpriteBatch hook.
-            string firstChunk = prefix + primaryDisplay;
-            string secondChunk = secondaryName.Trim();
+            // Wrap secondary item name onto its own line without parentheses; keep DrawOffsetY = 0f so tall diacritics/CJK clear top border.
+            string firstChunk = prefix + normPrimary;
             return new StructuredTextComposition(
-                firstChunk + "\n" + secondChunk,
+                firstChunk + "\n" + normSecondary,
                 new RoleSpan[]
                 {
                     new(0, firstChunk.Length, FontRole.Primary),
-                    new(firstChunk.Length + 1, secondChunk.Length, FontRole.Secondary)
+                    new(firstChunk.Length + 1, normSecondary.Length, FontRole.Secondary)
                 })
             {
-                DrawOffsetY = -6f,
+                DrawOffsetY = 0f,
                 InterLinePadOverride = 1f,
                 SecondaryScaleFactor = 0.88f,
                 ExtraBottomPadding = 4f
             };
         }
 
-        string composedRight = $"{primaryDisplay} ({secondaryName.Trim()}){suffix}";
-        int sStart = prefix.Length + primaryDisplay.Length + 1;
+        string composedRight = $"{normPrimary} ({normSecondary}){suffix}";
+        int sStart = prefix.Length + normPrimary.Length + 1;
         return new StructuredTextComposition(
             prefix + composedRight,
             new RoleSpan[]
             {
-                new(0, prefix.Length + primaryDisplay.Length + 1, FontRole.Primary),
-                new(sStart, secondaryName.Trim().Length + 2, FontRole.Secondary)
+                new(0, prefix.Length + normPrimary.Length + 1, FontRole.Primary),
+                new(sStart, normSecondary.Length + 2, FontRole.Secondary)
             });
     }
 
@@ -339,11 +380,14 @@ public static class PipelineA_TooltipPatch
         public static void Prefix(
             string? text,
             string? boldTitleText,
-            string? extraItemToShowIndex,
+            ref string? extraItemToShowIndex,
             int extraItemToShowAmount,
             out IDisposable? __state)
         {
             __state = null;
+            if (!string.IsNullOrWhiteSpace(extraItemToShowIndex))
+                extraItemToShowIndex = NormalizeBarterItemIdForVanillaSizing(extraItemToShowIndex);
+
             bool hasBarter = !string.IsNullOrWhiteSpace(extraItemToShowIndex);
             bool shouldScope = hasBarter || BilingualStringTracker.IsTracked(text) || BilingualStringTracker.IsTracked(boldTitleText);
             if (!shouldScope)
@@ -602,7 +646,7 @@ public static class PipelineA_TooltipPatch
             string[]? buffIconsToDisplay,
             Item? hoveredItem,
             int currencySymbol,
-            string? extraItemToShowIndex,
+            ref string? extraItemToShowIndex,
             int extraItemToShowAmount,
             int overrideX,
             ref int overrideY,
@@ -612,6 +656,9 @@ public static class PipelineA_TooltipPatch
             out IDisposable? __state)
         {
             __state = null;
+            if (!string.IsNullOrWhiteSpace(extraItemToShowIndex))
+                extraItemToShowIndex = NormalizeBarterItemIdForVanillaSizing(extraItemToShowIndex);
+
             bool hasBarter = !string.IsNullOrWhiteSpace(extraItemToShowIndex);
             bool hasTrackedText = !hasBarter &&
                 (BilingualStringTracker.IsTracked(boldTitleText) ||

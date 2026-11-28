@@ -42,16 +42,17 @@ public static class BilingualFontRenderer
         try
         {
             BilingualStringTracker.ResolveEffectiveText(text, out StructuredTextComposition? resolvedComp);
-            IBilingualFontHandle primary = manager.GetPrimaryHandle(font);
-            bool forceDialogue = resolvedComp?.UseExplicitDialogueSecondary == true;
-            IBilingualFontHandle? secondary = forceDialogue
-                ? manager.GetSecondaryHandleForRole(Core.Sources.FontRoleKind.DialogueFont, font)
-                : manager.GetSecondaryHandle(font);
-            bool isDialogue = forceDialogue || BilingualFontManager.IsDialogueFont(font);
-            float secondaryScale = ResolveSecondaryScale(manager.SecondaryFontSize, primary, secondary, isDialogue);
-            IBilingualFontHandle? rubyPrimary = resolvedComp?.RubyAnnotations is { Count: > 0 } ? manager.GetPrimarySmallHandle() : null;
-            IBilingualFontHandle? rubySecondary = resolvedComp?.RubyAnnotations is { Count: > 0 } ? manager.GetSecondarySmallHandle(font) : null;
-            TextRunPlan? plan = BilingualRunPlanner.Plan(text, primary, secondary, secondaryScale, rubyPrimary, rubySecondary);
+            ResolveHandlesForComposition(
+                manager,
+                font,
+                resolvedComp,
+                out IBilingualFontHandle primary,
+                out IBilingualFontHandle? secondary,
+                out float secondaryScale,
+                out IBilingualFontHandle? rubyPrimary,
+                out IBilingualFontHandle? rubySecondary,
+                out SecondaryFontSizeMode rubySizeMode);
+            TextRunPlan? plan = BilingualRunPlanner.Plan(text, primary, secondary, secondaryScale, rubyPrimary, rubySecondary, rubySizeMode);
             if (plan == null)
                 return false;
 
@@ -99,16 +100,17 @@ public static class BilingualFontRenderer
         try
         {
             BilingualStringTracker.ResolveEffectiveText(text, out StructuredTextComposition? resolvedComp);
-            IBilingualFontHandle primary = manager.GetPrimaryHandle(font);
-            bool forceDialogue = resolvedComp?.UseExplicitDialogueSecondary == true;
-            IBilingualFontHandle? secondary = forceDialogue
-                ? manager.GetSecondaryHandleForRole(Core.Sources.FontRoleKind.DialogueFont, font)
-                : manager.GetSecondaryHandle(font);
-            bool isDialogue = forceDialogue || BilingualFontManager.IsDialogueFont(font);
-            float secondaryScale = ResolveSecondaryScale(manager.SecondaryFontSize, primary, secondary, isDialogue);
-            IBilingualFontHandle? rubyPrimary = resolvedComp?.RubyAnnotations is { Count: > 0 } ? manager.GetPrimarySmallHandle() : null;
-            IBilingualFontHandle? rubySecondary = resolvedComp?.RubyAnnotations is { Count: > 0 } ? manager.GetSecondarySmallHandle(font) : null;
-            plan = BilingualRunPlanner.Plan(text, primary, secondary, secondaryScale, rubyPrimary, rubySecondary);
+            ResolveHandlesForComposition(
+                manager,
+                font,
+                resolvedComp,
+                out IBilingualFontHandle primary,
+                out IBilingualFontHandle? secondary,
+                out float secondaryScale,
+                out IBilingualFontHandle? rubyPrimary,
+                out IBilingualFontHandle? rubySecondary,
+                out SecondaryFontSizeMode rubySizeMode);
+            plan = BilingualRunPlanner.Plan(text, primary, secondary, secondaryScale, rubyPrimary, rubySecondary, rubySizeMode);
         }
         finally
         {
@@ -163,13 +165,62 @@ public static class BilingualFontRenderer
         return TryDrawString(spriteBatch, font, text.ToString(), position, color, rotation, origin, scale, effects, layerDepth);
     }
 
+    internal static void ResolveHandlesForComposition(
+        BilingualFontManager manager,
+        SpriteFont font,
+        StructuredTextComposition? comp,
+        out IBilingualFontHandle primary,
+        out IBilingualFontHandle? secondary,
+        out float secondaryScale,
+        out IBilingualFontHandle? rubyPrimary,
+        out IBilingualFontHandle? rubySecondary,
+        out SecondaryFontSizeMode rubySizeMode)
+    {
+        primary = manager.GetPrimaryHandle(font);
+        bool forceDialogue = comp?.UseExplicitDialogueSecondary == true;
+        secondary = forceDialogue
+            ? manager.GetSecondaryHandleForRole(Core.Sources.FontRoleKind.DialogueFont, font)
+            : manager.GetSecondaryHandle(font);
+        bool isDialogue = forceDialogue || BilingualFontManager.IsDialogueFont(font);
+        SecondaryFontSizeMode effectiveSecondaryMode = forceDialogue
+            ? SecondaryFontSizeMode.MatchPrimary
+            : manager.SecondaryFontSize;
+        secondaryScale = ResolveSecondaryScale(effectiveSecondaryMode, primary, secondary, isDialogue, allowTtfOpticalMatch: forceDialogue);
+
+        if (comp?.RubyAnnotations is { Count: > 0 })
+        {
+            rubySizeMode = manager.SecondaryFontSize == SecondaryFontSizeMode.Small
+                ? SecondaryFontSizeMode.Small
+                : SecondaryFontSizeMode.MatchPrimary;
+
+            if (rubySizeMode == SecondaryFontSizeMode.Small)
+            {
+                rubyPrimary = manager.GetPrimarySmallHandle() ?? primary;
+                rubySecondary = manager.GetSecondarySmallHandle(font)
+                    ?? manager.GetSecondaryHandleForRole(Core.Sources.FontRoleKind.DialogueFont, font);
+            }
+            else
+            {
+                rubyPrimary = primary;
+                rubySecondary = manager.GetSecondaryHandleForRole(Core.Sources.FontRoleKind.DialogueFont, font);
+            }
+        }
+        else
+        {
+            rubyPrimary = null;
+            rubySecondary = null;
+            rubySizeMode = SecondaryFontSizeMode.Small;
+        }
+    }
+
     internal static float ResolveSecondaryScale(
         SecondaryFontSizeMode mode,
         IBilingualFontHandle primary,
         IBilingualFontHandle? secondary,
-        bool isDialogue)
+        bool isDialogue,
+        bool allowTtfOpticalMatch = false)
     {
-        if (!isDialogue || secondary == null || secondary is TrueTypeFontHandle)
+        if (!isDialogue || secondary == null || (!allowTtfOpticalMatch && secondary is TrueTypeFontHandle))
             return 1f;
 
         float pH = primary.OpticalMetrics.VisualHeight;

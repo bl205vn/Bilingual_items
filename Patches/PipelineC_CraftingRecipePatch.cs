@@ -31,7 +31,8 @@ public static class PipelineC_CraftingRecipePatch
         string Secondary,
         int MaxWidthRounded,
         bool HideDuplicates,
-        int FontMode);
+        int FontMode,
+        int FontGeneration);
 
     private static readonly ConcurrentDictionary<IngredientMemoKey, StructuredTextComposition?> IngredientCache = new();
 
@@ -205,27 +206,24 @@ public static class PipelineC_CraftingRecipePatch
         {
             if (manager != null && font != null)
             {
-                IBilingualFontHandle primaryHandle = manager.GetPrimaryHandle(font);
-                bool forceDialogue = composition.UseExplicitDialogueSecondary;
-                IBilingualFontHandle? secondaryHandle = forceDialogue
-                    ? manager.GetSecondaryHandleForRole(FontRoleKind.DialogueFont, font)
-                    : manager.GetSecondaryHandle(font);
-                bool isDialogue = forceDialogue || BilingualFontManager.IsDialogueFont(font);
-                float secondaryScale = BilingualFontRenderer.ResolveSecondaryScale(
-                    manager.SecondaryFontSize,
-                    primaryHandle,
-                    secondaryHandle,
-                    isDialogue);
-
-                IBilingualFontHandle? rubyPrimary = composition.RubyAnnotations is { Count: > 0 } ? manager.GetPrimarySmallHandle() : null;
-                IBilingualFontHandle? rubySecondary = composition.RubyAnnotations is { Count: > 0 } ? manager.GetSecondarySmallHandle(font) : null;
+                BilingualFontRenderer.ResolveHandlesForComposition(
+                    manager,
+                    font,
+                    composition,
+                    out IBilingualFontHandle primaryHandle,
+                    out IBilingualFontHandle? secondaryHandle,
+                    out float secondaryScale,
+                    out IBilingualFontHandle? rubyPrimary,
+                    out IBilingualFontHandle? rubySecondary,
+                    out SecondaryFontSizeMode rubySizeMode);
                 TextRunPlan? plan = BilingualRunPlanner.PlanComposition(
                     composition,
                     primaryHandle,
                     secondaryHandle,
                     secondaryScale,
                     rubyPrimary,
-                    rubySecondary);
+                    rubySecondary,
+                    rubySizeMode);
                 if (plan != null)
                 {
                     float h = useVisualHeight && plan.VisualHeight > 0f ? plan.VisualHeight : plan.TotalSize.Y;
@@ -266,44 +264,66 @@ public static class PipelineC_CraftingRecipePatch
                 float maxIngredientWidth = Math.Max(
                     1f,
                     width - 48f - (Game1.options?.showAdvancedCraftingInformation == true ? 88f : 12f));
+                int fontGeneration = BilingualFontManager.Instance?.FlushAndGetGeneration() ?? 0;
+
+                var resolvedByKey = new Dictionary<string, StructuredTextComposition?>(StringComparer.Ordinal);
+                var conflictedKeys = new HashSet<string>(StringComparer.Ordinal);
 
                 foreach (KeyValuePair<string, int> pair in __instance.recipeList)
                 {
                     if (string.IsNullOrWhiteSpace(pair.Key))
                         continue;
 
-                    string? secondary = ResolveIngredientSecondary(pair.Key, _resolver, secondarySource, cfg.FallbackToVanillaEnglish);
-                    if (string.IsNullOrWhiteSpace(secondary))
-                        continue;
-
                     string primaryDisplay = __instance.getNameFromIndex(pair.Key);
-                    if (string.IsNullOrWhiteSpace(primaryDisplay) || primaryDisplay.Trim() == "???")
+                    if (string.IsNullOrWhiteSpace(primaryDisplay) || primaryDisplay.Trim() == "???" || conflictedKeys.Contains(primaryDisplay))
                         continue;
 
-                    int fontMode = (int)cfg.SecondaryFontSize;
-                    var memoKey = new IngredientMemoKey(
-                        primaryDisplay,
-                        secondary,
-                        (int)MathF.Round(maxIngredientWidth),
-                        cfg.HideDuplicateNames,
-                        fontMode);
-
-                    if (!IngredientCache.TryGetValue(memoKey, out StructuredTextComposition? comp))
+                    StructuredTextComposition? comp = null;
+                    string? secondary = ResolveIngredientSecondary(pair.Key, _resolver, secondarySource, cfg.FallbackToVanillaEnglish);
+                    if (!string.IsNullOrWhiteSpace(secondary))
                     {
-                        comp = BuildClampedCompactComposition(
+                        int fontMode = (int)cfg.SecondaryFontSize;
+                        var memoKey = new IngredientMemoKey(
                             primaryDisplay,
                             secondary,
-                            maxIngredientWidth,
-                            c => MeasureCompositionSize(Game1.smallFont, c, 10f),
-                            cfg.HideDuplicateNames);
+                            (int)MathF.Round(maxIngredientWidth),
+                            cfg.HideDuplicateNames,
+                            fontMode,
+                            fontGeneration);
 
-                        if (IngredientCache.Count >= MaxMemoEntries)
-                            IngredientCache.Clear();
-                        IngredientCache[memoKey] = comp;
+                        if (!IngredientCache.TryGetValue(memoKey, out comp))
+                        {
+                            comp = BuildClampedCompactComposition(
+                                primaryDisplay,
+                                secondary,
+                                maxIngredientWidth,
+                                c => MeasureCompositionSize(Game1.smallFont, c, 10f),
+                                cfg.HideDuplicateNames);
+
+                            if (IngredientCache.Count >= MaxMemoEntries)
+                                IngredientCache.Clear();
+                            IngredientCache[memoKey] = comp;
+                        }
                     }
 
-                    if (comp != null)
-                        BilingualRenderScope.RegisterScopedSubstitution(primaryDisplay, comp);
+                    if (resolvedByKey.TryGetValue(primaryDisplay, out StructuredTextComposition? existing))
+                    {
+                        if (!string.Equals(existing?.FullText, comp?.FullText, StringComparison.Ordinal))
+                        {
+                            resolvedByKey.Remove(primaryDisplay);
+                            conflictedKeys.Add(primaryDisplay);
+                        }
+                    }
+                    else
+                    {
+                        resolvedByKey[primaryDisplay] = comp;
+                    }
+                }
+
+                foreach (var kvp in resolvedByKey)
+                {
+                    if (kvp.Value != null)
+                        BilingualRenderScope.RegisterScopedSubstitution(kvp.Key, kvp.Value);
                 }
             }
             catch (Exception ex)

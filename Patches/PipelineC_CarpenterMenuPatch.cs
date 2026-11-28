@@ -150,10 +150,12 @@ public static class PipelineC_CarpenterMenuPatch
             return null;
 
         string primary = primaryName.Trim();
+        primary = primary.IsNormalized(NormalizationForm.FormC) ? primary : primary.Normalize(NormalizationForm.FormC);
         if (primary == "???")
             return null;
 
-        string secondary = secondaryName.Trim().Normalize(NormalizationForm.FormC);
+        string secondary = secondaryName.Trim();
+        secondary = secondary.IsNormalized(NormalizationForm.FormC) ? secondary : secondary.Normalize(NormalizationForm.FormC);
         if (hideDuplicates && ItemNameResolver.AreEquivalentNames(primary, secondary))
             return null;
 
@@ -351,38 +353,40 @@ public static class PipelineC_CarpenterMenuPatch
                     if (string.IsNullOrWhiteSpace(displayName) || displayName.Trim() == "???" || conflictedKeys.Contains(displayName))
                         continue;
 
+                    StructuredTextComposition? comp = null;
                     BilingualNamePair pair = _resolver.Resolve(item, primarySource, secondarySource, cfg.FallbackToVanillaEnglish, cfg.HideDuplicateNames);
-                    if (string.IsNullOrWhiteSpace(pair.Secondary))
-                        continue;
-
-                    string primaryName = string.IsNullOrWhiteSpace(pair.Primary) ? displayName : pair.Primary;
-
-                    var memoKey = new CarpenterMemoKey(
-                        primaryName,
-                        pair.Secondary,
-                        (int)MathF.Round(maxWidth),
-                        cfg.SecondaryFirst,
-                        cfg.HideDuplicateNames,
-                        (int)cfg.SecondaryFontSize,
-                        fontGeneration,
-                        isMagical);
-
-                    if (!IngredientCache.TryGetValue(memoKey, out StructuredTextComposition? comp))
+                    if (!string.IsNullOrWhiteSpace(pair.Secondary))
                     {
-                        float rowHeightBudget = DefaultMaxRowHeight - (isMagical ? 4f : 3f);
-                        comp = BuildCarpenterIngredientComposition(
+                        string primaryName = string.IsNullOrWhiteSpace(pair.Primary) ? displayName : pair.Primary;
+
+                        var memoKey = new CarpenterMemoKey(
                             primaryName,
                             pair.Secondary,
+                            (int)MathF.Round(maxWidth),
                             cfg.SecondaryFirst,
                             cfg.HideDuplicateNames,
-                            static c => PipelineC_CraftingRecipePatch.MeasureCompositionVisualSize(Game1.dialogueFont, c, 12f),
-                            rowHeightBudget,
-                            maxWidth,
+                            (int)cfg.SecondaryFontSize,
+                            fontGeneration,
                             isMagical);
 
-                        if (IngredientCache.Count >= MaxMemoEntries)
-                            IngredientCache.Clear();
-                        IngredientCache[memoKey] = comp;
+                        if (!IngredientCache.TryGetValue(memoKey, out comp))
+                        {
+                            // Standard rows subtract 3px for bottom shadow; Wizard MagicalConstruction subtracts its 4px once inside BuildCarpenterIngredientComposition.
+                            float rowHeightBudget = isMagical ? DefaultMaxRowHeight : DefaultMaxRowHeight - 3f;
+                            comp = BuildCarpenterIngredientComposition(
+                                primaryName,
+                                pair.Secondary,
+                                cfg.SecondaryFirst,
+                                cfg.HideDuplicateNames,
+                                static c => PipelineC_CraftingRecipePatch.MeasureCompositionVisualSize(Game1.dialogueFont, c, 12f),
+                                rowHeightBudget,
+                                maxWidth,
+                                isMagical);
+
+                            if (IngredientCache.Count >= MaxMemoEntries)
+                                IngredientCache.Clear();
+                            IngredientCache[memoKey] = comp;
+                        }
                     }
 
                     if (resolvedByKey.TryGetValue(displayName, out StructuredTextComposition? existing))

@@ -17,7 +17,7 @@ public sealed class BilingualFontManager : IDisposable
     private readonly ISourceCatalog _catalog;
     private readonly Func<IServiceProvider?> _getServices;
     private readonly Action<string>? _onWarn;
-    private readonly ConcurrentDictionary<(string Root, string Asset), SpriteFont> _xnbFontCache = new();
+    private readonly ConcurrentDictionary<(string Root, string Asset, int LineSpacingOverride), SpriteFont> _xnbFontCache = new();
     private readonly ConcurrentDictionary<string, ContentManager> _contentManagers = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<SpriteFont, IBilingualFontHandle> _primaryWrapCache = new();
     private readonly ConcurrentDictionary<string, byte> _warned = new(StringComparer.OrdinalIgnoreCase);
@@ -248,12 +248,12 @@ public sealed class BilingualFontManager : IDisposable
                     IServiceProvider? sp = _getServices();
                     if (sp == null)
                         return null;
-                    SpriteFont xnb = _xnbFontCache.GetOrAdd((desc.ContentRoot, desc.AssetOrFilePath), key =>
+                    SpriteFont xnb = _xnbFontCache.GetOrAdd((desc.ContentRoot, desc.AssetOrFilePath, desc.LineSpacingOverride), key =>
                     {
                         ContentManager cm = _contentManagers.GetOrAdd(key.Root, root => new ContentManager(sp, root));
                         SpriteFont loaded = cm.Load<SpriteFont>(key.Asset);
-                        if (desc.LineSpacingOverride > 0)
-                            loaded.LineSpacing += desc.LineSpacingOverride;
+                        if (key.LineSpacingOverride > 0)
+                            loaded.LineSpacing = key.LineSpacingOverride;
                         return loaded;
                     });
                     return new XnbSpriteFontHandle(xnb);

@@ -206,7 +206,7 @@ public static class Optional_QuestLogObjectivePatch
                 continue;
             }
 
-            StructuredTextComposition fullComp = BuildCompositionFromRubyTokens(lineTokens, 1f, secondaryFirst);
+            StructuredTextComposition fullComp = BuildCompositionFromRubyTokens(lineTokens, 1f, secondaryFirst, maxWidth);
             if (measureLineWidth(fullComp) <= maxWidth)
             {
                 wrappedLineTokenLists.Add((lineTokens, 1f));
@@ -224,23 +224,15 @@ public static class Optional_QuestLogObjectivePatch
                     {
                         if (!TryFitSingleRubyToken(tok, secondaryFirst, maxWidth, measureLineWidth, out float fittedScale, out RubyWrapToken fittedTok))
                         {
-                            foreach (RubyWrapToken fallbackTok in SplitPlainIntoTokens(tok.FallbackPrimaryText + tok.TrailingPunct, tok.JoinWithoutSpaceBefore))
-                            {
-                                if (currentLine.Count == 0)
-                                {
-                                    currentLine.Add(fallbackTok);
-                                    continue;
-                                }
-
-                                currentLine.Add(fallbackTok);
-                                if (measureLineWidth(BuildCompositionFromRubyTokens(currentLine, currentScale, secondaryFirst)) > maxWidth)
-                                {
-                                    currentLine.RemoveAt(currentLine.Count - 1);
-                                    wrappedLineTokenLists.Add((currentLine, currentScale));
-                                    currentLine = new List<RubyWrapToken> { fallbackTok };
-                                    currentScale = 1f;
-                                }
-                            }
+                            AppendFallbackPlainTokens(
+                                currentLine,
+                                ref currentScale,
+                                tok,
+                                tok.JoinWithoutSpaceBefore,
+                                secondaryFirst,
+                                maxWidth,
+                                measureLineWidth,
+                                wrappedLineTokenLists);
                             continue;
                         }
 
@@ -254,7 +246,7 @@ public static class Optional_QuestLogObjectivePatch
 
                 currentLine.Add(tok);
                 float candScale = Math.Min(currentScale, tok.RubyScaleOverride);
-                if (measureLineWidth(BuildCompositionFromRubyTokens(currentLine, candScale, secondaryFirst)) <= maxWidth)
+                if (measureLineWidth(BuildCompositionFromRubyTokens(currentLine, candScale, secondaryFirst, maxWidth)) <= maxWidth)
                 {
                     currentScale = candScale;
                 }
@@ -269,8 +261,15 @@ public static class Optional_QuestLogObjectivePatch
                     {
                         if (!TryFitSingleRubyToken(tok, secondaryFirst, maxWidth, measureLineWidth, out float newFittedScale, out RubyWrapToken newFittedTok))
                         {
-                            foreach (RubyWrapToken fallbackTok in SplitPlainIntoTokens(tok.FallbackPrimaryText + tok.TrailingPunct, false))
-                                currentLine.Add(fallbackTok);
+                            AppendFallbackPlainTokens(
+                                currentLine,
+                                ref currentScale,
+                                tok,
+                                false,
+                                secondaryFirst,
+                                maxWidth,
+                                measureLineWidth,
+                                wrappedLineTokenLists);
                         }
                         else
                         {
@@ -328,8 +327,40 @@ public static class Optional_QuestLogObjectivePatch
         {
             RubyAnnotations = finalRubies.Count > 0 ? finalRubies : null,
             UseExplicitDialogueSecondary = secondaryFirst,
-            SecondaryScaleFactor = finalMinScale
+            SecondaryScaleFactor = finalMinScale,
+            RubyMaxLineWidth = maxWidth
         };
+    }
+
+    private static void AppendFallbackPlainTokens(
+        List<RubyWrapToken> currentLine,
+        ref float currentScale,
+        RubyWrapToken rubyTok,
+        bool joinFirstWithoutSpace,
+        bool secondaryFirst,
+        float maxWidth,
+        Func<StructuredTextComposition, float> measureLineWidth,
+        List<(List<RubyWrapToken> Tokens, float Scale)> wrappedLineTokenLists)
+    {
+        List<RubyWrapToken> fallbackTokens = SplitPlainIntoTokens(rubyTok.FallbackPrimaryText + rubyTok.TrailingPunct, joinFirstWithoutSpace);
+        for (int fi = 0; fi < fallbackTokens.Count; fi++)
+        {
+            RubyWrapToken fallbackTok = fallbackTokens[fi];
+            if (currentLine.Count == 0)
+            {
+                currentLine.Add(fallbackTok);
+                continue;
+            }
+
+            currentLine.Add(fallbackTok);
+            if (measureLineWidth(BuildCompositionFromRubyTokens(currentLine, currentScale, secondaryFirst, maxWidth)) > maxWidth)
+            {
+                currentLine.RemoveAt(currentLine.Count - 1);
+                wrappedLineTokenLists.Add((currentLine, currentScale));
+                currentLine = new List<RubyWrapToken> { fallbackTok };
+                currentScale = 1f;
+            }
+        }
     }
 
     private static List<(string Primary, string Secondary)> PrepareValidCandidates(
@@ -405,7 +436,7 @@ public static class Optional_QuestLogObjectivePatch
             if (bestIndex > cursor)
             {
                 string beforeChunk = line.Substring(cursor, bestIndex - cursor);
-                bool endsWithWhitespace = char.IsWhiteSpace(beforeChunk[^1]);
+                bool endsWithWhitespace = IsBreakableSpace(beforeChunk[^1]);
                 foreach (RubyWrapToken pt in SplitPlainIntoTokens(beforeChunk, nextJoinsWithoutSpace))
                     tokens.Add(pt);
                 nextJoinsWithoutSpace = !endsWithWhitespace;
@@ -434,7 +465,7 @@ public static class Optional_QuestLogObjectivePatch
             anyRubyToken = true;
 
             cursor = punctEnd;
-            nextJoinsWithoutSpace = cursor < line.Length && !char.IsWhiteSpace(line[cursor]);
+            nextJoinsWithoutSpace = cursor < line.Length && !IsBreakableSpace(line[cursor]);
         }
 
         if (cursor < line.Length)
@@ -447,6 +478,8 @@ public static class Optional_QuestLogObjectivePatch
         return tokens;
     }
 
+    private static bool IsBreakableSpace(char ch) => ch is ' ' or '\t';
+
     private static List<RubyWrapToken> SplitPlainIntoTokens(string text, bool firstJoinsWithoutSpace)
     {
         var result = new List<RubyWrapToken>();
@@ -456,7 +489,7 @@ public static class Optional_QuestLogObjectivePatch
         while (i < text.Length)
         {
             bool hadSpace = false;
-            while (i < text.Length && char.IsWhiteSpace(text[i]))
+            while (i < text.Length && IsBreakableSpace(text[i]))
             {
                 hadSpace = true;
                 i++;
@@ -466,7 +499,7 @@ public static class Optional_QuestLogObjectivePatch
                 break;
 
             int wordStart = i;
-            while (i < text.Length && !char.IsWhiteSpace(text[i]))
+            while (i < text.Length && !IsBreakableSpace(text[i]))
                 i++;
 
             string word = text.Substring(wordStart, i - wordStart);
@@ -531,7 +564,7 @@ public static class Optional_QuestLogObjectivePatch
         {
             float sc = candidateScales[i];
             var testList = new List<RubyWrapToken>(1) { token };
-            StructuredTextComposition comp = BuildCompositionFromRubyTokens(testList, sc, secondaryFirst);
+            StructuredTextComposition comp = BuildCompositionFromRubyTokens(testList, sc, secondaryFirst, maxWidth);
             if (measureLineWidth(comp) <= maxWidth)
             {
                 fittedScale = sc;
@@ -558,7 +591,8 @@ public static class Optional_QuestLogObjectivePatch
     private static StructuredTextComposition BuildCompositionFromRubyTokens(
         List<RubyWrapToken> tokens,
         float secondaryScaleFactor,
-        bool secondaryFirst)
+        bool secondaryFirst,
+        float maxWidth = 0f)
     {
         var sb = new StringBuilder();
         var spans = new List<RoleSpan>(tokens.Count * 2);
@@ -569,7 +603,8 @@ public static class Optional_QuestLogObjectivePatch
         {
             RubyAnnotations = rubies.Count > 0 ? rubies : null,
             UseExplicitDialogueSecondary = secondaryFirst,
-            SecondaryScaleFactor = secondaryScaleFactor
+            SecondaryScaleFactor = secondaryScaleFactor,
+            RubyMaxLineWidth = maxWidth
         };
     }
 
@@ -1131,7 +1166,8 @@ public static class Optional_QuestLogObjectivePatch
 
         SourceId primarySource = catalog.ResolvePrimarySource("auto", liveLocale);
         SourceId secondarySource = SourceId.Parse(cfg.SecondaryLanguage);
-        var questWideCandidates = BuildCandidates(itemIds, resolver, primarySource, secondarySource, cfg.FallbackToVanillaEnglish);
+        bool isEnglishPrimary = primarySource.IsBaseOrEnglish;
+        var questWideCandidates = BuildCandidates(itemIds, resolver, primarySource, secondarySource, cfg.FallbackToVanillaEnglish, isEnglishPrimary);
 
         var results = new List<(string Raw, string Bilingual)>(objectiveLines.Count);
         SpecialOrder? order = quest as SpecialOrder;
@@ -1147,7 +1183,7 @@ public static class Optional_QuestLogObjectivePatch
                 IReadOnlyList<string> perObjIds = ExtractObjectiveItemIds(order.objectives[i]);
                 if (perObjIds.Count > 0)
                 {
-                    var objCandidates = BuildCandidates(perObjIds, resolver, primarySource, secondarySource, cfg.FallbackToVanillaEnglish);
+                    var objCandidates = BuildCandidates(perObjIds, resolver, primarySource, secondarySource, cfg.FallbackToVanillaEnglish, isEnglishPrimary);
                     comp = BuildQuestRubyObjectiveComposition(
                         line,
                         objCandidates,
@@ -1190,7 +1226,8 @@ public static class Optional_QuestLogObjectivePatch
         IItemNameResolver resolver,
         SourceId primarySource,
         SourceId secondarySource,
-        bool fallbackToVanillaEnglish)
+        bool fallbackToVanillaEnglish,
+        bool isEnglishPrimary = true)
     {
         var candidates = new List<(string Primary, string Secondary)>();
         foreach (string id in itemIds)
@@ -1203,9 +1240,12 @@ public static class Optional_QuestLogObjectivePatch
             if (!string.IsNullOrWhiteSpace(primary) && !string.IsNullOrWhiteSpace(secondary))
             {
                 candidates.Add((primary, secondary));
-                string pluralPrimary = ItemNameResolver.LexiconPluralize(primary);
-                if (!string.Equals(pluralPrimary, primary, StringComparison.OrdinalIgnoreCase))
-                    candidates.Add((pluralPrimary, secondary));
+                if (isEnglishPrimary)
+                {
+                    string pluralPrimary = ItemNameResolver.LexiconPluralize(primary);
+                    if (!string.Equals(pluralPrimary, primary, StringComparison.OrdinalIgnoreCase))
+                        candidates.Add((pluralPrimary, secondary));
+                }
             }
         }
         return candidates;
@@ -1264,6 +1304,30 @@ public static class Optional_QuestLogObjectivePatch
         return new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 
+    private static readonly string[] KoreanRightParticles =
+    {
+        "으로", "에서", "에게", "한테", "까지", "부터",
+        "을", "를", "은", "는", "이", "가", "의", "와", "과", "도", "만", "에", "로"
+    };
+
+    private static bool IsHangulSyllable(char ch) => ch >= '\uAC00' && ch <= '\uD7A3';
+
+    private static bool IsKoreanParticleBoundary(string text, int matchEnd)
+    {
+        ReadOnlySpan<char> rest = text.AsSpan(matchEnd);
+        for (int i = 0; i < KoreanRightParticles.Length; i++)
+        {
+            string particle = KoreanRightParticles[i];
+            if (rest.StartsWith(particle, StringComparison.Ordinal))
+            {
+                int afterIdx = matchEnd + particle.Length;
+                if (afterIdx >= text.Length || IsBreakableSpace(text[afterIdx]) || !char.IsLetterOrDigit(text[afterIdx]))
+                    return true;
+            }
+        }
+        return false;
+    }
+
     private static bool IsWordBoundaryMatch(string text, int start, int length, string pattern)
     {
         if (pattern.Length == 0 || length <= 0)
@@ -1279,6 +1343,8 @@ public static class Optional_QuestLogObjectivePatch
         if (end < text.Length && !IsCjkOrKana(pattern[^1]) && !IsCjkOrKana(text[end]) &&
             char.IsLetterOrDigit(pattern[^1]) && char.IsLetterOrDigit(text[end]))
         {
+            if (IsHangulSyllable(pattern[^1]) && IsHangulSyllable(text[end]) && IsKoreanParticleBoundary(text, end))
+                return true;
             return false;
         }
 
@@ -1576,8 +1642,9 @@ public static class Optional_QuestLogObjectivePatch
             IReadOnlyList<string> questWideIds = ExtractQuestItemIds(shownQuest);
             SourceId primarySource = _catalog!.ResolvePrimarySource("auto", liveLocale);
             SourceId secondarySource = SourceId.Parse(cfg.SecondaryLanguage);
+            bool isEnglishPrimary = primarySource.IsBaseOrEnglish;
             List<(string Primary, string Secondary)> questWideCandidates = questWideIds.Count > 0
-                ? BuildCandidates(questWideIds, _resolver!, primarySource, secondarySource, cfg.FallbackToVanillaEnglish)
+                ? BuildCandidates(questWideIds, _resolver!, primarySource, secondarySource, cfg.FallbackToVanillaEnglish, isEnglishPrimary)
                 : new List<(string Primary, string Secondary)>();
 
             string? questTitle = TrySafeRead(() => shownQuest.GetName());
@@ -1618,7 +1685,8 @@ public static class Optional_QuestLogObjectivePatch
                             _resolver!,
                             primarySource,
                             secondarySource,
-                            cfg.FallbackToVanillaEnglish);
+                            cfg.FallbackToVanillaEnglish,
+                            isEnglishPrimary);
 
                         rubyComp = BuildQuestRubyObjectiveComposition(
                             genderRawLine,
@@ -1641,12 +1709,9 @@ public static class Optional_QuestLogObjectivePatch
                         MeasureObjectiveLineWidth);
                 }
 
-                if (rubyComp == null)
-                    continue;
-
                 if (byKey.TryGetValue(parsedText, out StructuredTextComposition? existing))
                 {
-                    if (!string.Equals(existing?.FullText, rubyComp.FullText, StringComparison.Ordinal))
+                    if (!AreCompositionsEquivalent(existing, rubyComp))
                     {
                         byKey.Remove(parsedText);
                         conflicts.Add(parsedText);
@@ -1673,6 +1738,32 @@ public static class Optional_QuestLogObjectivePatch
         {
             __state?.Dispose();
             return __exception;
+        }
+
+        internal static bool AreCompositionsEquivalent(StructuredTextComposition? a, StructuredTextComposition? b)
+        {
+            if (ReferenceEquals(a, b))
+                return true;
+            if (a == null || b == null)
+                return false;
+            if (!string.Equals(a.FullText, b.FullText, StringComparison.Ordinal))
+                return false;
+
+            int countA = a.RubyAnnotations?.Count ?? 0;
+            int countB = b.RubyAnnotations?.Count ?? 0;
+            if (countA != countB)
+                return false;
+
+            if (a.RubyAnnotations != null && b.RubyAnnotations != null)
+            {
+                for (int i = 0; i < countA; i++)
+                {
+                    if (a.RubyAnnotations[i] != b.RubyAnnotations[i])
+                        return false;
+                }
+            }
+
+            return true;
         }
 
         private static bool MatchesTitleOrProse(string text, string? title, string? desc, string? parsedDesc) =>
