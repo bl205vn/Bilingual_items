@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <TargetFramework>net6.0</TargetFramework>
+    <RootNamespace>BilingualItems.DebugHarness</RootNamespace>
+    <AssemblyName>BilingualItems.DebugHarness</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <EnableHarmony>true</EnableHarmony>
+    <BundleExtraAssemblies>ThirdParty</BundleExtraAssemblies>
+    <EnableModDeploy Condition="'$(EnableModDeploy)' == ''">false</EnableModDeploy>
+    <EnableModZip Condition="'$(EnableModZip)' == ''">false</EnableModZip>
+    <EnableGameDebugging>false</EnableGameDebugging>
+
+    <GamePath Condition="'$(GamePath)' == '' AND '$(STARDEW_GAME_PATH)' != ''">$(STARDEW_GAME_PATH)</GamePath>
+    <GamePath Condition="'$(GamePath)' == '' AND Exists('E:\SteamLibrary\steamapps\common\Stardew Valley phiên bản - 1.6.15\Stardew Valley.dll')">E:\SteamLibrary\steamapps\common\Stardew Valley phiên bản - 1.6.15</GamePath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Pathoschild.Stardew.ModBuildConfig" Version="4.4.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="manifest.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
