@@ -14,7 +14,7 @@
     <EnableModZip Condition="'$(EnableModZip)' == ''">false</EnableModZip>
     <EnableGameDebugging>false</EnableGameDebugging>
 
-    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;doc/**;.tools/**;.agents/**;reuseforge/**;Stardew_decompilers/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;doc/**;.tools/**;.agents/**;reuseforge/**;Stardew_decompilers/**;tools/**</DefaultItemExcludes>
     <GamePath Condition="'$(GamePath)' == '' AND '$(STARDEW_GAME_PATH)' != ''">$(STARDEW_GAME_PATH)</GamePath>
     <GamePath Condition="'$(GamePath)' == '' AND Exists('E:\SteamLibrary\steamapps\common\Stardew Valley phiên bản - 1.6.15\Stardew Valley.dll')">E:\SteamLibrary\steamapps\common\Stardew Valley phiên bản - 1.6.15</GamePath>
   </PropertyGroup>

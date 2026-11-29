@@ -2,7 +2,7 @@ using System.Text;
 
 namespace BilingualItems.Core.Fonts;
 
-public readonly record struct RoleSpan(int Start, int Length, FontRole Role);
+public readonly record struct RoleSpan(int Start, int Length, FontRole Role, bool IsSubordinate = false);
 
 public readonly record struct RubyAnnotation(int BaseStart, int BaseLength, string GlossText, FontRole GlossRole);
 
@@ -29,6 +29,13 @@ public sealed class StructuredTextComposition
 
     /// <summary>Optional multiplier applied on top of resolved secondary font scale.</summary>
     public float SecondaryScaleFactor { get; init; } = 1f;
+
+    /// <summary>
+    /// When true, swaps display prominence (scale/size tier) so <see cref="FontRole.Secondary"/> renders
+    /// as the main text and subordinate <see cref="FontRole.Primary"/> spans (with <see cref="RoleSpan.IsSubordinate"/>)
+    /// render at the secondary font size tier, while keeping language-anchored font handles intact.
+    /// </summary>
+    public bool SwapRoleProminence { get; init; }
 
     /// <summary>Optional character ranges treated as unbreakable phrase tokens during word-wrapping.</summary>
     public IReadOnlyList<(int Start, int Length)>? AtomicPhraseRanges { get; init; }
@@ -68,38 +75,67 @@ public sealed class StructuredTextComposition
         string text = firstNfc + "\n" + secondNfc;
         var spans = new RoleSpan[]
         {
-            new(0, firstNfc.Length, firstRole),
-            new(firstNfc.Length + 1, secondNfc.Length, secondRole)
+            new(0, firstNfc.Length, firstRole, IsSubordinate: false),
+            new(firstNfc.Length + 1, secondNfc.Length, secondRole, IsSubordinate: true)
         };
-        return new StructuredTextComposition(text, spans);
+        return new StructuredTextComposition(text, spans)
+        {
+            SwapRoleProminence = firstRole == FontRole.Secondary && secondRole == FontRole.Primary
+        };
     }
 
-    public static StructuredTextComposition CreateCompact(string prefix, string primary, string secondary)
+    public static StructuredTextComposition CreateCompact(string prefix, string primary, string secondary) =>
+        CreateCompact(prefix, primary, secondary, secondaryFirst: false);
+
+    public static StructuredTextComposition CreateCompact(string prefix, string primary, string secondary, bool secondaryFirst)
     {
-        // Format: "{prefix}{primary} ({secondary})"
         string prefixNfc = NormalizeNfc(prefix);
         string primaryNfc = NormalizeNfc(primary);
         string secondaryNfc = NormalizeNfc(secondary);
-        int pStart = prefixNfc.Length;
-        string sChunk = $"({secondaryNfc})";
-        string full = $"{prefixNfc}{primaryNfc} {sChunk}";
-        int sStart = pStart + primaryNfc.Length + 1;
-        var spans = new RoleSpan[]
+
+        if (!secondaryFirst)
         {
-            new(0, pStart + primaryNfc.Length + 1, FontRole.Primary),
-            new(sStart, sChunk.Length, FontRole.Secondary)
-        };
-        return new StructuredTextComposition(full, spans);
+            // Format: "{prefix}{primary} ({secondary})"
+            int pStart = prefixNfc.Length;
+            string sChunk = $"({secondaryNfc})";
+            string full = $"{prefixNfc}{primaryNfc} {sChunk}";
+            int sStart = pStart + primaryNfc.Length + 1;
+            var spans = new RoleSpan[]
+            {
+                new(0, pStart + primaryNfc.Length + 1, FontRole.Primary, IsSubordinate: false),
+                new(sStart, sChunk.Length, FontRole.Secondary, IsSubordinate: true)
+            };
+            return new StructuredTextComposition(full, spans);
+        }
+        else
+        {
+            // Format: "{prefix}{secondary} ({primary})" with secondary prominent and primary subordinate.
+            string pChunk = $"({primaryNfc})";
+            string full = $"{prefixNfc}{secondaryNfc} {pChunk}";
+            var spans = new List<RoleSpan>(4);
+            if (prefixNfc.Length > 0)
+                spans.Add(new(0, prefixNfc.Length, FontRole.Primary, IsSubordinate: false));
+            spans.Add(new(prefixNfc.Length, secondaryNfc.Length, FontRole.Secondary, IsSubordinate: false));
+            int spacePos = prefixNfc.Length + secondaryNfc.Length;
+            spans.Add(new(spacePos, 1, FontRole.Primary, IsSubordinate: false));
+            spans.Add(new(spacePos + 1, pChunk.Length, FontRole.Primary, IsSubordinate: true));
+            return new StructuredTextComposition(full, spans)
+            {
+                SwapRoleProminence = true
+            };
+        }
     }
 
-    public FontRole GetRoleAt(int index)
+    public (FontRole Role, bool IsSubordinate) GetSpanAt(int index)
     {
         for (int i = 0; i < Spans.Count; i++)
         {
             RoleSpan s = Spans[i];
             if (index >= s.Start && index < s.Start + s.Length)
-                return s.Role;
+                return (s.Role, s.IsSubordinate);
         }
-        return FontRole.Primary;
+        return (FontRole.Primary, false);
     }
+
+    public FontRole GetRoleAt(int index) => GetSpanAt(index).Role;
 }

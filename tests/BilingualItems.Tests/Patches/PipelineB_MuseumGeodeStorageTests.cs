@@ -103,6 +103,14 @@ public sealed class PipelineB_MuseumGeodeStorageTests
         Assert.Equal(FontRole.Secondary, comp.GetRoleAt(primaryPrefix.Length + secondary.Length - 1));
         Assert.Equal(FontRole.Primary, comp.GetRoleAt(primaryPrefix.Length + secondary.Length));
         Assert.Equal(FontRole.Primary, comp.GetRoleAt(expected.Length - 1));
+
+        StructuredTextComposition? swapped = PipelineB_MuseumGeodeStoragePatch.BuildMuseumPlaqueComposition(
+            "Ancient Seed", "Hạt giống cổ đại", hideDuplicates: true, secondaryFirst: true);
+        Assert.NotNull(swapped);
+        Assert.Equal(" - Hạt giống cổ đại - Ancient Seed - ", swapped!.FullText);
+        Assert.True(swapped.SwapRoleProminence);
+        Assert.Equal((FontRole.Secondary, false), swapped.GetSpanAt(3));
+        Assert.Equal((FontRole.Primary, true), swapped.GetSpanAt(" - Hạt giống cổ đại - ".Length));
     }
 
     [Fact]
@@ -174,12 +182,20 @@ public sealed class PipelineB_MuseumGeodeStorageTests
         Assert.Equal(FontRole.Secondary, multiLine.GetRoleAt("Dwarf Scroll I\n".Length));
         Assert.Equal(FontRole.Primary, multiLine.GetRoleAt(multiLine.FullText.Length - 1));
 
-        // Embedded inline item name keeps horizontal parens
+        // Embedded inline item name keeps horizontal parens and respects SecondaryFirst role swap
         StructuredTextComposition? embedded = PipelineB_MuseumGeodeStoragePatch.BuildHoverTextSubstitution(
             "Donate Dwarf Scroll I now", "Dwarf Scroll I", "Cuộn giấy Người Lùn I", hideDuplicates: true);
         Assert.NotNull(embedded);
         Assert.Equal("Donate Dwarf Scroll I (Cuộn giấy Người Lùn I) now", embedded!.FullText);
         Assert.Equal(FontRole.Secondary, embedded.GetRoleAt("Donate Dwarf Scroll I ".Length));
+
+        StructuredTextComposition? embeddedSwapped = PipelineB_MuseumGeodeStoragePatch.BuildHoverTextSubstitution(
+            "Donate Dwarf Scroll I now", "Dwarf Scroll I", "Cuộn giấy Người Lùn I", hideDuplicates: true, secondaryFirst: true);
+        Assert.NotNull(embeddedSwapped);
+        Assert.Equal("Donate Cuộn giấy Người Lùn I (Dwarf Scroll I) now", embeddedSwapped!.FullText);
+        Assert.True(embeddedSwapped.SwapRoleProminence);
+        Assert.Equal((FontRole.Secondary, false), embeddedSwapped.GetSpanAt("Donate ".Length));
+        Assert.Equal((FontRole.Primary, true), embeddedSwapped.GetSpanAt("Donate Cuộn giấy Người Lùn I ".Length));
 
         // Multi-line description without item title should not be rewritten blindly
         Assert.Null(PipelineB_MuseumGeodeStoragePatch.BuildHoverTextSubstitution(

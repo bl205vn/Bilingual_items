@@ -44,7 +44,9 @@ public sealed class ModEntry : Mod, IDisposable
             _itemResolver,
             _catalog,
             () => _config,
-            () => LocalizedContentManager.CurrentLanguageString ?? "en");
+            () => LocalizedContentManager.CurrentLanguageString ?? "en",
+            () => _diagnostics?.BuildAuditReport() ?? "Diagnostics not initialized.",
+            PushDiagnosticConfigOverride);
 
         _fontManager = new BilingualFontManager(
             _catalog,
@@ -190,6 +192,40 @@ public sealed class ModEntry : Mod, IDisposable
         // Public DirectoryPath property was added to IModInfo in SMAPI 4.x; use safe property lookup to avoid brittle casts.
         var prop = mod.GetType().GetProperty("DirectoryPath");
         return prop?.GetValue(mod) as string;
+    }
+
+    private IDisposable PushDiagnosticConfigOverride(bool secondaryFirst)
+    {
+        bool previousSecondaryFirst = _config.SecondaryFirst;
+        _config.SecondaryFirst = secondaryFirst;
+        ClearRenderAndPatchCaches();
+        return new DiagnosticConfigOverrideScope(() =>
+        {
+            _config.SecondaryFirst = previousSecondaryFirst;
+            ClearRenderAndPatchCaches();
+        });
+    }
+
+    private static void ClearRenderAndPatchCaches()
+    {
+        BilingualRenderScope.Reset();
+        BilingualStringTracker.Clear();
+        BilingualRunPlanner.ClearCache();
+        PipelineA_TooltipPatch.InvalidateCaches();
+        Optional_QuestLogObjectivePatch.InvalidateCaches();
+        PipelineC_CarpenterMenuPatch.InvalidateCaches();
+        PipelineC_CraftingRecipePatch.InvalidateCaches();
+        PipelineC_HudMessagePatch.InvalidateCaches();
+        Phase3_AdditionalItemSurfacesPatch.InvalidateCaches();
+    }
+
+    private sealed class DiagnosticConfigOverrideScope : IDisposable
+    {
+        private Action? _onDispose;
+
+        public DiagnosticConfigOverrideScope(Action onDispose) => _onDispose = onDispose;
+
+        public void Dispose() => Interlocked.Exchange(ref _onDispose, null)?.Invoke();
     }
 
     private void SaveAndApplyConfig()

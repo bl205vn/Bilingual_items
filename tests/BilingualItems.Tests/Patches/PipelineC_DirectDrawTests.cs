@@ -231,6 +231,92 @@ public sealed class PipelineC_DirectDrawTests
         Assert.Equal("Nguyên liệu nhóm", resolved);
     }
 
+    [Theory]
+    [InlineData("-1", "CraftingRecipe.cs.568", "Rau củ", "Vegetable")]
+    [InlineData("-2", "CraftingRecipe.cs.569", "Khoáng sản", "Mineral")]
+    [InlineData("-3", "CraftingRecipe.cs.570", "Vật phẩm nhặt", "Forage")]
+    [InlineData("-4", "CraftingRecipe.cs.571", "Cá (Bất kỳ)", "Fish (Any)")]
+    [InlineData("-5", "CraftingRecipe.cs.572", "Trứng (Bất kỳ)", "Egg (Any)")]
+    [InlineData("-6", "CraftingRecipe.cs.573", "Sữa (Bất kỳ)", "Milk (Any)")]
+    [InlineData("-777", "CraftingRecipe.cs.574", "Hạt giống hoang dã", "Wild Seeds")]
+    public void CraftingRecipe_AllSevenNegativeCategoryKeys_ResolveViaCatalogAndFormatCleanly(
+        string categoryKey,
+        string csKey,
+        string viLabel,
+        string enLabel)
+    {
+        var catalog = new SourceCatalog(null, string.Empty);
+        catalog.ExternalRegistry.RegisterModTranslations("Test.ViNeg", new Dictionary<string, string>
+        {
+            [$"Strings/StringsFromCSFiles:{csKey}@vi"] = viLabel
+        },
+        new SourceDescriptor
+        {
+            Id = SourceId.Parse("api:Test.ViNeg:vi"),
+            DisplayName = "Test VI",
+            LanguageCode = "vi",
+            PackId = "Test.ViNeg"
+        });
+        catalog.ExternalRegistry.RegisterModTranslations("Test.EnNeg", new Dictionary<string, string>
+        {
+            [$"Strings/StringsFromCSFiles:{csKey}@en"] = enLabel
+        });
+
+        using var resolver = new ItemNameResolver(catalog);
+        SourceId enSource = SourceId.VanillaEnglish;
+        string? sec = PipelineC_CraftingRecipePatch.ResolveIngredientSecondary(categoryKey, resolver, enSource, fallbackToVanillaEnglish: true, catalog);
+        Assert.Equal(enLabel, sec);
+        Assert.True(PipelineC_CraftingRecipePatch.IsNegativeCategoryKey(categoryKey));
+
+        StructuredTextComposition? compFalse = PipelineC_CraftingRecipePatch.BuildNegativeCategoryIngredientComposition(
+            viLabel, sec, maxWidth: 400f, c => new Vector2(c.FullText.Length * 10f, 24f), hideDuplicates: true, secondaryFirst: false);
+        Assert.NotNull(compFalse);
+
+        StructuredTextComposition? compTrue = PipelineC_CraftingRecipePatch.BuildNegativeCategoryIngredientComposition(
+            viLabel, sec, maxWidth: 400f, c => new Vector2(c.FullText.Length * 10f, 24f), hideDuplicates: true, secondaryFirst: true);
+        Assert.NotNull(compTrue);
+        Assert.True(compTrue!.SwapRoleProminence);
+
+        if (categoryKey is "-4" or "-5" or "-6")
+        {
+            Assert.Contains(" / ", compFalse!.FullText);
+            Assert.EndsWith("(Bất kỳ)", compFalse.FullText);
+            Assert.DoesNotContain("(Any)", compFalse.FullText);
+
+            Assert.Contains(" / ", compTrue.FullText);
+            Assert.EndsWith("(Any)", compTrue.FullText);
+            Assert.DoesNotContain("(Bất kỳ)", compTrue.FullText);
+        }
+        else
+        {
+            Assert.Equal($"{viLabel} / {enLabel}", compFalse!.FullText);
+            Assert.Equal($"{enLabel} / {viLabel}", compTrue.FullText);
+        }
+    }
+
+    [Fact]
+    public void CraftingRecipe_NegativeCategoryAndCompact_HandleFullwidthParensAndSecondaryFirstOrder()
+    {
+        // Fullwidth Japanese parens: "Trứng (Bất kỳ)" + "卵（任意）" -> "Trứng / 卵 (Bất kỳ)" / "卵 / Trứng （任意）"
+        StructuredTextComposition? jpFalse = PipelineC_CraftingRecipePatch.BuildNegativeCategoryIngredientComposition(
+            "Trứng (Bất kỳ)", "卵（任意）", maxWidth: 400f, c => new Vector2(c.FullText.Length * 10f, 24f), hideDuplicates: true, secondaryFirst: false);
+        Assert.Equal("Trứng / 卵 (Bất kỳ)", jpFalse!.FullText);
+
+        StructuredTextComposition? jpTrue = PipelineC_CraftingRecipePatch.BuildNegativeCategoryIngredientComposition(
+            "Trứng (Bất kỳ)", "卵（任意）", maxWidth: 400f, c => new Vector2(c.FullText.Length * 10f, 24f), hideDuplicates: true, secondaryFirst: true);
+        Assert.Equal("卵 / Trứng （任意）", jpTrue!.FullText);
+        Assert.True(jpTrue.SwapRoleProminence);
+
+        // Normal compact ingredient with SecondaryFirst=true puts secondary outside parens and primary inside parens
+        StructuredTextComposition? swapped = PipelineC_CraftingRecipePatch.BuildClampedCompactIngredient(
+            "Gỗ", "Wood", maxWidth: 200f, s => s.Length * 10f, hideDuplicates: true, secondaryFirst: true);
+        Assert.NotNull(swapped);
+        Assert.Equal("Wood (Gỗ)", swapped!.FullText);
+        Assert.True(swapped.SwapRoleProminence);
+        Assert.Equal((FontRole.Secondary, false), swapped.GetSpanAt(0));
+        Assert.Equal((FontRole.Primary, true), swapped.GetSpanAt("Wood ".Length));
+    }
+
     [Fact]
     public void CraftingRecipe_ResolveIngredientSecondary_FallsBackToVanillaEnglish()
     {

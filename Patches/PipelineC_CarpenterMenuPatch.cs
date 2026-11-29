@@ -261,7 +261,8 @@ public static class PipelineC_CarpenterMenuPatch
             InterLinePadOverride = interLinePad,
             PrimaryScaleFactor = primaryScaleFactor,
             SecondaryScaleFactor = secondaryScaleFactor,
-            UseTightOpticalStack = true
+            UseTightOpticalStack = true,
+            SwapRoleProminence = secondaryFirst
         };
     }
 

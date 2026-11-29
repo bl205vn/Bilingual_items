@@ -43,6 +43,8 @@ public static class BilingualRunPlanner
         public readonly IBilingualFontHandle? RubyPrimary;
         public readonly IBilingualFontHandle? RubySecondary;
         public readonly SecondaryFontSizeMode RubySizeMode;
+        public readonly IBilingualFontHandle? PrimarySubordinate;
+        public readonly int PrimarySubScaleBucket;
         public readonly int ScaleBucket;
         public readonly StructuredTextComposition? Composition;
 
@@ -54,7 +56,9 @@ public static class BilingualRunPlanner
             IBilingualFontHandle? rubySecondary,
             SecondaryFontSizeMode rubySizeMode,
             float scale,
-            StructuredTextComposition? composition)
+            StructuredTextComposition? composition,
+            IBilingualFontHandle? primarySubordinate = null,
+            float primarySubordinateScale = 1f)
         {
             Text = text;
             Primary = primary;
@@ -62,15 +66,19 @@ public static class BilingualRunPlanner
             RubyPrimary = rubyPrimary;
             RubySecondary = rubySecondary;
             RubySizeMode = rubySizeMode;
+            PrimarySubordinate = primarySubordinate;
+            PrimarySubScaleBucket = (int)MathF.Round(primarySubordinateScale * 100f);
             ScaleBucket = (int)MathF.Round(scale * 100f);
             Composition = composition;
         }
 
         public bool Equals(PlanCacheKey other) =>
             ScaleBucket == other.ScaleBucket &&
+            PrimarySubScaleBucket == other.PrimarySubScaleBucket &&
             RubySizeMode == other.RubySizeMode &&
             ReferenceEquals(Primary, other.Primary) &&
             ReferenceEquals(Secondary, other.Secondary) &&
+            ReferenceEquals(PrimarySubordinate, other.PrimarySubordinate) &&
             ReferenceEquals(RubyPrimary, other.RubyPrimary) &&
             ReferenceEquals(RubySecondary, other.RubySecondary) &&
             string.Equals(Text, other.Text, StringComparison.Ordinal) &&
@@ -84,9 +92,11 @@ public static class BilingualRunPlanner
             hash.Add(Text, StringComparer.Ordinal);
             hash.Add(RuntimeHelpers.GetHashCode(Primary));
             hash.Add(Secondary != null ? RuntimeHelpers.GetHashCode(Secondary) : 0);
+            hash.Add(PrimarySubordinate != null ? RuntimeHelpers.GetHashCode(PrimarySubordinate) : 0);
             hash.Add(RubyPrimary != null ? RuntimeHelpers.GetHashCode(RubyPrimary) : 0);
             hash.Add(RubySecondary != null ? RuntimeHelpers.GetHashCode(RubySecondary) : 0);
             hash.Add((int)RubySizeMode);
+            hash.Add(PrimarySubScaleBucket);
             hash.Add(ScaleBucket);
 
             if (Composition != null)
@@ -97,6 +107,7 @@ public static class BilingualRunPlanner
                 hash.Add(Composition.InterLinePadOverride);
                 hash.Add(Composition.PrimaryScaleFactor);
                 hash.Add(Composition.SecondaryScaleFactor);
+                hash.Add(Composition.SwapRoleProminence);
                 hash.Add(Composition.UseExplicitDialogueSecondary);
                 hash.Add(Composition.RubyMaxLineWidth);
                 hash.Add(Composition.UseTightOpticalStack);
@@ -129,6 +140,7 @@ public static class BilingualRunPlanner
                 a.InterLinePadOverride != b.InterLinePadOverride ||
                 a.PrimaryScaleFactor != b.PrimaryScaleFactor ||
                 a.SecondaryScaleFactor != b.SecondaryScaleFactor ||
+                a.SwapRoleProminence != b.SwapRoleProminence ||
                 a.UseExplicitDialogueSecondary != b.UseExplicitDialogueSecondary ||
                 a.RubyMaxLineWidth != b.RubyMaxLineWidth ||
                 a.UseTightOpticalStack != b.UseTightOpticalStack ||
@@ -165,7 +177,8 @@ public static class BilingualRunPlanner
         bool HasSecondaryRun,
         float MaxRubyBottom = 0f,
         float MaxRubyInkBottom = 0f,
-        float MinCapTop = 0f);
+        float MinCapTop = 0f,
+        bool HasSubordinatePrimaryRun = false);
 
     public static void ClearCache() => Cache.Clear();
 
@@ -176,7 +189,9 @@ public static class BilingualRunPlanner
         float secondaryScale = 1f,
         IBilingualFontHandle? rubyPrimaryHandle = null,
         IBilingualFontHandle? rubySecondaryHandle = null,
-        SecondaryFontSizeMode rubySizeMode = SecondaryFontSizeMode.Small)
+        SecondaryFontSizeMode rubySizeMode = SecondaryFontSizeMode.Small,
+        IBilingualFontHandle? primarySubordinateHandle = null,
+        float primarySubordinateScale = 1f)
     {
         if (string.IsNullOrEmpty(rawText) || primaryHandle == null)
             return null;
@@ -196,11 +211,11 @@ public static class BilingualRunPlanner
                 return null;
         }
 
-        var cacheKey = new PlanCacheKey(effectiveText, primaryHandle, secondaryHandle, rubyPrimaryHandle, rubySecondaryHandle, rubySizeMode, secondaryScale, composition);
+        var cacheKey = new PlanCacheKey(effectiveText, primaryHandle, secondaryHandle, rubyPrimaryHandle, rubySecondaryHandle, rubySizeMode, secondaryScale, composition, primarySubordinateHandle, primarySubordinateScale);
         if (Cache.TryGetValue(cacheKey, out TextRunPlan? cached))
             return cached;
 
-        TextRunPlan? plan = BuildPlan(effectiveText, primaryHandle, secondaryHandle, secondaryScale, composition, rubyPrimaryHandle, rubySecondaryHandle, rubySizeMode);
+        TextRunPlan? plan = BuildPlan(effectiveText, primaryHandle, secondaryHandle, secondaryScale, composition, rubyPrimaryHandle, rubySecondaryHandle, rubySizeMode, primarySubordinateHandle, primarySubordinateScale);
         if (Cache.Count >= MaxCacheEntries)
             Cache.Clear();
         Cache[cacheKey] = plan;
@@ -214,17 +229,19 @@ public static class BilingualRunPlanner
         float secondaryScale = 1f,
         IBilingualFontHandle? rubyPrimaryHandle = null,
         IBilingualFontHandle? rubySecondaryHandle = null,
-        SecondaryFontSizeMode rubySizeMode = SecondaryFontSizeMode.Small)
+        SecondaryFontSizeMode rubySizeMode = SecondaryFontSizeMode.Small,
+        IBilingualFontHandle? primarySubordinateHandle = null,
+        float primarySubordinateScale = 1f)
     {
         if (composition == null || string.IsNullOrEmpty(composition.FullText) || primaryHandle == null)
             return null;
 
         string effectiveText = composition.FullText;
-        var cacheKey = new PlanCacheKey(effectiveText, primaryHandle, secondaryHandle, rubyPrimaryHandle, rubySecondaryHandle, rubySizeMode, secondaryScale, composition);
+        var cacheKey = new PlanCacheKey(effectiveText, primaryHandle, secondaryHandle, rubyPrimaryHandle, rubySecondaryHandle, rubySizeMode, secondaryScale, composition, primarySubordinateHandle, primarySubordinateScale);
         if (Cache.TryGetValue(cacheKey, out TextRunPlan? cached))
             return cached;
 
-        TextRunPlan? plan = BuildPlan(effectiveText, primaryHandle, secondaryHandle, secondaryScale, composition, rubyPrimaryHandle, rubySecondaryHandle, rubySizeMode);
+        TextRunPlan? plan = BuildPlan(effectiveText, primaryHandle, secondaryHandle, secondaryScale, composition, rubyPrimaryHandle, rubySecondaryHandle, rubySizeMode, primarySubordinateHandle, primarySubordinateScale);
         if (Cache.Count >= MaxCacheEntries)
             Cache.Clear();
         Cache[cacheKey] = plan;
@@ -242,7 +259,9 @@ public static class BilingualRunPlanner
         StructuredTextComposition? composition,
         IBilingualFontHandle? rubyPrimaryHandle = null,
         IBilingualFontHandle? rubySecondaryHandle = null,
-        SecondaryFontSizeMode rubySizeMode = SecondaryFontSizeMode.Small)
+        SecondaryFontSizeMode rubySizeMode = SecondaryFontSizeMode.Small,
+        IBilingualFontHandle? primarySubordinateHandle = null,
+        float primarySubordinateScale = 1f)
     {
         bool wasMeasuring = BilingualFontRenderer.IsMeasuringActive;
         BilingualFontRenderer.IsMeasuringActive = true;
@@ -254,6 +273,7 @@ public static class BilingualRunPlanner
 
             float effectivePrimaryScale = composition?.PrimaryScaleFactor ?? 1f;
             float effectiveSecondaryScale = secondaryScale * (composition?.SecondaryScaleFactor ?? 1f);
+            float effectivePrimarySubordinateScale = primarySubordinateScale * (composition?.PrimaryScaleFactor ?? 1f);
             float drawOffsetY = composition?.DrawOffsetY ?? 0f;
             float extraBottomPadding = composition?.ExtraBottomPadding ?? 0f;
             float? interLinePadOverride = composition?.InterLinePadOverride;
@@ -290,8 +310,8 @@ public static class BilingualRunPlanner
                 }
 
                 LineBuildResult built = lineRubies == null
-                    ? BuildPlainLineResult(line, offset, primaryHandle, secondaryHandle, effectivePrimaryScale, effectiveSecondaryScale, composition)
-                    : BuildRubyLineResult(text, offset, offset + line.Length, lineRubies, primaryHandle, secondaryHandle, rubyPrimaryHandle, rubySecondaryHandle, rubySizeMode, effectivePrimaryScale, effectiveSecondaryScale, composition);
+                    ? BuildPlainLineResult(line, offset, primaryHandle, secondaryHandle, effectivePrimaryScale, effectiveSecondaryScale, composition, primarySubordinateHandle, effectivePrimarySubordinateScale)
+                    : BuildRubyLineResult(text, offset, offset + line.Length, lineRubies, primaryHandle, secondaryHandle, rubyPrimaryHandle, rubySecondaryHandle, rubySizeMode, effectivePrimaryScale, effectiveSecondaryScale, composition, primarySubordinateHandle, effectivePrimarySubordinateScale);
 
                 lineResults.Add(built);
                 offset += line.Length + NewlineLength(text, offset + line.Length);
@@ -373,9 +393,10 @@ public static class BilingualRunPlanner
             {
                 currentY += extraBottomPadding;
             }
-            else if (lines.Length >= 2 && lastNonEmpty is { HasSecondaryRun: true, MaxRubyBottom: 0f })
+            else if (lines.Length >= 2 && lastNonEmpty is { MaxRubyBottom: 0f } &&
+                     (lastNonEmpty.HasSecondaryRun || (composition?.SwapRoleProminence == true && lastNonEmpty.HasSubordinatePrimaryRun)))
             {
-                // Add subtle bottom optical padding when the final line in a multi-line bilingual block uses a secondary font
+                // Add subtle bottom optical padding when the final line in a multi-line bilingual block uses a secondary/subordinate font
                 float slack = MathF.Max(0f, lastNonEmpty.LineHeight - lastNonEmpty.MaxInkBottom);
                 if (slack < BottomOpticalMinSlack)
                     currentY += Math.Clamp(BottomOpticalMinSlack - slack, 0f, BottomOpticalMinSlack);
@@ -397,16 +418,35 @@ public static class BilingualRunPlanner
         IBilingualFontHandle? secondaryHandle,
         float effectivePrimaryScale,
         float effectiveSecondaryScale,
-        StructuredTextComposition? composition)
+        StructuredTextComposition? composition,
+        IBilingualFontHandle? primarySubordinateHandle = null,
+        float effectivePrimarySubordinateScale = 1f)
     {
-        List<FontTextRun> lineRuns = PlanLine(line, offset, 0f, primaryHandle, secondaryHandle, effectivePrimaryScale, effectiveSecondaryScale, composition);
-        ApplyInlineOpticalAlignment(lineRuns, primaryHandle);
+        List<FontTextRun> lineRuns = PlanLine(line, offset, 0f, primaryHandle, secondaryHandle, effectivePrimaryScale, effectiveSecondaryScale, composition, primarySubordinateHandle, effectivePrimarySubordinateScale);
+        IBilingualFontHandle alignmentRef = composition?.SwapRoleProminence == true && secondaryHandle != null
+            ? secondaryHandle
+            : primaryHandle;
+        ApplyInlineOpticalAlignment(lineRuns, alignmentRef, primaryHandle);
 
         float lineWidth = 0f;
         float lineHeight = 0f;
         float maxInkBottom = 0f;
         float minCapTop = float.MaxValue;
         bool hasSecondary = false;
+        bool hasSubordinatePrimary = false;
+
+        if (composition?.SwapRoleProminence == true)
+        {
+            for (int c = 0; c < line.Length; c++)
+            {
+                (FontRole r, bool isSub) = composition.GetSpanAt(offset + c);
+                if (r == FontRole.Primary && isSub)
+                {
+                    hasSubordinatePrimary = true;
+                    break;
+                }
+            }
+        }
 
         for (int i = 0; i < lineRuns.Count; i++)
         {
@@ -427,7 +467,7 @@ public static class BilingualRunPlanner
 
         if (lineHeight <= 0f) lineHeight = primaryHandle.LineSpacing * effectivePrimaryScale;
         if (minCapTop == float.MaxValue) minCapTop = primaryHandle.OpticalMetrics.CapTop * effectivePrimaryScale;
-        return new LineBuildResult(lineRuns, lineWidth, lineHeight, maxInkBottom, hasSecondary, MinCapTop: minCapTop);
+        return new LineBuildResult(lineRuns, lineWidth, lineHeight, maxInkBottom, hasSecondary, MinCapTop: minCapTop, HasSubordinatePrimaryRun: hasSubordinatePrimary);
     }
 
     private sealed class PlacedRubyItem
@@ -490,7 +530,9 @@ public static class BilingualRunPlanner
         SecondaryFontSizeMode rubySizeMode,
         float effectivePrimaryScale,
         float effectiveSecondaryScale,
-        StructuredTextComposition? composition)
+        StructuredTextComposition? composition,
+        IBilingualFontHandle? primarySubordinateHandle = null,
+        float effectivePrimarySubordinateScale = 1f)
     {
         var baseRuns = new List<FontTextRun>();
         var rubyItems = new List<PlacedRubyItem>(lineRubies.Count);
@@ -509,14 +551,14 @@ public static class BilingualRunPlanner
                 string plainSlice = fullText.Substring(localPos, ann.BaseStart - localPos);
                 List<FontTextRun> sliceRuns = PlanLine(
                     plainSlice, localPos, 0f, primaryHandle, secondaryHandle,
-                    effectivePrimaryScale, effectiveSecondaryScale, composition);
+                    effectivePrimaryScale, effectiveSecondaryScale, composition, primarySubordinateHandle, effectivePrimarySubordinateScale);
                 cursorX += AppendShiftedRuns(baseRuns, sliceRuns, cursorX);
             }
 
             string baseSlice = fullText.Substring(ann.BaseStart, ann.BaseLength);
             List<FontTextRun> annBaseRuns = PlanLine(
                 baseSlice, ann.BaseStart, 0f, primaryHandle, secondaryHandle,
-                effectivePrimaryScale, effectiveSecondaryScale, composition);
+                effectivePrimaryScale, effectiveSecondaryScale, composition, primarySubordinateHandle, effectivePrimarySubordinateScale);
             float baseW = SumRunWidths(annBaseRuns);
 
             float baseStartX = cursorX;
@@ -552,11 +594,14 @@ public static class BilingualRunPlanner
             string tailSlice = fullText.Substring(localPos, lineEnd - localPos);
             List<FontTextRun> tailRuns = PlanLine(
                 tailSlice, localPos, 0f, primaryHandle, secondaryHandle,
-                effectivePrimaryScale, effectiveSecondaryScale, composition);
+                effectivePrimaryScale, effectiveSecondaryScale, composition, primarySubordinateHandle, effectivePrimarySubordinateScale);
             cursorX += AppendShiftedRuns(baseRuns, tailRuns, cursorX);
         }
 
-        ApplyInlineOpticalAlignment(baseRuns, primaryHandle);
+        IBilingualFontHandle alignRef = composition?.SwapRoleProminence == true && secondaryHandle != null
+            ? secondaryHandle
+            : primaryHandle;
+        ApplyInlineOpticalAlignment(baseRuns, alignRef, primaryHandle);
 
         float lineWidth = cursorX;
         float lineHeight = 0f;
@@ -696,23 +741,51 @@ public static class BilingualRunPlanner
         return !ReferenceEquals(a.Runs[0].Handle, b.Runs[0].Handle);
     }
 
-    private static void ApplyInlineOpticalAlignment(List<FontTextRun> lineRuns, IBilingualFontHandle primaryHandle)
+    private static void ApplyInlineOpticalAlignment(
+        List<FontTextRun> lineRuns,
+        IBilingualFontHandle preferredRefHandle,
+        IBilingualFontHandle fallbackRefHandle)
     {
         if (lineRuns.Count < 2)
             return;
 
         FontTextRun? refRun = null;
-        bool hasDifferentHandle = false;
+        bool hasDifferentHandleOrScale = false;
         for (int i = 0; i < lineRuns.Count; i++)
         {
             FontTextRun r = lineRuns[i];
-            if (ReferenceEquals(r.Handle, primaryHandle))
+            if (ReferenceEquals(r.Handle, preferredRefHandle))
                 refRun ??= r;
             else
-                hasDifferentHandle = true;
+                hasDifferentHandleOrScale = true;
         }
 
-        if (refRun == null || !hasDifferentHandle)
+        if (refRun == null && !ReferenceEquals(preferredRefHandle, fallbackRefHandle))
+        {
+            for (int i = 0; i < lineRuns.Count; i++)
+            {
+                FontTextRun r = lineRuns[i];
+                if (ReferenceEquals(r.Handle, fallbackRefHandle))
+                    refRun ??= r;
+            }
+        }
+
+        if (refRun == null)
+            return;
+
+        if (!hasDifferentHandleOrScale)
+        {
+            for (int i = 0; i < lineRuns.Count; i++)
+            {
+                if (MathF.Abs(lineRuns[i].ScaleMultiplier - refRun.ScaleMultiplier) > 0.001f)
+                {
+                    hasDifferentHandleOrScale = true;
+                    break;
+                }
+            }
+        }
+
+        if (!hasDifferentHandleOrScale)
             return;
 
         FontOpticalMetrics refMetrics = refRun.Handle.OpticalMetrics;
@@ -721,7 +794,8 @@ public static class BilingualRunPlanner
         for (int i = 0; i < lineRuns.Count; i++)
         {
             FontTextRun run = lineRuns[i];
-            if (ReferenceEquals(run.Handle, refRun.Handle))
+            if (ReferenceEquals(run.Handle, refRun.Handle) &&
+                MathF.Abs(run.ScaleMultiplier - refRun.ScaleMultiplier) <= 0.001f)
                 continue;
 
             FontOpticalMetrics m = run.Handle.OpticalMetrics;
@@ -740,7 +814,9 @@ public static class BilingualRunPlanner
         IBilingualFontHandle? secondaryHandle,
         float primaryScale,
         float secondaryScale,
-        StructuredTextComposition? composition)
+        StructuredTextComposition? composition,
+        IBilingualFontHandle? primarySubordinateHandle = null,
+        float primarySubordinateScale = 1f)
     {
         var result = new List<FontTextRun>();
         var buffer = new StringBuilder();
@@ -751,7 +827,7 @@ public static class BilingualRunPlanner
         for (int i = 0; i < line.Length; i++)
         {
             char c = line[i];
-            FontRole role = composition?.GetRoleAt(baseOffset + i) ?? FontRole.Primary;
+            (FontRole role, bool isSubordinate) = composition?.GetSpanAt(baseOffset + i) ?? (FontRole.Primary, false);
             IBilingualFontHandle targetHandle;
             float targetScale;
 
@@ -766,6 +842,33 @@ public static class BilingualRunPlanner
                 {
                     targetHandle = primaryHandle;
                     targetScale = composition.SecondaryScaleFactor;
+                }
+                else if (composition.SwapRoleProminence && role == FontRole.Primary && isSubordinate)
+                {
+                    IBilingualFontHandle subHandle = primarySubordinateHandle ?? primaryHandle;
+                    if (subHandle.SupportsChar(c) || c == ' ' || c == '\t')
+                    {
+                        targetHandle = subHandle;
+                        targetScale = primarySubordinateScale;
+                    }
+                    else if (primaryHandle.SupportsChar(c))
+                    {
+                        targetHandle = primaryHandle;
+                        targetScale = primarySubordinateScale;
+                    }
+                    else if (secondaryHandle != null && secondaryHandle.SupportsChar(c))
+                    {
+                        targetHandle = secondaryHandle;
+                        targetScale = secondaryScale;
+                    }
+                    else
+                    {
+                        c = ChooseSafeFallbackChar(primaryHandle, c, out bool skipChar);
+                        if (skipChar)
+                            continue;
+                        targetHandle = primaryHandle;
+                        targetScale = primarySubordinateScale;
+                    }
                 }
                 else if (role == FontRole.Primary && (primaryHandle.SupportsChar(c) || c == ' ' || c == '\t'))
                 {

@@ -130,6 +130,18 @@ public sealed class QuestLogObjectiveTests
         int secStart = "Đã bắt 0/5 con Cá Chép ".Length;
         Assert.Equal(FontRole.Secondary, comp.GetRoleAt(secStart));
         Assert.Equal(FontRole.Secondary, comp.GetRoleAt(comp.FullText.Length - 1));
+
+        StructuredTextComposition? swapped = Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+            "Đã bắt 0/5 con Cá Chép",
+            candidates,
+            hideDuplicates: true,
+            secondaryFirst: true);
+        Assert.NotNull(swapped);
+        Assert.Equal("Đã bắt 0/5 con Carp (Cá Chép)", swapped!.FullText);
+        Assert.True(swapped.SwapRoleProminence);
+        Assert.Equal((FontRole.Primary, false), swapped.GetSpanAt(0));
+        Assert.Equal((FontRole.Secondary, false), swapped.GetSpanAt("Đã bắt 0/5 con ".Length));
+        Assert.Equal((FontRole.Primary, true), swapped.GetSpanAt("Đã bắt 0/5 con Carp ".Length));
     }
 
     [Fact]

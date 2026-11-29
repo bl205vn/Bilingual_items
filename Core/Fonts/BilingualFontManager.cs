@@ -83,6 +83,9 @@ public sealed class BilingualFontManager : IDisposable
     public IBilingualFontHandle? GetPrimarySmallHandle() =>
         Game1.smallFont != null ? GetPrimaryHandle(Game1.smallFont) : null;
 
+    public IBilingualFontHandle? GetPrimaryDialogueHandle() =>
+        Game1.dialogueFont != null ? GetPrimaryHandle(Game1.dialogueFont) : null;
+
     public IBilingualFontHandle? GetSecondarySmallHandle(SpriteFont? fallbackRef = null) =>
         GetSecondaryHandleForRole(FontRoleKind.SmallFont, fallbackRef ?? Game1.smallFont);
 

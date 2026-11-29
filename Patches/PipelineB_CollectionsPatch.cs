@@ -82,13 +82,16 @@ public static class PipelineB_CollectionsPatch
 
         var spans = new List<RoleSpan>(3)
         {
-            new(0, line1.Length, role1),
-            new(line2Start, line2.Length, role2)
+            new(0, line1.Length, role1, IsSubordinate: false),
+            new(line2Start, line2.Length, role2, IsSubordinate: true)
         };
         if (body.Length > 0)
-            spans.Add(new RoleSpan(bodyStart, body.Length, FontRole.Primary));
+            spans.Add(new RoleSpan(bodyStart, body.Length, FontRole.Primary, IsSubordinate: false));
 
-        return new StructuredTextComposition(fullText, spans);
+        return new StructuredTextComposition(fullText, spans)
+        {
+            SwapRoleProminence = secondaryFirst
+        };
     }
 
     private static bool TrySplitHeaderAndBody(

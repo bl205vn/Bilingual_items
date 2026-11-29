@@ -46,7 +46,7 @@ public sealed class Phase3_AdditionalItemSurfacesTests
         Assert.Equal(FontRole.Primary, simple.GetRoleAt(0));
         Assert.Equal(FontRole.Secondary, simple.GetRoleAt("Khoai tây x5\n".Length));
 
-        // Museum-donatable hover with description suffix preserved below
+        // Museum-donatable hover with description suffix preserved below (SecondaryFirst swaps x2 onto prominent line 1)
         StructuredTextComposition? donatable = Phase3_AdditionalItemSurfacesPatch.BuildShopSellHoverComposition(
             "Thạch anh x2\n\nGunther có thể biết thêm về thứ này.\n",
             "Thạch anh",
@@ -55,10 +55,12 @@ public sealed class Phase3_AdditionalItemSurfacesTests
             hideDuplicates: true);
 
         Assert.NotNull(donatable);
-        Assert.Equal("Quartz\nThạch anh x2\n\nGunther có thể biết thêm về thứ này.\n", donatable!.FullText);
-        Assert.Equal(FontRole.Secondary, donatable.GetRoleAt(0));
-        Assert.Equal(FontRole.Primary, donatable.GetRoleAt("Quartz\n".Length));
-        Assert.Equal(FontRole.Primary, donatable.GetRoleAt(donatable.FullText.Length - 2));
+        Assert.Equal("Quartz x2\nThạch anh\n\nGunther có thể biết thêm về thứ này.\n", donatable!.FullText);
+        Assert.True(donatable.SwapRoleProminence);
+        Assert.Equal((FontRole.Secondary, false), donatable.GetSpanAt(0));
+        Assert.Equal((FontRole.Secondary, false), donatable.GetSpanAt("Quartz x2".Length - 1));
+        Assert.Equal((FontRole.Primary, true), donatable.GetSpanAt("Quartz x2\n".Length));
+        Assert.Equal((FontRole.Primary, false), donatable.GetSpanAt(donatable.FullText.Length - 2));
 
         // Duplicate, "???", and unmatched prefix return null
         Assert.Null(Phase3_AdditionalItemSurfacesPatch.BuildShopSellHoverComposition(
@@ -70,8 +72,9 @@ public sealed class Phase3_AdditionalItemSurfacesTests
     }
 
     [Fact]
-    public void BuildFishPopupComposition_StacksTwoLinesCleanlyClampsWidthAndRespectsSpoilers()
+    public void BuildFishPopupComposition_HybridOneLineThenTwoLineScaleLadderAndRespectsSpoilers()
     {
+        // Stage 1: Short fish name fits cleanly on 1 line inside 268 x 52px
         StructuredTextComposition? carp = Phase3_AdditionalItemSurfacesPatch.BuildFishPopupComposition(
             "Cá Chép",
             "Carp",
@@ -81,13 +84,11 @@ public sealed class Phase3_AdditionalItemSurfacesTests
             static c => c.FullText.Split('\n').Max(l => l.Length * 10f));
 
         Assert.NotNull(carp);
-        Assert.Equal("Cá Chép\nCarp", carp!.FullText);
-        Assert.Equal(-2f, carp.DrawOffsetY);
-        Assert.Equal(2f, carp.InterLinePadOverride);
-        Assert.Equal(FontRole.Primary, carp.GetRoleAt(0));
-        Assert.Equal(FontRole.Secondary, carp.GetRoleAt("Cá Chép\n".Length));
+        Assert.Equal("Cá Chép (Carp)", carp!.FullText);
+        Assert.Equal((FontRole.Primary, false), carp.GetSpanAt(0));
+        Assert.Equal((FontRole.Secondary, true), carp.GetSpanAt("Cá Chép ".Length));
 
-        // SecondaryFirst ordering
+        // SecondaryFirst on Stage 1 flips order and sets SwapRoleProminence
         StructuredTextComposition? swapped = Phase3_AdditionalItemSurfacesPatch.BuildFishPopupComposition(
             "Cá Chép",
             "Carp",
@@ -96,21 +97,64 @@ public sealed class Phase3_AdditionalItemSurfacesTests
             maxWidth: 268f,
             static c => c.FullText.Split('\n').Max(l => l.Length * 10f));
         Assert.NotNull(swapped);
-        Assert.Equal("Carp\nCá Chép", swapped!.FullText);
-        Assert.Equal(FontRole.Secondary, swapped.GetRoleAt(0));
-        Assert.Equal(FontRole.Primary, swapped.GetRoleAt("Carp\n".Length));
+        Assert.Equal("Carp (Cá Chép)", swapped!.FullText);
+        Assert.True(swapped.SwapRoleProminence);
+        Assert.Equal((FontRole.Secondary, false), swapped.GetSpanAt(0));
+        Assert.Equal((FontRole.Primary, true), swapped.GetSpanAt("Carp ".Length));
 
-        // Wide secondary gets clamped with "..."
+        // Stage 2: Realistic longer fish ("Cá Hồi Cầu Vồng" / "Rainbow Trout") exceeds 1 line 268px
+        // -> switches to scaled 2-line inside 268 x 52px WITHOUT "..." truncation!
+        static (float Width, float VisualTop, float VisualBottom) MeasureScaledFish(StructuredTextComposition c)
+        {
+            string[] lines = c.FullText.Split('\n');
+            float maxW = 0f;
+            int off = 0;
+            float inkH = 0f;
+            for (int li = 0; li < lines.Length; li++)
+            {
+                float w = 0f;
+                float maxSc = 0f;
+                for (int ci = 0; ci < lines[li].Length; ci++)
+                {
+                    float sc = c.GetRoleAt(off + ci) == FontRole.Secondary ? c.SecondaryScaleFactor : c.PrimaryScaleFactor;
+                    w += 11f * sc;
+                    if (sc > maxSc) maxSc = sc;
+                }
+                if (w > maxW) maxW = w;
+                if (li > 0) inkH += c.InterLinePadOverride ?? 1f;
+                inkH += 24f * maxSc;
+                off += lines[li].Length + 1;
+            }
+            return (maxW, 3f, 3f + inkH);
+        }
+
+        StructuredTextComposition? trout = Phase3_AdditionalItemSurfacesPatch.BuildFishPopupComposition(
+            "Cá Hồi Cầu Vồng",
+            "Rainbow Trout",
+            secondaryFirst: true,
+            hideDuplicates: true,
+            maxWidth: 268f,
+            MeasureScaledFish);
+        Assert.NotNull(trout);
+        Assert.Equal("Rainbow Trout\nCá Hồi Cầu Vồng", trout!.FullText);
+        Assert.DoesNotContain("...", trout.FullText);
+        Assert.True(trout.UseTightOpticalStack);
+        Assert.True(trout.SwapRoleProminence);
+        var bounds = MeasureScaledFish(trout);
+        Assert.True(bounds.Width <= 268f);
+        Assert.True(bounds.VisualBottom - bounds.VisualTop <= Phase3_AdditionalItemSurfacesPatch.FishPopupMaxInkHeight);
+
+        // Stage 3: Extreme name that overflows even the smallest floor rung clamps subordinate with "..."
         StructuredTextComposition? clamped = Phase3_AdditionalItemSurfacesPatch.BuildFishPopupComposition(
             "Cá Hồi",
-            "Extraordinarily Long Fish Secondary Name",
+            "Extraordinarily Long Fish Secondary Name Beyond Everything",
             secondaryFirst: false,
             hideDuplicates: true,
             maxWidth: 160f,
-            static c => c.FullText.Split('\n').Max(l => l.Length * 10f));
+            MeasureScaledFish);
         Assert.NotNull(clamped);
         Assert.Contains("...", clamped!.FullText);
-        Assert.True(clamped.FullText.Split('\n')[1].Length * 10f <= 160f);
+        Assert.True(MeasureScaledFish(clamped).Width <= 160f);
 
         // "???" spoiler lock & duplicates
         Assert.Null(Phase3_AdditionalItemSurfacesPatch.BuildFishPopupComposition("???", "Carp", false, true, 268f));
@@ -262,6 +306,18 @@ public sealed class Phase3_AdditionalItemSurfacesTests
         int secIdx = "Chúng tôi cần 2\nThạch anh ".Length;
         Assert.Equal(FontRole.Secondary, status.GetRoleAt(secIdx));
         Assert.Equal(FontRole.Primary, status.GetRoleAt(status.FullText.Length - 1));
+
+        StructuredTextComposition? swappedPondTitle = Phase3_AdditionalItemSurfacesPatch.BuildPondTitleComposition(
+            "Ao Cá Tầm",
+            "Cá Tầm",
+            "Sturgeon",
+            hideDuplicates: true,
+            secondaryFirst: true);
+        Assert.NotNull(swappedPondTitle);
+        Assert.Equal("Ao Sturgeon (Cá Tầm)", swappedPondTitle!.FullText);
+        Assert.True(swappedPondTitle.SwapRoleProminence);
+        Assert.Equal((FontRole.Secondary, false), swappedPondTitle.GetSpanAt("Ao ".Length));
+        Assert.Equal((FontRole.Primary, true), swappedPondTitle.GetSpanAt("Ao Sturgeon ".Length));
     }
 
     [Fact]

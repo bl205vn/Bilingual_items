@@ -23,9 +23,19 @@ public sealed class PipelineATests
         StructuredTextComposition? countComp = PipelineA_TooltipPatch.BuildTooltipComposition(
             "Parsnip x5", "Củ cải trắng", secondaryFirst: true, hideDuplicates: true);
         Assert.NotNull(countComp);
-        Assert.Equal("Củ cải trắng\nParsnip x5", countComp!.FullText);
-        Assert.Equal(FontRole.Secondary, countComp.GetRoleAt(0));
-        Assert.Equal(FontRole.Primary, countComp.GetRoleAt("Củ cải trắng\n".Length));
+        Assert.Equal("Củ cải trắng x5\nParsnip", countComp!.FullText);
+        Assert.True(countComp.SwapRoleProminence);
+        Assert.Equal((FontRole.Secondary, false), countComp.GetSpanAt(0));
+        Assert.Equal((FontRole.Secondary, false), countComp.GetSpanAt("Củ cải trắng x5".Length - 1));
+        Assert.Equal((FontRole.Primary, true), countComp.GetSpanAt("Củ cải trắng x5\n".Length));
+
+        // Localized recipe suffix stays FontRole.Primary even when SecondaryFirst=true so accented glyphs never fail on an English font.
+        var swappedRecipe = PipelineA_TooltipPatch.BuildTooltipComposition("Rương x2 (Công thức)", "Chest", secondaryFirst: true, hideDuplicates: true, overridePrimaryName: null, localizedRecipeSuffix: " (Công thức)");
+        Assert.NotNull(swappedRecipe);
+        Assert.Equal("Chest x2 (Công thức)\nRương", swappedRecipe!.FullText);
+        Assert.Equal((FontRole.Secondary, false), swappedRecipe.GetSpanAt(0));
+        Assert.Equal((FontRole.Primary, false), swappedRecipe.GetSpanAt("Chest x2 ".Length));
+        Assert.Equal((FontRole.Primary, true), swappedRecipe.GetSpanAt("Chest x2 (Công thức)\n".Length));
 
         // Duplicate suppression strips "(Recipe)" and " xN" before comparing base name
         Assert.Null(PipelineA_TooltipPatch.BuildTooltipComposition("Coffee Bean x3", "coffee bean", false, hideDuplicates: true));
@@ -48,6 +58,17 @@ public sealed class PipelineATests
         Assert.Equal(0.88f, vi.SecondaryScaleFactor, precision: 3);
         Assert.Equal(4f, vi.ExtraBottomPadding);
 
+        // SecondaryFirst=true puts Cave Carrot as prominent on line 1 after prose prefix and keeps Cà-rốt Hang subordinate on line 2.
+        StructuredTextComposition? viSwapped = PipelineA_TooltipPatch.BuildBarterComposition(
+            "Yêu cầu 1\nCà-rốt Hang", "Cà-rốt Hang", "Cave Carrot", secondaryFirst: true);
+        Assert.NotNull(viSwapped);
+        Assert.Equal("Yêu cầu 1\nCave Carrot\nCà-rốt Hang", viSwapped!.FullText);
+        Assert.True(viSwapped.SwapRoleProminence);
+        Assert.Equal((FontRole.Primary, false), viSwapped.GetSpanAt(0));
+        Assert.Equal((FontRole.Secondary, false), viSwapped.GetSpanAt("Yêu cầu 1\n".Length));
+        Assert.Equal((FontRole.Primary, true), viSwapped.GetSpanAt("Yêu cầu 1\nCave Carrot\n".Length));
+        Assert.Equal(0.88f, viSwapped.PrimaryScaleFactor, precision: 3);
+
         // NFD decomposed inputs normalize cleanly to NFC before computing role spans
         StructuredTextComposition? nfd = PipelineA_TooltipPatch.BuildBarterComposition(
             "1 a\u0301", "a\u0301", "b\u0301");
@@ -64,6 +85,14 @@ public sealed class PipelineATests
         Assert.Equal(0f, ja.DrawOffsetY);
         Assert.Null(ja.InterLinePadOverride);
         Assert.Equal(0f, ja.ExtraBottomPadding);
+
+        StructuredTextComposition? jaSwapped = PipelineA_TooltipPatch.BuildBarterComposition(
+            "1つの\n洞窟ニンジンが必要", "洞窟ニンジン", "Cave Carrot", secondaryFirst: true);
+        Assert.NotNull(jaSwapped);
+        Assert.Equal("1つの\nCave Carrot (洞窟ニンジン)が必要", jaSwapped!.FullText);
+        Assert.True(jaSwapped.SwapRoleProminence);
+        Assert.Equal((FontRole.Secondary, false), jaSwapped.GetSpanAt("1つの\n".Length));
+        Assert.Equal((FontRole.Primary, true), jaSwapped.GetSpanAt("1つの\nCave Carrot ".Length));
     }
 
     [Fact]

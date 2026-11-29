@@ -1,3 +1,4 @@
+using BilingualItems.Core.Fonts;
 using BilingualItems.Core.Resolution;
 using BilingualItems.Core.Sources;
 using StardewValley;
@@ -5,26 +6,47 @@ using StardewValley;
 namespace BilingualItems.PublicApi;
 
 /// <summary>
-/// Default implementation of <see cref="IBilingualItemsApi"/> backed by the active
-/// <see cref="IItemNameResolver"/> and <see cref="ISourceCatalog"/>.
+/// Default implementation of <see cref="IBilingualItemsApi"/> and <see cref="IBilingualDiagnosticsApi"/>
+/// backed by the active <see cref="IItemNameResolver"/> and <see cref="ISourceCatalog"/>.
 /// </summary>
-public sealed class BilingualItemsApi : IBilingualItemsApi
+public sealed class BilingualItemsApi : IBilingualItemsApi, IBilingualDiagnosticsApi
 {
     private readonly IItemNameResolver _resolver;
     private readonly ISourceCatalog _catalog;
     private readonly Func<ModConfig> _getConfig;
     private readonly Func<string> _getLiveLocale;
+    private readonly Func<string>? _getAuditReport;
+    private readonly Func<bool, IDisposable>? _pushDiagnosticConfigOverride;
 
     public BilingualItemsApi(
         IItemNameResolver resolver,
         ISourceCatalog catalog,
         Func<ModConfig> getConfig,
-        Func<string> getLiveLocale)
+        Func<string> getLiveLocale,
+        Func<string>? getAuditReport = null,
+        Func<bool, IDisposable>? pushDiagnosticConfigOverride = null)
     {
         _resolver = resolver ?? throw new ArgumentNullException(nameof(resolver));
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         _getConfig = getConfig ?? throw new ArgumentNullException(nameof(getConfig));
         _getLiveLocale = getLiveLocale ?? throw new ArgumentNullException(nameof(getLiveLocale));
+        _getAuditReport = getAuditReport;
+        _pushDiagnosticConfigOverride = pushDiagnosticConfigOverride;
+    }
+
+    public string GetAuditReport() => _getAuditReport?.Invoke() ?? "Diagnostics unavailable.";
+
+    public IDisposable SubscribeRenderTelemetry(
+        Action<string, string, string, float, float, float, float, int, bool> observer) =>
+        BilingualFontRenderer.SubscribeRenderTelemetry(observer);
+
+    public IDisposable PushDiagnosticConfigOverride(bool secondaryFirst) =>
+        _pushDiagnosticConfigOverride?.Invoke(secondaryFirst) ?? NoOpDisposable.Instance;
+
+    private sealed class NoOpDisposable : IDisposable
+    {
+        public static readonly NoOpDisposable Instance = new();
+        public void Dispose() { }
     }
 
     public bool Matches(Item item, string query, bool? ignoreDiacritics = null)

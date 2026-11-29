@@ -29,6 +29,7 @@ public static class PipelineA_TooltipPatch
         int Amount,
         string LiveLocale,
         string SecondaryLang,
+        bool SecondaryFirst,
         bool FallbackToEn,
         bool HideDuplicates,
         int FontMode,
@@ -72,17 +73,37 @@ public static class PipelineA_TooltipPatch
         if (string.IsNullOrEmpty(hoverTitle) || string.IsNullOrWhiteSpace(secondaryName))
             return null;
 
-        SplitTooltipSuffix(hoverTitle, out string liveBase, out string suffix, localizedRecipeSuffix);
+        SplitTooltipSuffix(hoverTitle, out string liveBase, out string countSuffix, out string recipeSuffix, localizedRecipeSuffix);
+        string suffix = countSuffix + recipeSuffix;
         string renderedBase = !string.IsNullOrWhiteSpace(overridePrimaryName) ? overridePrimaryName.Trim() : liveBase;
-        string renderedPrimaryLine = string.IsNullOrEmpty(suffix) ? renderedBase : renderedBase + suffix;
 
         if (hideDuplicates && ItemNameResolver.AreEquivalentNames(renderedBase, secondaryName))
             return null;
 
         string secondaryLine = secondaryName.Trim();
-        return secondaryFirst
-            ? StructuredTextComposition.CreateTwoLine(secondaryLine, FontRole.Secondary, renderedPrimaryLine, FontRole.Primary)
-            : StructuredTextComposition.CreateTwoLine(renderedPrimaryLine, FontRole.Primary, secondaryLine, FontRole.Secondary);
+        if (!secondaryFirst)
+        {
+            string renderedPrimaryLine = string.IsNullOrEmpty(suffix) ? renderedBase : renderedBase + suffix;
+            return StructuredTextComposition.CreateTwoLine(renderedPrimaryLine, FontRole.Primary, secondaryLine, FontRole.Secondary);
+        }
+
+        string secNorm = NormalizeNfc(secondaryLine);
+        string baseNorm = NormalizeNfc(renderedBase);
+        string line1Prefix = string.IsNullOrEmpty(countSuffix) ? secNorm : secNorm + countSuffix;
+        string fullText = string.Concat(line1Prefix, recipeSuffix, "\n", baseNorm);
+
+        var spans = new List<RoleSpan>(3)
+        {
+            new(0, line1Prefix.Length, FontRole.Secondary, IsSubordinate: false)
+        };
+        if (!string.IsNullOrEmpty(recipeSuffix))
+            spans.Add(new(line1Prefix.Length, recipeSuffix.Length, FontRole.Primary, IsSubordinate: false));
+        spans.Add(new(line1Prefix.Length + recipeSuffix.Length + 1, baseNorm.Length, FontRole.Primary, IsSubordinate: true));
+
+        return new StructuredTextComposition(fullText, spans)
+        {
+            SwapRoleProminence = true
+        };
     }
 
     public static void SplitTooltipSuffix(
@@ -91,8 +112,20 @@ public static class PipelineA_TooltipPatch
         out string suffix,
         string? localizedRecipeSuffix = null)
     {
+        SplitTooltipSuffix(hoverTitle, out baseTitle, out string countSuffix, out string recipeSuffix, localizedRecipeSuffix);
+        suffix = countSuffix + recipeSuffix;
+    }
+
+    private static void SplitTooltipSuffix(
+        string hoverTitle,
+        out string baseTitle,
+        out string countSuffix,
+        out string recipeSuffix,
+        string? localizedRecipeSuffix)
+    {
         baseTitle = hoverTitle;
-        suffix = string.Empty;
+        countSuffix = string.Empty;
+        recipeSuffix = string.Empty;
         if (string.IsNullOrEmpty(hoverTitle))
             return;
 
@@ -104,7 +137,7 @@ public static class PipelineA_TooltipPatch
         {
             if (baseTitle.EndsWith(candidate, StringComparison.Ordinal))
             {
-                suffix = candidate;
+                recipeSuffix = candidate;
                 baseTitle = baseTitle[..^candidate.Length];
                 break;
             }
@@ -113,10 +146,13 @@ public static class PipelineA_TooltipPatch
         Match countMatch = CountSuffixRegex.Match(baseTitle);
         if (countMatch.Success)
         {
-            suffix = countMatch.Groups[1].Value + suffix;
-            baseTitle = baseTitle[..^countMatch.Groups[1].Length];
+            countSuffix = countMatch.Groups[1].Value;
+            baseTitle = baseTitle[..^countSuffix.Length];
         }
     }
+
+    private static string NormalizeNfc(string value) =>
+        value.IsNormalized(NormalizationForm.FormC) ? value : value.Normalize(NormalizationForm.FormC);
 
     internal static void RegisterBarterSubstitutionsIfNeeded(string? extraItemToShowIndex, int extraItemToShowAmount)
     {
@@ -133,6 +169,7 @@ public static class PipelineA_TooltipPatch
             extraItemToShowAmount,
             liveLocale,
             cfg.SecondaryLanguage ?? string.Empty,
+            cfg.SecondaryFirst,
             cfg.FallbackToVanillaEnglish,
             cfg.HideDuplicateNames,
             (int)cfg.SecondaryFontSize,
@@ -208,7 +245,7 @@ public static class PipelineA_TooltipPatch
                 ? SafeLexiconMakePlural(sizeData.DisplayName)
                 : sizeData.DisplayName;
             if (!cfg.HideDuplicateNames || !ItemNameResolver.AreEquivalentNames(sizeObjName, secondaryName))
-                TryAddBarterVariant(entries, extraItemToShowAmount, sizeObjName, secondaryName);
+                TryAddBarterVariant(entries, extraItemToShowAmount, sizeObjName, secondaryName, cfg.SecondaryFirst);
         }
 
         // 2. Vanilla draw path uses extraItemToShowIndex directly (singular)
@@ -216,21 +253,24 @@ public static class PipelineA_TooltipPatch
         if (drawData != null && !drawData.IsErrorItem && !string.IsNullOrWhiteSpace(drawData.DisplayName))
         {
             if (!cfg.HideDuplicateNames || !ItemNameResolver.AreEquivalentNames(drawData.DisplayName, secondaryName))
-                TryAddBarterVariant(entries, extraItemToShowAmount, drawData.DisplayName, secondaryName);
+                TryAddBarterVariant(entries, extraItemToShowAmount, drawData.DisplayName, secondaryName, cfg.SecondaryFirst);
         }
 
         return entries;
     }
 
-    public static StructuredTextComposition? BuildBarterComposition(string fullReq, string primaryDisplay, string secondaryName)
+    public static StructuredTextComposition? BuildBarterComposition(
+        string fullReq,
+        string primaryDisplay,
+        string secondaryName,
+        bool secondaryFirst = false)
     {
         if (string.IsNullOrEmpty(fullReq) || string.IsNullOrWhiteSpace(primaryDisplay) || string.IsNullOrWhiteSpace(secondaryName))
             return null;
 
-        string normReq = fullReq.IsNormalized(NormalizationForm.FormC) ? fullReq : fullReq.Normalize(NormalizationForm.FormC);
-        string normPrimary = primaryDisplay.IsNormalized(NormalizationForm.FormC) ? primaryDisplay : primaryDisplay.Normalize(NormalizationForm.FormC);
-        string normSecondary = secondaryName.Trim();
-        normSecondary = normSecondary.IsNormalized(NormalizationForm.FormC) ? normSecondary : normSecondary.Normalize(NormalizationForm.FormC);
+        string normReq = NormalizeNfc(fullReq);
+        string normPrimary = NormalizeNfc(primaryDisplay);
+        string normSecondary = NormalizeNfc(secondaryName.Trim());
 
         int idx = normReq.LastIndexOf(normPrimary, StringComparison.Ordinal);
         if (idx < 0)
@@ -239,34 +279,72 @@ public static class PipelineA_TooltipPatch
         string prefix = normReq[..idx];
         string suffix = normReq[(idx + normPrimary.Length)..];
 
-        if (string.IsNullOrWhiteSpace(suffix))
+        if (!secondaryFirst)
         {
-            // Wrap secondary item name onto its own line without parentheses; keep DrawOffsetY = 0f so tall diacritics/CJK clear top border.
-            string firstChunk = prefix + normPrimary;
+            if (string.IsNullOrWhiteSpace(suffix))
+            {
+                // Wrap secondary item name onto its own line without parentheses; keep DrawOffsetY = 0f so tall diacritics/CJK clear top border.
+                string firstChunk = prefix + normPrimary;
+                return new StructuredTextComposition(
+                    firstChunk + "\n" + normSecondary,
+                    new RoleSpan[]
+                    {
+                        new(0, firstChunk.Length, FontRole.Primary),
+                        new(firstChunk.Length + 1, normSecondary.Length, FontRole.Secondary, IsSubordinate: true)
+                    })
+                {
+                    DrawOffsetY = 0f,
+                    InterLinePadOverride = 1f,
+                    SecondaryScaleFactor = 0.88f,
+                    ExtraBottomPadding = 4f
+                };
+            }
+
+            string composedRight = $"{normPrimary} ({normSecondary}){suffix}";
+            int sStart = prefix.Length + normPrimary.Length + 1;
             return new StructuredTextComposition(
-                firstChunk + "\n" + normSecondary,
+                prefix + composedRight,
                 new RoleSpan[]
                 {
-                    new(0, firstChunk.Length, FontRole.Primary),
-                    new(firstChunk.Length + 1, normSecondary.Length, FontRole.Secondary)
-                })
+                    new(0, prefix.Length + normPrimary.Length + 1, FontRole.Primary),
+                    new(sStart, normSecondary.Length + 2, FontRole.Secondary, IsSubordinate: true)
+                });
+        }
+
+        if (string.IsNullOrWhiteSpace(suffix))
+        {
+            string fullWrap = string.Concat(prefix, normSecondary, "\n", normPrimary);
+            var spansWrap = new List<RoleSpan>(3);
+            if (prefix.Length > 0)
+                spansWrap.Add(new(0, prefix.Length, FontRole.Primary, IsSubordinate: false));
+            spansWrap.Add(new(prefix.Length, normSecondary.Length, FontRole.Secondary, IsSubordinate: false));
+            spansWrap.Add(new(prefix.Length + normSecondary.Length + 1, normPrimary.Length, FontRole.Primary, IsSubordinate: true));
+            return new StructuredTextComposition(fullWrap, spansWrap)
             {
                 DrawOffsetY = 0f,
                 InterLinePadOverride = 1f,
-                SecondaryScaleFactor = 0.88f,
-                ExtraBottomPadding = 4f
+                PrimaryScaleFactor = 0.88f,
+                ExtraBottomPadding = 4f,
+                SwapRoleProminence = true
             };
         }
 
-        string composedRight = $"{normPrimary} ({normSecondary}){suffix}";
-        int sStart = prefix.Length + normPrimary.Length + 1;
-        return new StructuredTextComposition(
-            prefix + composedRight,
-            new RoleSpan[]
-            {
-                new(0, prefix.Length + normPrimary.Length + 1, FontRole.Primary),
-                new(sStart, normSecondary.Length + 2, FontRole.Secondary)
-            });
+        string parenPrimary = $"({normPrimary})";
+        string fullInline = $"{prefix}{normSecondary} {parenPrimary}{suffix}";
+        var spansInline = new List<RoleSpan>(5);
+        if (prefix.Length > 0)
+            spansInline.Add(new(0, prefix.Length, FontRole.Primary, IsSubordinate: false));
+        spansInline.Add(new(prefix.Length, normSecondary.Length, FontRole.Secondary, IsSubordinate: false));
+        int spIdx = prefix.Length + normSecondary.Length;
+        spansInline.Add(new(spIdx, 1, FontRole.Primary, IsSubordinate: false));
+        spansInline.Add(new(spIdx + 1, parenPrimary.Length, FontRole.Primary, IsSubordinate: true));
+        if (suffix.Length > 0)
+            spansInline.Add(new(spIdx + 1 + parenPrimary.Length, suffix.Length, FontRole.Primary, IsSubordinate: false));
+
+        return new StructuredTextComposition(fullInline, spansInline)
+        {
+            SwapRoleProminence = true
+        };
     }
 
     private static string SafeLexiconMakePlural(string word)
@@ -298,7 +376,8 @@ public static class PipelineA_TooltipPatch
         List<(string VanillaKey, StructuredTextComposition Comp)> entries,
         int amount,
         string primaryDisplay,
-        string secondaryName)
+        string secondaryName,
+        bool secondaryFirst)
     {
         if (Game1.content == null)
             return;
@@ -306,7 +385,7 @@ public static class PipelineA_TooltipPatch
         try
         {
             string fullReq = Game1.content.LoadString("Strings\\UI:ItemHover_Requirements", amount, primaryDisplay);
-            StructuredTextComposition? comp = BuildBarterComposition(fullReq, primaryDisplay, secondaryName);
+            StructuredTextComposition? comp = BuildBarterComposition(fullReq, primaryDisplay, secondaryName, secondaryFirst);
             if (comp != null)
             {
                 for (int i = 0; i < entries.Count; i++)

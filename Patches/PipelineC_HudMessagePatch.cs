@@ -212,7 +212,8 @@ public static class PipelineC_HudMessagePatch
             PrimaryScaleFactor = primaryScaleFactor,
             SecondaryScaleFactor = secondaryScaleFactor,
             UseTightOpticalStack = true,
-            HonorSecondaryFontSizeOnSmallSurface = true
+            HonorSecondaryFontSizeOnSmallSurface = true,
+            SwapRoleProminence = secondaryFirst
         };
     }
 

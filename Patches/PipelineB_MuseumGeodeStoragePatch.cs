@@ -136,7 +136,11 @@ public static class PipelineB_MuseumGeodeStoragePatch
             : StructuredTextComposition.CreateTwoLine(trimmedPrimary, FontRole.Primary, trimmedSecondary, FontRole.Secondary);
     }
 
-    public static StructuredTextComposition? BuildMuseumPlaqueComposition(string primary, string? secondary, bool hideDuplicates)
+    public static StructuredTextComposition? BuildMuseumPlaqueComposition(
+        string primary,
+        string? secondary,
+        bool hideDuplicates,
+        bool secondaryFirst = false)
     {
         if (string.IsNullOrWhiteSpace(primary) || string.IsNullOrWhiteSpace(secondary))
             return null;
@@ -146,16 +150,40 @@ public static class PipelineB_MuseumGeodeStoragePatch
         if (hideDuplicates && ItemNameResolver.AreEquivalentNames(trimmedPrimary, trimmedSecondary))
             return null;
 
-        string prefix = " - " + trimmedPrimary + " - ";
+        const string lead = " - ";
+        const string mid = " - ";
         const string trailing = " - ";
-        string fullText = prefix + trimmedSecondary + trailing;
-        var spans = new RoleSpan[]
+
+        if (!secondaryFirst)
         {
-            new(0, prefix.Length, FontRole.Primary),
-            new(prefix.Length, trimmedSecondary.Length, FontRole.Secondary),
-            new(prefix.Length + trimmedSecondary.Length, trailing.Length, FontRole.Primary)
+            string prefix = lead + trimmedPrimary + mid;
+            string fullText = prefix + trimmedSecondary + trailing;
+            var spans = new RoleSpan[]
+            {
+                new(0, prefix.Length, FontRole.Primary),
+                new(prefix.Length, trimmedSecondary.Length, FontRole.Secondary),
+                new(prefix.Length + trimmedSecondary.Length, trailing.Length, FontRole.Primary)
+            };
+            return new StructuredTextComposition(fullText, spans);
+        }
+
+        string swappedFull = string.Concat(lead, trimmedSecondary, mid, trimmedPrimary, trailing);
+        int secStart = lead.Length;
+        int midStart = secStart + trimmedSecondary.Length;
+        int primStart = midStart + mid.Length;
+        int trailStart = primStart + trimmedPrimary.Length;
+        var swappedSpans = new RoleSpan[]
+        {
+            new(0, lead.Length, FontRole.Primary, IsSubordinate: false),
+            new(secStart, trimmedSecondary.Length, FontRole.Secondary, IsSubordinate: false),
+            new(midStart, mid.Length, FontRole.Primary, IsSubordinate: false),
+            new(primStart, trimmedPrimary.Length, FontRole.Primary, IsSubordinate: true),
+            new(trailStart, trailing.Length, FontRole.Primary, IsSubordinate: false)
         };
-        return new StructuredTextComposition(fullText, spans);
+        return new StructuredTextComposition(swappedFull, swappedSpans)
+        {
+            SwapRoleProminence = true
+        };
     }
 
     public static StructuredTextComposition? BuildHoverTextSubstitution(
@@ -203,28 +231,53 @@ public static class PipelineB_MuseumGeodeStoragePatch
 
             var titleBodySpans = new List<RoleSpan>(3)
             {
-                new(0, line1.Length, role1),
-                new(line2Start, line2.Length, role2)
+                new(0, line1.Length, role1, IsSubordinate: false),
+                new(line2Start, line2.Length, role2, IsSubordinate: true)
             };
             if (suffix.Length > 0)
-                titleBodySpans.Add(new(suffixStart, suffix.Length, FontRole.Primary));
+                titleBodySpans.Add(new(suffixStart, suffix.Length, FontRole.Primary, IsSubordinate: false));
 
-            return new StructuredTextComposition(fullHeaderAndBody, titleBodySpans);
+            return new StructuredTextComposition(fullHeaderAndBody, titleBodySpans)
+            {
+                SwapRoleProminence = secondaryFirst
+            };
         }
 
-        string prefix = hoverText[..afterMatch];
-        string secChunk = $"({trimmedSecondary})";
-        string fullText = $"{prefix} {secChunk}{suffix}";
-
-        var spans = new List<RoleSpan>(3)
+        if (!secondaryFirst)
         {
-            new(0, prefix.Length + 1, FontRole.Primary),
-            new(prefix.Length + 1, secChunk.Length, FontRole.Secondary)
-        };
-        if (suffix.Length > 0)
-            spans.Add(new(prefix.Length + 1 + secChunk.Length, suffix.Length, FontRole.Primary));
+            string prefix = hoverText[..afterMatch];
+            string secChunk = $"({trimmedSecondary})";
+            string fullText = $"{prefix} {secChunk}{suffix}";
 
-        return new StructuredTextComposition(fullText, spans);
+            var spans = new List<RoleSpan>(3)
+            {
+                new(0, prefix.Length + 1, FontRole.Primary),
+                new(prefix.Length + 1, secChunk.Length, FontRole.Secondary, IsSubordinate: true)
+            };
+            if (suffix.Length > 0)
+                spans.Add(new(prefix.Length + 1 + secChunk.Length, suffix.Length, FontRole.Primary));
+
+            return new StructuredTextComposition(fullText, spans);
+        }
+
+        string before = hoverText[..matchIndex];
+        string matchedOriginal = hoverText.Substring(matchIndex, trimmedItem.Length);
+        string primChunk = $"({matchedOriginal})";
+        string swappedInline = $"{before}{trimmedSecondary} {primChunk}{suffix}";
+        var inlineSpans = new List<RoleSpan>(5);
+        if (before.Length > 0)
+            inlineSpans.Add(new(0, before.Length, FontRole.Primary, IsSubordinate: false));
+        inlineSpans.Add(new(before.Length, trimmedSecondary.Length, FontRole.Secondary, IsSubordinate: false));
+        int spIdx = before.Length + trimmedSecondary.Length;
+        inlineSpans.Add(new(spIdx, 1, FontRole.Primary, IsSubordinate: false));
+        inlineSpans.Add(new(spIdx + 1, primChunk.Length, FontRole.Primary, IsSubordinate: true));
+        if (suffix.Length > 0)
+            inlineSpans.Add(new(spIdx + 1 + primChunk.Length, suffix.Length, FontRole.Primary, IsSubordinate: false));
+
+        return new StructuredTextComposition(swappedInline, inlineSpans)
+        {
+            SwapRoleProminence = true
+        };
     }
 
     public static StructuredTextComposition? SlicePlaqueComposition(StructuredTextComposition? composition, int visibleLength)
@@ -245,10 +298,18 @@ public static class PipelineB_MuseumGeodeStoragePatch
 
             int clippedLen = Math.Min(span.Length, visibleLength - span.Start);
             if (clippedLen > 0)
-                spans.Add(new RoleSpan(span.Start, clippedLen, span.Role));
+                spans.Add(new RoleSpan(span.Start, clippedLen, span.Role, span.IsSubordinate));
         }
 
-        return new StructuredTextComposition(sliced, spans);
+        return new StructuredTextComposition(sliced, spans)
+        {
+            DrawOffsetY = composition.DrawOffsetY,
+            ExtraBottomPadding = composition.ExtraBottomPadding,
+            InterLinePadOverride = composition.InterLinePadOverride,
+            PrimaryScaleFactor = composition.PrimaryScaleFactor,
+            SecondaryScaleFactor = composition.SecondaryScaleFactor,
+            SwapRoleProminence = composition.SwapRoleProminence
+        };
     }
 
     public static bool SplitPlaqueText(
@@ -356,11 +417,11 @@ public static class PipelineB_MuseumGeodeStoragePatch
             if (span.Start == 0)
             {
                 if (span.Length > 1)
-                    adjustedSpans.Add(new RoleSpan(0, span.Length - 1, span.Role));
+                    adjustedSpans.Add(new RoleSpan(0, span.Length - 1, span.Role, span.IsSubordinate));
             }
             else
             {
-                adjustedSpans.Add(new RoleSpan(span.Start - 1, span.Length, span.Role));
+                adjustedSpans.Add(new RoleSpan(span.Start - 1, span.Length, span.Role, span.IsSubordinate));
             }
         }
 
@@ -369,7 +430,9 @@ public static class PipelineB_MuseumGeodeStoragePatch
             DrawOffsetY = composition.DrawOffsetY,
             ExtraBottomPadding = composition.ExtraBottomPadding,
             InterLinePadOverride = composition.InterLinePadOverride,
-            SecondaryScaleFactor = composition.SecondaryScaleFactor
+            PrimaryScaleFactor = composition.PrimaryScaleFactor,
+            SecondaryScaleFactor = composition.SecondaryScaleFactor,
+            SwapRoleProminence = composition.SwapRoleProminence
         };
     }
 
@@ -756,7 +819,7 @@ public static class PipelineB_MuseumGeodeStoragePatch
                 if (string.IsNullOrWhiteSpace(secondary) && cfg.FallbackToVanillaEnglish && !secondarySource.IsBaseOrEnglish)
                     secondary = _resolver.ResolveById(data.QualifiedItemId, SourceId.VanillaEnglish);
 
-                StructuredTextComposition? comp = BuildMuseumPlaqueComposition(data.DisplayName, secondary, cfg.HideDuplicateNames);
+                StructuredTextComposition? comp = BuildMuseumPlaqueComposition(data.DisplayName, secondary, cfg.HideDuplicateNames, cfg.SecondaryFirst);
                 if (comp == null)
                     return;
 

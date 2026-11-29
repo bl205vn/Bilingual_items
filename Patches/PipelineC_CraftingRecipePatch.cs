@@ -26,10 +26,23 @@ public static class PipelineC_CraftingRecipePatch
         (0.78f, 0.68f)
     };
 
+    private static readonly Dictionary<string, string> NegativeCategoryStringKeys = new(StringComparer.Ordinal)
+    {
+        ["-1"] = "CraftingRecipe.cs.568",
+        ["-2"] = "CraftingRecipe.cs.569",
+        ["-3"] = "CraftingRecipe.cs.570",
+        ["-4"] = "CraftingRecipe.cs.571",
+        ["-5"] = "CraftingRecipe.cs.572",
+        ["-6"] = "CraftingRecipe.cs.573",
+        ["-777"] = "CraftingRecipe.cs.574"
+    };
+
     private readonly record struct IngredientMemoKey(
         string Primary,
         string Secondary,
         int MaxWidthRounded,
+        bool SecondaryFirst,
+        bool IsNegativeCategory,
         bool HideDuplicates,
         int FontMode,
         int FontGeneration);
@@ -60,12 +73,140 @@ public static class PipelineC_CraftingRecipePatch
         _loggedError = false;
     }
 
+    public static bool IsNegativeCategoryKey(string? ingredientKey) =>
+        !string.IsNullOrWhiteSpace(ingredientKey) && NegativeCategoryStringKeys.ContainsKey(ingredientKey.Trim());
+
+    public static bool TrySplitTrailingParens(string text, out string root, out string parens)
+    {
+        root = text?.Trim() ?? string.Empty;
+        parens = string.Empty;
+        if (root.Length < 3)
+            return false;
+
+        char close = root[^1];
+        char open;
+        if (close == ')')
+            open = '(';
+        else if (close == '\uFF09') // fullwidth '）'
+            open = '\uFF08';      // fullwidth '（'
+        else
+            return false;
+
+        int openIdx = root.LastIndexOf(open);
+        if (openIdx <= 0)
+            return false;
+
+        string candidateRoot = root[..openIdx].TrimEnd();
+        string candidateParens = root[openIdx..].Trim();
+        if (candidateRoot.Length == 0 || candidateParens.Length < 3)
+            return false;
+
+        root = candidateRoot;
+        parens = candidateParens;
+        return true;
+    }
+
+    public static StructuredTextComposition? BuildNegativeCategoryIngredientComposition(
+        string? primaryName,
+        string? secondaryName,
+        float maxWidth,
+        Func<StructuredTextComposition, Vector2> measureComposition,
+        bool hideDuplicates,
+        bool secondaryFirst = false)
+    {
+        if (string.IsNullOrWhiteSpace(primaryName) || string.IsNullOrWhiteSpace(secondaryName))
+            return null;
+
+        string primary = primaryName.Trim().Normalize(NormalizationForm.FormC);
+        if (primary == "???")
+            return null;
+
+        string secondary = secondaryName.Trim().Normalize(NormalizationForm.FormC);
+        if (hideDuplicates && ItemNameResolver.AreEquivalentNames(primary, secondary))
+            return null;
+
+        bool primHasParen = TrySplitTrailingParens(primary, out string primRoot, out string primParen);
+        bool secHasParen = TrySplitTrailingParens(secondary, out string secRoot, out string secParen);
+
+        if (hideDuplicates && ItemNameResolver.AreEquivalentNames(primRoot, secRoot))
+            return null;
+
+        Func<StructuredTextComposition, Vector2> measureFn =
+            measureComposition ?? (static c => new Vector2(c.FullText.Length * 10f, 24f));
+
+        bool shareSingleParen = primHasParen && secHasParen;
+        string sharedParenSuffix = shareSingleParen
+            ? " " + (secondaryFirst ? secParen : primParen)
+            : string.Empty;
+
+        string fullProm = shareSingleParen
+            ? (secondaryFirst ? secRoot : primRoot)
+            : (secondaryFirst ? secondary : primary);
+        string fullSub = shareSingleParen
+            ? (secondaryFirst ? primRoot : secRoot)
+            : (secondaryFirst ? primary : secondary);
+
+        StructuredTextComposition BuildSlashCandidate(string subText, float promScale = 1f, float subScale = 1f)
+        {
+            if (!secondaryFirst)
+            {
+                string left = fullProm + " / ";
+                string full = left + subText + sharedParenSuffix;
+                var spans = new List<RoleSpan>(3)
+                {
+                    new(0, left.Length, FontRole.Primary, IsSubordinate: false),
+                    new(left.Length, subText.Length, FontRole.Secondary, IsSubordinate: true)
+                };
+                if (sharedParenSuffix.Length > 0)
+                    spans.Add(new(left.Length + subText.Length, sharedParenSuffix.Length, FontRole.Primary, IsSubordinate: false));
+                return new StructuredTextComposition(full, spans)
+                {
+                    PrimaryScaleFactor = promScale,
+                    SecondaryScaleFactor = subScale
+                };
+            }
+            else
+            {
+                string full = fullProm + " / " + subText + sharedParenSuffix;
+                var spans = new List<RoleSpan>(4)
+                {
+                    new(0, fullProm.Length, FontRole.Secondary, IsSubordinate: false),
+                    new(fullProm.Length, 3, FontRole.Primary, IsSubordinate: false),
+                    new(fullProm.Length + 3, subText.Length, FontRole.Primary, IsSubordinate: true)
+                };
+                if (sharedParenSuffix.Length > 0)
+                    spans.Add(new(fullProm.Length + 3 + subText.Length, sharedParenSuffix.Length, FontRole.Secondary, IsSubordinate: false));
+                return new StructuredTextComposition(full, spans)
+                {
+                    PrimaryScaleFactor = subScale,
+                    SecondaryScaleFactor = promScale,
+                    SwapRoleProminence = true
+                };
+            }
+        }
+
+        StructuredTextComposition fullComp = BuildSlashCandidate(fullSub);
+        if (measureFn(fullComp).X <= maxWidth)
+            return fullComp;
+
+        for (int sIdx = 0; sIdx < CompactShrinkLadder.Length; sIdx++)
+        {
+            (float pScale, float sScale) = CompactShrinkLadder[sIdx];
+            StructuredTextComposition shrunk = BuildSlashCandidate(fullSub, pScale, sScale);
+            if (measureFn(shrunk).X <= maxWidth)
+                return shrunk;
+        }
+
+        return ClampSubordinateWithEllipsis(fullSub, maxWidth, measureFn, subCandidate => BuildSlashCandidate(subCandidate, 0.84f, 0.75f));
+    }
+
     public static StructuredTextComposition? BuildClampedCompactIngredient(
         string primaryName,
         string? secondaryName,
         float maxWidth,
         Func<string, float> measureWidth,
-        bool hideDuplicates)
+        bool hideDuplicates,
+        bool secondaryFirst = false)
     {
         Func<string, float> widthFn = measureWidth ?? (static s => s.Length * 10f);
         return BuildClampedCompactComposition(
@@ -73,7 +214,8 @@ public static class PipelineC_CraftingRecipePatch
             secondaryName,
             maxWidth,
             c => new Vector2(widthFn(c.FullText), 24f),
-            hideDuplicates);
+            hideDuplicates,
+            secondaryFirst);
     }
 
     public static StructuredTextComposition? BuildClampedCompactComposition(
@@ -81,12 +223,13 @@ public static class PipelineC_CraftingRecipePatch
         string? secondaryName,
         float maxWidth,
         Func<StructuredTextComposition, Vector2> measureComposition,
-        bool hideDuplicates)
+        bool hideDuplicates,
+        bool secondaryFirst = false)
     {
         if (string.IsNullOrWhiteSpace(primaryName) || string.IsNullOrWhiteSpace(secondaryName))
             return null;
 
-        string primary = primaryName.Trim();
+        string primary = primaryName.Trim().Normalize(NormalizationForm.FormC);
         if (primary == "???")
             return null;
 
@@ -95,31 +238,57 @@ public static class PipelineC_CraftingRecipePatch
             return null;
 
         Func<StructuredTextComposition, Vector2> measureFn = measureComposition ?? (static c => new Vector2(c.FullText.Length * 10f, 24f));
-        StructuredTextComposition fullComp = StructuredTextComposition.CreateCompact(string.Empty, primary, secondary);
+        StructuredTextComposition fullComp = StructuredTextComposition.CreateCompact(string.Empty, primary, secondary, secondaryFirst);
         if (measureFn(fullComp).X <= maxWidth)
             return fullComp;
 
-        // Prefer gentle secondary downscaling, then subtle whole-row shrink, before resorting to "..." truncation.
+        // Prefer gentle subordinate downscaling, then subtle whole-row shrink, before resorting to "..." truncation.
         for (int sIdx = 0; sIdx < CompactShrinkLadder.Length; sIdx++)
         {
-            (float pScale, float sScale) = CompactShrinkLadder[sIdx];
+            (float promScale, float subScale) = CompactShrinkLadder[sIdx];
             var shrunkComp = new StructuredTextComposition(fullComp.FullText, fullComp.Spans)
             {
-                PrimaryScaleFactor = pScale,
-                SecondaryScaleFactor = sScale
+                PrimaryScaleFactor = secondaryFirst ? subScale : promScale,
+                SecondaryScaleFactor = secondaryFirst ? promScale : subScale,
+                SwapRoleProminence = secondaryFirst
             };
             if (measureFn(shrunkComp).X <= maxWidth)
                 return shrunkComp;
         }
 
+        string subFull = secondaryFirst ? primary : secondary;
+        return ClampSubordinateWithEllipsis(
+            subFull,
+            maxWidth,
+            measureFn,
+            clippedSub =>
+            {
+                StructuredTextComposition baseCand = secondaryFirst
+                    ? StructuredTextComposition.CreateCompact(string.Empty, clippedSub, secondary, secondaryFirst: true)
+                    : StructuredTextComposition.CreateCompact(string.Empty, primary, clippedSub, secondaryFirst: false);
+                return new StructuredTextComposition(baseCand.FullText, baseCand.Spans)
+                {
+                    PrimaryScaleFactor = secondaryFirst ? 0.75f : 0.84f,
+                    SecondaryScaleFactor = secondaryFirst ? 0.84f : 0.75f,
+                    SwapRoleProminence = secondaryFirst
+                };
+            });
+    }
+
+    private static StructuredTextComposition? ClampSubordinateWithEllipsis(
+        string subordinate,
+        float maxWidth,
+        Func<StructuredTextComposition, Vector2> measureFn,
+        Func<string, StructuredTextComposition> buildCandidate)
+    {
         int bestLen = 0;
         int lo = 1;
-        int hi = secondary.Length - 1;
+        int hi = subordinate.Length - 1;
         while (lo <= hi)
         {
             int mid = lo + ((hi - lo) / 2);
             // Avoid splitting UTF-16 surrogate pairs when clamping.
-            if (mid < secondary.Length && char.IsHighSurrogate(secondary[mid - 1]) && char.IsLowSurrogate(secondary[mid]))
+            if (mid < subordinate.Length && char.IsHighSurrogate(subordinate[mid - 1]) && char.IsLowSurrogate(subordinate[mid]))
             {
                 if (mid + 1 <= hi)
                     mid++;
@@ -129,19 +298,14 @@ public static class PipelineC_CraftingRecipePatch
                     break;
             }
 
-            string prefix = secondary[..mid].TrimEnd();
+            string prefix = subordinate[..mid].TrimEnd();
             if (prefix.Length == 0)
             {
                 lo = mid + 1;
                 continue;
             }
 
-            StructuredTextComposition baseCandidate = StructuredTextComposition.CreateCompact(string.Empty, primary, prefix + "...");
-            var candidate = new StructuredTextComposition(baseCandidate.FullText, baseCandidate.Spans)
-            {
-                PrimaryScaleFactor = 0.84f,
-                SecondaryScaleFactor = 0.75f
-            };
+            StructuredTextComposition candidate = buildCandidate(prefix + "...");
             if (measureFn(candidate).X <= maxWidth)
             {
                 bestLen = mid;
@@ -156,29 +320,38 @@ public static class PipelineC_CraftingRecipePatch
         if (bestLen < 1)
             return null;
 
-        string shortSec = secondary[..bestLen].TrimEnd();
-        if (shortSec.Length == 0)
-            return null;
-
-        StructuredTextComposition finalBase = StructuredTextComposition.CreateCompact(string.Empty, primary, shortSec + "...");
-        return new StructuredTextComposition(finalBase.FullText, finalBase.Spans)
-        {
-            PrimaryScaleFactor = 0.84f,
-            SecondaryScaleFactor = 0.75f
-        };
+        string shortSub = subordinate[..bestLen].TrimEnd();
+        return shortSub.Length > 0 ? buildCandidate(shortSub + "...") : null;
     }
 
     public static string? ResolveIngredientSecondary(
         string? ingredientKey,
         IItemNameResolver resolver,
         SourceId secondarySource,
-        bool fallbackToVanillaEnglish)
+        bool fallbackToVanillaEnglish,
+        ISourceCatalog? catalog = null)
     {
         if (resolver == null || string.IsNullOrWhiteSpace(ingredientKey))
             return null;
 
         string trimmed = ingredientKey.Trim();
         string? secondary = resolver.ResolveById(trimmed, secondarySource);
+        if (string.IsNullOrWhiteSpace(secondary) && catalog != null &&
+            NegativeCategoryStringKeys.TryGetValue(trimmed, out string? csKey))
+        {
+            if (catalog.TryResolveString(secondarySource, "Strings/StringsFromCSFiles", csKey, out string? catResolved) &&
+                !string.IsNullOrWhiteSpace(catResolved))
+            {
+                secondary = catResolved;
+            }
+            else if (fallbackToVanillaEnglish && !secondarySource.IsBaseOrEnglish &&
+                     catalog.TryResolveString(SourceId.VanillaEnglish, "Strings/StringsFromCSFiles", csKey, out string? enCat) &&
+                     !string.IsNullOrWhiteSpace(enCat))
+            {
+                secondary = enCat;
+            }
+        }
+
         if (string.IsNullOrWhiteSpace(secondary) && fallbackToVanillaEnglish && !secondarySource.IsBaseOrEnglish)
             secondary = resolver.ResolveById(trimmed, SourceId.VanillaEnglish);
 
@@ -212,6 +385,8 @@ public static class PipelineC_CraftingRecipePatch
                     out IBilingualFontHandle primaryHandle,
                     out IBilingualFontHandle? secondaryHandle,
                     out float secondaryScale,
+                    out IBilingualFontHandle? primarySubordinate,
+                    out float primarySubordinateScale,
                     out IBilingualFontHandle? rubyPrimary,
                     out IBilingualFontHandle? rubySecondary,
                     out SecondaryFontSizeMode rubySizeMode);
@@ -222,7 +397,9 @@ public static class PipelineC_CraftingRecipePatch
                     secondaryScale,
                     rubyPrimary,
                     rubySecondary,
-                    rubySizeMode);
+                    rubySizeMode,
+                    primarySubordinate,
+                    primarySubordinateScale);
                 if (plan != null)
                 {
                     float bottom = plan.VisualHeight > 0f ? plan.VisualHeight : plan.TotalSize.Y;
@@ -276,6 +453,8 @@ public static class PipelineC_CraftingRecipePatch
                     out IBilingualFontHandle primaryHandle,
                     out IBilingualFontHandle? secondaryHandle,
                     out float secondaryScale,
+                    out IBilingualFontHandle? primarySubordinate,
+                    out float primarySubordinateScale,
                     out IBilingualFontHandle? rubyPrimary,
                     out IBilingualFontHandle? rubySecondary,
                     out SecondaryFontSizeMode rubySizeMode);
@@ -286,7 +465,9 @@ public static class PipelineC_CraftingRecipePatch
                     secondaryScale,
                     rubyPrimary,
                     rubySecondary,
-                    rubySizeMode);
+                    rubySizeMode,
+                    primarySubordinate,
+                    primarySubordinateScale);
                 if (plan != null)
                 {
                     float h = useVisualHeight && plan.VisualHeight > 0f ? plan.VisualHeight : plan.TotalSize.Y;
@@ -342,7 +523,8 @@ public static class PipelineC_CraftingRecipePatch
                         continue;
 
                     StructuredTextComposition? comp = null;
-                    string? secondary = ResolveIngredientSecondary(pair.Key, _resolver, secondarySource, cfg.FallbackToVanillaEnglish);
+                    bool isNegativeCategory = IsNegativeCategoryKey(pair.Key);
+                    string? secondary = ResolveIngredientSecondary(pair.Key, _resolver, secondarySource, cfg.FallbackToVanillaEnglish, _catalog);
                     if (!string.IsNullOrWhiteSpace(secondary))
                     {
                         int fontMode = (int)cfg.SecondaryFontSize;
@@ -350,18 +532,29 @@ public static class PipelineC_CraftingRecipePatch
                             primaryDisplay,
                             secondary,
                             (int)MathF.Round(maxIngredientWidth),
+                            cfg.SecondaryFirst,
+                            isNegativeCategory,
                             cfg.HideDuplicateNames,
                             fontMode,
                             fontGeneration);
 
                         if (!IngredientCache.TryGetValue(memoKey, out comp))
                         {
-                            comp = BuildClampedCompactComposition(
-                                primaryDisplay,
-                                secondary,
-                                maxIngredientWidth,
-                                c => MeasureCompositionSize(Game1.smallFont, c, 10f),
-                                cfg.HideDuplicateNames);
+                            comp = isNegativeCategory
+                                ? BuildNegativeCategoryIngredientComposition(
+                                    primaryDisplay,
+                                    secondary,
+                                    maxIngredientWidth,
+                                    c => MeasureCompositionSize(Game1.smallFont, c, 10f),
+                                    cfg.HideDuplicateNames,
+                                    cfg.SecondaryFirst)
+                                : BuildClampedCompactComposition(
+                                    primaryDisplay,
+                                    secondary,
+                                    maxIngredientWidth,
+                                    c => MeasureCompositionSize(Game1.smallFont, c, 10f),
+                                    cfg.HideDuplicateNames,
+                                    cfg.SecondaryFirst);
 
                             if (IngredientCache.Count >= MaxMemoEntries)
                                 IngredientCache.Clear();

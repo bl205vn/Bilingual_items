@@ -628,4 +628,47 @@ public sealed class RunPlannerAndScopeTests
         Assert.Equal(1.00f, BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.MatchPrimary, smallPrim, secSmall, isDialogue: true, allowTtfOpticalMatch: true), precision: 2);
         Assert.Equal(0.784f, BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Large, smallPrim, secDialogue, isDialogue: true, allowTtfOpticalMatch: true), precision: 2); // 18 * 1.22 / 28 ≈ 0.784
     }
+
+    [Fact]
+    public void Planner_SwapRoleProminence_KeepsLanguageHandlesAnchoredWhileSwappingProminentAndSubordinateScale()
+    {
+        BilingualRunPlanner.ClearCache();
+        BilingualStringTracker.Clear();
+
+        var primaryDlg = new MockFontHandle("ViDlg", 44, 12f, "A Củ cải(Bất kỳ)", new FontOpticalMetrics(4f, 32f));
+        var primarySmall = new MockFontHandle("ViSmall", 24, 8f, "Củ cải()", new FontOpticalMetrics(2f, 18f));
+        var secondaryDlg = new MockFontHandle("EnDlg", 36, 10f, "Parsnip", new FontOpticalMetrics(4f, 28f));
+
+        // Swapped two-line: Line 1 = Secondary (Prominent, MatchPrimary ~ 32/28? wait: VH 28 vs 32 -> 1.14),
+        // Line 2 = Primary (Subordinate, uses ViSmall at Small tier, keeping Vietnamese font handle!).
+        StructuredTextComposition twoLine = StructuredTextComposition.CreateTwoLine("Parsnip", FontRole.Secondary, "Củ cải", FontRole.Primary);
+        Assert.True(twoLine.SwapRoleProminence);
+        Assert.Equal(FontRole.Secondary, twoLine.GetRoleAt(0));
+        Assert.False(twoLine.GetSpanAt(0).IsSubordinate);
+        Assert.Equal(FontRole.Primary, twoLine.GetRoleAt("Parsnip\n".Length));
+        Assert.True(twoLine.GetSpanAt("Parsnip\n".Length).IsSubordinate);
+
+        TextRunPlan? plan = BilingualRunPlanner.PlanComposition(
+            twoLine,
+            primaryDlg,
+            secondaryDlg,
+            secondaryScale: 1.14f,
+            primarySubordinateHandle: primarySmall,
+            primarySubordinateScale: 1.0f);
+
+        Assert.NotNull(plan);
+        Assert.Equal(2, plan!.Runs.Count);
+        Assert.Same(secondaryDlg, plan.Runs[0].Handle);
+        Assert.Equal(1.14f, plan.Runs[0].ScaleMultiplier, precision: 2);
+        Assert.Same(primarySmall, plan.Runs[1].Handle);
+        Assert.Equal(1.0f, plan.Runs[1].ScaleMultiplier, precision: 2);
+
+        // Prose span (IsSubordinate = false) keeps primaryDlg at 1.0f even when SwapRoleProminence = true!
+        StructuredTextComposition compact = StructuredTextComposition.CreateCompact("Need: ", "Củ cải", "Parsnip", secondaryFirst: true);
+        Assert.Equal("Need: Parsnip (Củ cải)", compact.FullText);
+        Assert.True(compact.SwapRoleProminence);
+        Assert.Equal((FontRole.Primary, false), compact.GetSpanAt(0));
+        Assert.Equal((FontRole.Secondary, false), compact.GetSpanAt("Need: ".Length));
+        Assert.Equal((FontRole.Primary, true), compact.GetSpanAt("Need: Parsnip ".Length));
+    }
 }
