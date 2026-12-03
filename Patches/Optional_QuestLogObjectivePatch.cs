@@ -756,7 +756,8 @@ public static class Optional_QuestLogObjectivePatch
         return new StructuredTextComposition(sb.ToString(), spans)
         {
             AtomicPhraseRanges = atomicRanges.Count > 0 ? atomicRanges : null,
-            SwapRoleProminence = secondaryFirst
+            SwapRoleProminence = secondaryFirst,
+            IsInlineSubordinate = true
         };
     }
 
@@ -863,7 +864,10 @@ public static class Optional_QuestLogObjectivePatch
             InterLinePadOverride = composition.InterLinePadOverride,
             PrimaryScaleFactor = composition.PrimaryScaleFactor,
             SecondaryScaleFactor = composition.SecondaryScaleFactor,
-            SwapRoleProminence = composition.SwapRoleProminence
+            SwapRoleProminence = composition.SwapRoleProminence,
+            UseTightOpticalStack = composition.UseTightOpticalStack,
+            IsInlineSubordinate = composition.IsInlineSubordinate,
+            MaxSubordinateScaleMultiplier = composition.MaxSubordinateScaleMultiplier
         };
     }
 

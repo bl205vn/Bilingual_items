@@ -8,6 +8,7 @@ using Xunit;
 
 namespace BilingualItems.Tests.PublicApi;
 
+[Collection(BilingualStaticStateCollection.Name)]
 public sealed class BilingualDiagnosticsApiTests
 {
     private sealed class StubHandle : IBilingualFontHandle
@@ -117,6 +118,11 @@ public sealed class BilingualDiagnosticsApiTests
             Assert.True(cfg.SecondaryFirst);
         }
         Assert.False(cfg.SecondaryFirst);
+
+        using (IDisposable noOpEx = apiNoHook.PushDiagnosticConfigOverrideEx(true, "Small", "pack:ELL.StardewValleyTHAI:th"))
+        {
+            Assert.NotNull(noOpEx);
+        }
     }
 
     private sealed class ActionDisposable : IDisposable

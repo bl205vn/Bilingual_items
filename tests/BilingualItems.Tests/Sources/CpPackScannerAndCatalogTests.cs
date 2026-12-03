@@ -198,4 +198,62 @@ public sealed class CpPackScannerAndCatalogTests
             Directory.Delete(tempPack, recursive: true);
         }
     }
+
+    [Fact]
+    public void CustomLanguagePack_DataSheetsAndBareLocaleCode_ResolveCleanly()
+    {
+        string tempPack = Path.Combine(Path.GetTempPath(), "BilingualItems_CustomSheets_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempPack);
+        try
+        {
+            File.WriteAllText(Path.Combine(tempPack, "manifest.json"), @"{
+              ""Name"": ""Mock Thai Pack"",
+              ""UniqueID"": ""Test.MockThai"",
+              ""Version"": ""1.0.0""
+            }");
+            File.WriteAllText(Path.Combine(tempPack, "content.json"), @"{
+              ""Format"": ""2.0.0"",
+              ""Changes"": [
+                {
+                  ""Action"": ""EditData"",
+                  ""Target"": ""Data/AdditionalLanguages"",
+                  ""Entries"": {
+                    ""Test.MockThai"": {
+                      ""ID"": ""Test.MockThai"",
+                      ""LanguageCode"": ""th"",
+                      ""UseLatinFont"": false
+                    }
+                  }
+                },
+                {
+                  ""Action"": ""EditData"",
+                  ""Target"": ""Data/BigCraftables"",
+                  ""Entries"": {
+                    ""Scarecrow"": { ""DisplayName"": ""หุ่นไล่กา"" }
+                  },
+                  ""When"": { ""Language"": ""th"" }
+                },
+                {
+                  ""Action"": ""EditData"",
+                  ""Target"": ""Data/Weapons"",
+                  ""Entries"": {
+                    ""4"": { ""DisplayName"": ""ดาบกาแล็กซี"" }
+                  },
+                  ""When"": { ""Language"": ""th"" }
+                }
+              ]
+            }");
+
+            using var catalog = new SourceCatalog(null, string.Empty);
+            catalog.ScanPacks(new[] { tempPack });
+
+            SourceId bareTh = SourceId.Parse("th");
+            Assert.Equal("หุ่นไล่กา", catalog.GetPatchedDisplayName(bareTh, "Data/BigCraftables", "Scarecrow"));
+            Assert.Equal("ดาบกาแล็กซี", catalog.GetPatchedDisplayName(bareTh, "Data/Weapons", "4"));
+        }
+        finally
+        {
+            Directory.Delete(tempPack, recursive: true);
+        }
+    }
 }

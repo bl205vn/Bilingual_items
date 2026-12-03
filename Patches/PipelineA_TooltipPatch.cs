@@ -22,7 +22,7 @@ public static class PipelineA_TooltipPatch
 {
     private static readonly Regex CountSuffixRegex = new(@"(\s+x\d+)$", RegexOptions.Compiled);
     private const int MaxBarterMemoEntries = 256;
-    public const float SoftTooltipOuterTargetWidth = 420f;
+    public const float SoftTooltipOuterTargetWidth = 480f;
 
     private readonly record struct BarterMemoKey(
         string ItemId,
@@ -356,7 +356,10 @@ public static class PipelineA_TooltipPatch
                 {
                     new(0, prefix.Length + normPrimary.Length + 1, FontRole.Primary),
                     new(sStart, normSecondary.Length + 2, FontRole.Secondary, IsSubordinate: true)
-                });
+                })
+            {
+                IsInlineSubordinate = true
+            };
         }
 
         if (string.IsNullOrWhiteSpace(suffix))
@@ -391,7 +394,8 @@ public static class PipelineA_TooltipPatch
 
         return new StructuredTextComposition(fullInline, spansInline)
         {
-            SwapRoleProminence = true
+            SwapRoleProminence = true,
+            IsInlineSubordinate = true
         };
     }
 

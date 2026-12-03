@@ -10,6 +10,10 @@ namespace BilingualItems.Core.Fonts;
 public sealed class XnbSpriteFontHandle : IBilingualFontHandle
 {
     private const string ReferenceSamples = "AHMT0EgpyÁệあ한ก";
+    private const string CapSamples = "AHMT0E";
+    private const string LowercaseSamples = "acemnosux";
+    private const string ThaiBodySamples = "กขคงจชซดตทนบปผพฟมยรลวสอ";
+    private const string CjkSamples = "あかさたなはまやらわ한글漢語";
     private readonly HashSet<char> _chars;
 
     public SpriteFont Font { get; }
@@ -54,15 +58,16 @@ public sealed class XnbSpriteFontHandle : IBilingualFontHandle
         try
         {
             Dictionary<char, SpriteFont.Glyph> glyphs = font.GetGlyphs();
+            bool canReadAlpha = CanReadRgbaTexture(font.Texture);
             var tops = new List<float>();
             var bottoms = new List<float>();
 
             foreach (char ch in ReferenceSamples)
             {
-                if (glyphs.TryGetValue(ch, out SpriteFont.Glyph g) && g.BoundsInTexture.Height > 0)
+                if (TryGetGlyphBounds(font, glyphs, ch, canReadAlpha, out float top, out float bottom))
                 {
-                    tops.Add(MathF.Max(0f, g.Cropping.Y));
-                    bottoms.Add(MathF.Min(font.LineSpacing, g.Cropping.Y + g.BoundsInTexture.Height));
+                    tops.Add(top);
+                    bottoms.Add(bottom);
                 }
             }
 
@@ -72,11 +77,139 @@ public sealed class XnbSpriteFontHandle : IBilingualFontHandle
                 bottoms.Sort();
                 float capTop = tops[tops.Count / 4];
                 float inkBottom = MathF.Max(capTop + 1f, bottoms[(bottoms.Count * 3) / 4]);
-                return new FontOpticalMetrics(capTop, inkBottom);
+                float bodyHeight = ComputeOpticalBodyHeight(font, glyphs, canReadAlpha, inkBottom - capTop);
+                return new FontOpticalMetrics(capTop, inkBottom, bodyHeight);
             }
         }
         catch { /* fallback cleanly if headless mock SpriteFont lacks glyphs */ }
 
         return FontOpticalMetrics.Fallback(font.LineSpacing);
+    }
+
+    private static bool CanReadRgbaTexture(Texture2D? texture)
+    {
+        try
+        {
+            return texture != null && !texture.IsDisposed && texture.Format == SurfaceFormat.Color;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool TryGetGlyphBounds(
+        SpriteFont font,
+        Dictionary<char, SpriteFont.Glyph> glyphs,
+        char ch,
+        bool canReadAlpha,
+        out float top,
+        out float bottom)
+    {
+        top = 0f;
+        bottom = 0f;
+        if (!glyphs.TryGetValue(ch, out SpriteFont.Glyph g) || g.BoundsInTexture.Height <= 0 || g.BoundsInTexture.Width <= 0)
+            return false;
+
+        int minRelY = 0;
+        int maxRelY = g.BoundsInTexture.Height - 1;
+        if (canReadAlpha && TryFindAlphaVerticalSpan(font.Texture, g.BoundsInTexture, out int alphaTop, out int alphaBottom))
+        {
+            minRelY = alphaTop;
+            maxRelY = alphaBottom;
+        }
+
+        top = MathF.Max(0f, g.Cropping.Y + minRelY);
+        bottom = MathF.Min(font.LineSpacing, g.Cropping.Y + maxRelY + 1);
+        return bottom > top;
+    }
+
+    private static bool TryFindAlphaVerticalSpan(Texture2D texture, Rectangle rect, out int minRelY, out int maxRelY)
+    {
+        minRelY = 0;
+        maxRelY = rect.Height - 1;
+        if (rect.Width <= 0 || rect.Height <= 0 || rect.Width * rect.Height > 4096)
+            return false;
+
+        try
+        {
+            var pixels = new Color[rect.Width * rect.Height];
+            texture.GetData(0, rect, pixels, 0, pixels.Length);
+
+            int firstRow = int.MaxValue;
+            int lastRow = int.MinValue;
+            for (int y = 0; y < rect.Height; y++)
+            {
+                int rowOffset = y * rect.Width;
+                for (int x = 0; x < rect.Width; x++)
+                {
+                    if (pixels[rowOffset + x].A > 20)
+                    {
+                        if (y < firstRow) firstRow = y;
+                        if (y > lastRow) lastRow = y;
+                        break;
+                    }
+                }
+            }
+
+            if (firstRow <= lastRow)
+            {
+                minRelY = firstRow;
+                maxRelY = lastRow;
+                return true;
+            }
+        }
+        catch
+        {
+            // Fall back to glyph rect bounds if GPU texture readback is disallowed.
+        }
+        return false;
+    }
+
+    private static float ComputeOpticalBodyHeight(
+        SpriteFont font,
+        Dictionary<char, SpriteFont.Glyph> glyphs,
+        bool canReadAlpha,
+        float fallbackVisualHeight)
+    {
+        float capH = MeasureMedianHeight(font, glyphs, CapSamples, canReadAlpha);
+        float lowerH = MeasureMedianHeight(font, glyphs, LowercaseSamples, canReadAlpha);
+        float thaiH = MeasureMedianHeight(font, glyphs, ThaiBodySamples, canReadAlpha);
+        float cjkH = MeasureMedianHeight(font, glyphs, CjkSamples, canReadAlpha);
+
+        if (capH > 0f && lowerH > 0f)
+            return MathF.Max(1f, (capH * 0.52f) + (lowerH * 0.48f));
+
+        if (capH > 0f && thaiH > 0f)
+            return MathF.Max(1f, (capH * 0.52f) + (MathF.Min(thaiH, capH * 0.82f) * 0.48f));
+
+        if (capH > 0f)
+            return MathF.Max(1f, capH * 0.84f);
+
+        if (thaiH > 0f)
+            return MathF.Max(1f, thaiH * 0.84f);
+
+        if (cjkH > 0f)
+            return MathF.Max(1f, cjkH * 0.78f);
+
+        return MathF.Max(1f, fallbackVisualHeight);
+    }
+
+    private static float MeasureMedianHeight(
+        SpriteFont font,
+        Dictionary<char, SpriteFont.Glyph> glyphs,
+        string samples,
+        bool canReadAlpha)
+    {
+        var heights = new List<float>(samples.Length);
+        foreach (char ch in samples)
+        {
+            if (TryGetGlyphBounds(font, glyphs, ch, canReadAlpha, out float top, out float bottom))
+                heights.Add(bottom - top);
+        }
+        if (heights.Count == 0)
+            return 0f;
+        heights.Sort();
+        return heights[heights.Count / 2];
     }
 }

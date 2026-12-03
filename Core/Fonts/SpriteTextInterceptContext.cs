@@ -36,6 +36,61 @@ public static class SpriteTextInterceptContext
     public static Color ResolveSpriteFontColor(Color? color, float alpha) =>
         (color ?? new Color(86, 22, 12)) * alpha;
 
+    public static Color ResolveSpriteTextShadowColor(Color? color, float alpha)
+    {
+        if (color == null || (color.Value.R + color.Value.G + color.Value.B) < 380)
+        {
+            Color baseShadow = new(206, 156, 95);
+            try
+            {
+                if (StardewValley.Game1.textShadowColor != default)
+                    baseShadow = StardewValley.Game1.textShadowColor;
+            }
+            catch { /* Headless unit test fallback */ }
+            return baseShadow * alpha;
+        }
+        return Color.Black * (0.30f * alpha);
+    }
+
+    public static void DrawSpriteFontWithSpriteTextStyle(
+        SpriteBatch b,
+        SpriteFont font,
+        string text,
+        Vector2 position,
+        Color? rawColor,
+        float alpha,
+        float scale,
+        float layerDepth)
+    {
+        if (b == null || font == null || string.IsNullOrEmpty(text))
+            return;
+
+        Color inkColor = ResolveSpriteFontColor(rawColor, alpha);
+        Color shadowColor = ResolveSpriteTextShadowColor(rawColor, alpha);
+        Vector2 scaleVec = new(scale, scale);
+        float shadowDepth = layerDepth > 0.001f ? layerDepth - 0.0002f : layerDepth;
+        float boldDepth = layerDepth > 0.001f ? layerDepth - 0.0001f : layerDepth;
+
+        float shadowStep = MathF.Max(1.5f, 2f * scale);
+        DrawSinglePass(b, font, text, position + new Vector2(shadowStep, shadowStep), shadowColor, scaleVec, shadowDepth);
+        DrawSinglePass(b, font, text, position + new Vector2(0f, shadowStep), shadowColor, scaleVec, shadowDepth);
+        DrawSinglePass(b, font, text, position + new Vector2(MathF.Max(1f, 1f * scale), 0f), inkColor * 0.55f, scaleVec, boldDepth);
+        DrawSinglePass(b, font, text, position, inkColor, scaleVec, layerDepth);
+    }
+
+    private static void DrawSinglePass(
+        SpriteBatch b,
+        SpriteFont font,
+        string text,
+        Vector2 pos,
+        Color color,
+        Vector2 scaleVec,
+        float layerDepth)
+    {
+        if (!BilingualFontRenderer.TryDrawString(b, font, text, pos, color, 0f, Vector2.Zero, scaleVec, SpriteEffects.None, layerDepth))
+            b.DrawString(font, text, pos, color, 0f, Vector2.Zero, scaleVec, SpriteEffects.None, layerDepth);
+    }
+
     public static IDisposable BeginScope(IReadOnlyList<InterceptEntry> entries)
     {
         List<InterceptEntry>? prev = _activeEntries;

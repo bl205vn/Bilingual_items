@@ -8,6 +8,9 @@ public sealed class IpcSuiteRequest
     public string? AutoLoadSave { get; set; }
     public float[]? UiScales { get; set; }
     public bool[]? SecondaryFirstModes { get; set; }
+    public string[]? SecondaryFontSizes { get; set; }
+    public string[]? SecondaryLanguages { get; set; }
+    public string[]? PrimaryLocales { get; set; }
     public bool? CaptureUiLayer { get; set; }
     public bool? CaptureCompositedLayer { get; set; }
     public int? SettleFrames { get; set; }

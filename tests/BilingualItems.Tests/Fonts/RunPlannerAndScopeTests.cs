@@ -1,10 +1,12 @@
 using BilingualItems.Core.Fonts;
+using BilingualItems.Patches;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Xunit;
 
 namespace BilingualItems.Tests.Fonts;
 
+[Collection(BilingualStaticStateCollection.Name)]
 public sealed class RunPlannerAndScopeTests
 {
     private sealed class MockFontHandle : IBilingualFontHandle
@@ -667,8 +669,134 @@ public sealed class RunPlannerAndScopeTests
         StructuredTextComposition compact = StructuredTextComposition.CreateCompact("Need: ", "Củ cải", "Parsnip", secondaryFirst: true);
         Assert.Equal("Need: Parsnip (Củ cải)", compact.FullText);
         Assert.True(compact.SwapRoleProminence);
+        Assert.True(compact.IsInlineSubordinate);
         Assert.Equal((FontRole.Primary, false), compact.GetSpanAt(0));
         Assert.Equal((FontRole.Secondary, false), compact.GetSpanAt("Need: ".Length));
         Assert.Equal((FontRole.Primary, true), compact.GetSpanAt("Need: Parsnip ".Length));
+    }
+
+    [Fact]
+    public void Renderer_OpticalBodyHeight_NormalizesSmallFontAndCrossScriptHeights()
+    {
+        // Simulate Viethoa SmallFont (VisualHeight=20 due to Á..g, true body=12.9) vs Vanilla SmallFont (body=15.5)
+        var viSmall = new MockFontHandle("ViSmall", 26, 8f, "Gỗ", new FontOpticalMetrics(2f, 22f, 12.9f));
+        var enSmall = new MockFontHandle("EnSmall", 28, 9f, "(Wood)", new FontOpticalMetrics(3f, 19f, 15.5f));
+
+        // On SmallFont surfaces, MatchPrimary/Large normalizes English down (~0.83x) so (Wood) doesn't tower over Gỗ!
+        float matchScale = BilingualFontRenderer.ResolveSmallSurfaceOpticalScale(SecondaryFontSizeMode.MatchPrimary, viSmall, enSmall);
+        float largeScale = BilingualFontRenderer.ResolveSmallSurfaceOpticalScale(SecondaryFontSizeMode.Large, viSmall, enSmall);
+        float smallScale = BilingualFontRenderer.ResolveSmallSurfaceOpticalScale(SecondaryFontSizeMode.Small, viSmall, enSmall);
+
+        Assert.Equal(12.9f / 15.5f, matchScale, precision: 2);
+        Assert.Equal(matchScale, largeScale, precision: 3);
+        Assert.True(smallScale < matchScale);
+
+        // Simulate DialogueFont: Viethoa (VisualHeight=33 due to Á..g, true body=21.0) vs Vanilla (VisualHeight=26, true body=20.5)
+        var viDlg = new MockFontHandle("ViDlg", 43, 11f, "Củ cải", new FontOpticalMetrics(9f, 42f, 21.0f));
+        var enDlg = new MockFontHandle("EnDlg", 44, 11f, "Parsnip", new FontOpticalMetrics(4f, 30f, 20.5f));
+
+        // MatchPrimary stays 1.0f instead of falsely inflating English by 33/26 = 1.27x!
+        Assert.Equal(1.0f, BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.MatchPrimary, viDlg, enDlg, isDialogue: true), precision: 3);
+    }
+
+    [Fact]
+    public void Renderer_HudSmallSurfaceAndInlineSubordinate_NoSizeInversion()
+    {
+        var smallPrimary = new MockFontHandle("ViSmall", 28, 8f, "Củ cải vàng", new FontOpticalMetrics(2f, 22f, 12.9f));
+        var dlgFallback = new MockFontHandle("JaDlg", 44, 14f, "パースニップ", new FontOpticalMetrics(4f, 34f, 25.0f));
+
+        // Even if falling back to DialogueFont on a SmallFont surface (e.g. HUDMessage),
+        // MatchPrimary must scale down to match SmallFont's 12.9px body height (~0.516x), NOT clamp at 0.72f!
+        float matchScale = BilingualFontRenderer.ResolveSmallSurfaceOpticalScale(
+            SecondaryFontSizeMode.MatchPrimary, smallPrimary, dlgFallback, allowLarge: true);
+        Assert.Equal(12.9f / 25.0f, matchScale, precision: 2);
+
+        float largeScale = BilingualFontRenderer.ResolveSmallSurfaceOpticalScale(
+            SecondaryFontSizeMode.Large, smallPrimary, smallPrimary, allowLarge: true);
+        Assert.Equal(1.18f, largeScale, precision: 2);
+
+        // Shrunk compact crafting ingredient must preserve IsInlineSubordinate = true!
+        StructuredTextComposition? shrunk = PipelineC_CraftingRecipePatch.BuildClampedCompactComposition(
+            "Iridium Ore",
+            "Quặng Iridium",
+            maxWidth: 180f,
+            c => new Microsoft.Xna.Framework.Vector2(c.FullText.Length * 9f * c.PrimaryScaleFactor, 24f),
+            hideDuplicates: true,
+            secondaryFirst: false);
+        Assert.NotNull(shrunk);
+        Assert.True(shrunk!.IsInlineSubordinate);
+    }
+
+    [Fact]
+    public void Planner_And_OpticalScale_ThaiItemNamesPairedWithVietnameseAndEnglish_PreserveHierarchyAndBounds()
+    {
+        BilingualRunPlanner.ClearCache();
+        BilingualStringTracker.Clear();
+
+        const string thaiChars = "กขคงจชซดตทนบปผพฟมยรลวสอหไทแเโใ\u0E31\u0E32\u0E33\u0E34\u0E35\u0E36\u0E37\u0E38\u0E39\u0E47\u0E48\u0E49\u0E4A\u0E4B\u0E4C ";
+        const string viChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝàáâãèéêìíòóôõùúýĂăĐđĨĩŨũƠơƯưẠạẢảẤấẦầẨẩẪẫẬậẮắẰằẲẳẴẵẶặẸẹẺẻẼẽẾếỀềỂểỄễỆệỈỉỊịỌọỎỏỐốỒồỔổỖỗỘộỚớỜờỞởỠỡỢợỤụỦủỨứỪừỬửỮữỰựỲỳỴỵỶỷỸỹ -()";
+
+        var thDlg = new MockFontHandle("ThaiDlg", 48, 11f, thaiChars + "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz ()", new FontOpticalMetrics(13f, 38f, 20.4f));
+        var viDlg = new MockFontHandle("ViDlg", 43, 11f, viChars, new FontOpticalMetrics(9f, 42f, 21.0f));
+        var viSmall = new MockFontHandle("ViSmall", 26, 8f, viChars, new FontOpticalMetrics(2f, 22f, 12.9f));
+        var enDlg = new MockFontHandle("EnDlg", 44, 11f, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz ()", new FontOpticalMetrics(4f, 30f, 20.5f));
+        var enSmall = new MockFontHandle("EnSmall", 28, 9f, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz ()", new FontOpticalMetrics(3f, 19f, 15.5f));
+
+        // 1. Thai primary + Vietnamese/English secondary optical hierarchy on Dialogue & Small surfaces
+        float dlgThViSmall = BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Small, thDlg, viDlg, isDialogue: true);
+        float dlgThViMatch = BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.MatchPrimary, thDlg, viDlg, isDialogue: true);
+        float dlgThViLarge = BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Large, thDlg, viDlg, isDialogue: true);
+        Assert.True(dlgThViSmall < dlgThViMatch && dlgThViMatch < dlgThViLarge);
+        Assert.Equal(1.0f, dlgThViMatch, precision: 2);
+
+        float smViThSmall = BilingualFontRenderer.ResolveSmallSurfaceOpticalScale(SecondaryFontSizeMode.Small, viSmall, thDlg, allowLarge: true);
+        float smViThMatch = BilingualFontRenderer.ResolveSmallSurfaceOpticalScale(SecondaryFontSizeMode.MatchPrimary, viSmall, thDlg, allowLarge: true);
+        float smViThLarge = BilingualFontRenderer.ResolveSmallSurfaceOpticalScale(SecondaryFontSizeMode.Large, viSmall, thDlg, allowLarge: true);
+        Assert.True(smViThSmall < smViThMatch && smViThMatch < smViThLarge);
+        Assert.Equal(12.9f / 20.4f, smViThMatch, precision: 2);
+
+        // 2. PlanComposition with Thai primary ("กุ้งมังกร", "น้ำผึ้งป่า") + Vietnamese/English secondary:
+        // verify zero '?' glyph fallback, non-overlapping line offsets, and bottom breathing/visual bounds.
+        var thPrimViSec = StructuredTextComposition.CreateTwoLine("กุ้งมังกร", FontRole.Primary, "Tôm hùm", FontRole.Secondary);
+        TextRunPlan? plan1 = BilingualRunPlanner.PlanComposition(thPrimViSec, thDlg, viDlg, dlgThViMatch);
+        Assert.NotNull(plan1);
+        Assert.Equal(2, plan1!.Runs.Count);
+        Assert.Same(thDlg, plan1.Runs[0].Handle);
+        Assert.Same(viDlg, plan1.Runs[1].Handle);
+        Assert.DoesNotContain(plan1.Runs, r => r.Text.Contains('?'));
+        Assert.True(plan1.Runs[1].Offset.Y >= thDlg.OpticalMetrics.InkBottom);
+        Assert.True(plan1.TotalSize.Y >= plan1.VisualHeight);
+
+        // 3. Vietnamese primary + Thai secondary (both normal and SecondaryFirst swapped prominence)
+        float dlgViThMatch = BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.MatchPrimary, viDlg, thDlg, isDialogue: true);
+        var viPrimThSec = StructuredTextComposition.CreateTwoLine("Mật ong rừng", FontRole.Primary, "น้ำผึ้งป่า", FontRole.Secondary);
+        TextRunPlan? plan2 = BilingualRunPlanner.PlanComposition(viPrimThSec, viDlg, thDlg, dlgViThMatch);
+        Assert.NotNull(plan2);
+        Assert.Same(viDlg, plan2!.Runs[0].Handle);
+        Assert.Same(thDlg, plan2.Runs[1].Handle);
+        Assert.Equal("น้ำผึ้งป่า", plan2.Runs[1].Text);
+        Assert.True(plan2.TotalSize.Y >= plan2.VisualHeight);
+
+        // 4. Bounded container clipping margin check (e.g. CarpenterMenu 68px row height with Thai+English compact stack)
+        var carpenterStack = StructuredTextComposition.CreateTwoLine("พาร์สนิป", FontRole.Secondary, "Parsnip", FontRole.Primary);
+        var bounded = new StructuredTextComposition(carpenterStack.FullText, carpenterStack.Spans)
+        {
+            PrimaryScaleFactor = 0.78f,
+            SecondaryScaleFactor = 0.78f,
+            InterLinePadOverride = 2f,
+            UseTightOpticalStack = true,
+            DrawOffsetY = -8f,
+            ShadowReserveY = 3f
+        };
+        TextRunPlan? boundedPlan = BilingualRunPlanner.PlanComposition(
+            bounded,
+            enSmall,
+            thDlg,
+            smViThMatch,
+            primarySubordinateHandle: enSmall,
+            primarySubordinateScale: 0.75f);
+        Assert.NotNull(boundedPlan);
+        Assert.True(boundedPlan!.ShiftedVisualBottom - boundedPlan.ShiftedVisualTop <= 68f,
+            $"Expected stacked Thai/English row height <= 68px, got {boundedPlan.ShiftedVisualBottom - boundedPlan.ShiftedVisualTop:F2}");
     }
 }

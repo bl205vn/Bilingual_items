@@ -7,6 +7,7 @@ using Xunit;
 
 namespace BilingualItems.Tests.Patches;
 
+[Collection(BilingualStaticStateCollection.Name)]
 public sealed class PipelineATests
 {
     [Fact]

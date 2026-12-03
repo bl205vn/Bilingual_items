@@ -5,6 +5,7 @@ using BilingualItems.DebugHarness.Input;
 using BilingualItems.DebugHarness.Telemetry;
 using StardewModdingAPI;
 using StardewValley;
+using StardewValley.GameData;
 
 namespace BilingualItems.DebugHarness.Scenarios;
 
@@ -15,6 +16,9 @@ public sealed class ScenarioRunOptions
     public List<ISurfaceScenario> Scenarios { get; set; } = new();
     public float[] UiScales { get; set; } = Array.Empty<float>();
     public bool?[] SecondaryFirstModes { get; set; } = new bool?[] { null };
+    public string?[] SecondaryFontSizes { get; set; } = new string?[] { null };
+    public string?[] SecondaryLanguages { get; set; } = new string?[] { null };
+    public string?[] PrimaryLocales { get; set; } = new string?[] { null };
     public bool CaptureComposited { get; set; } = true;
     public bool CaptureUi { get; set; } = true;
     public int SettleFrames { get; set; } = 4;
@@ -30,6 +34,7 @@ public sealed class ScenarioRunner
     private enum RunnerPhase
     {
         Idle,
+        SettleLocaleSwitch,
         OpenScenario,
         SettleOpen,
         ApplyHover,
@@ -48,10 +53,25 @@ public sealed class ScenarioRunner
     private RunnerPhase _phase = RunnerPhase.Idle;
     private ScenarioRunOptions? _options;
     private RunSummary? _summary;
-    private Queue<(ISurfaceScenario Scenario, float Scale, bool? SecondaryFirstMode)> _queue = new();
-    private (ISurfaceScenario Scenario, float Scale, bool? SecondaryFirstMode) _currentWork;
+    private Queue<ScenarioWorkItem> _queue = new();
+    private ScenarioWorkItem _currentWork;
     private bool? _activeSecondaryFirstMode;
+    private string? _activeSecondaryFontSize;
+    private string? _activeSecondaryLanguage;
+    private bool _hasActiveConfigOverride;
+    private string? _activePrimaryLocale;
+    private LocalizedContentManager.LanguageCode _originalLangCode;
+    private ModLanguage? _originalModLanguage;
+    private bool _hasSavedOriginalLocale;
     private IDisposable? _activeConfigOverride;
+
+    private readonly record struct ScenarioWorkItem(
+        ISurfaceScenario Scenario,
+        float Scale,
+        bool? SecondaryFirstMode,
+        string? SecondaryFontSize,
+        string? SecondaryLanguage,
+        string? PrimaryLocale);
     private ScenarioContext? _currentContext;
     private TelemetryCollector? _currentTelemetry;
     private ScenarioRunResult? _currentResult;
@@ -88,6 +108,14 @@ public sealed class ScenarioRunner
         _options = options;
         _originalUiScale = Game1.options.desiredUIScale;
         _originalPauseOutOfFocus = Game1.options.pauseWhenOutOfFocus;
+        _originalLangCode = LocalizedContentManager.CurrentLanguageCode;
+        _originalModLanguage = LocalizedContentManager.CurrentModLanguage;
+        _hasSavedOriginalLocale = true;
+        _activePrimaryLocale = null;
+        _activeSecondaryFirstMode = null;
+        _activeSecondaryFontSize = null;
+        _activeSecondaryLanguage = null;
+        _hasActiveConfigOverride = false;
         Game1.options.pauseWhenOutOfFocus = false;
         _logStartOffset = SmapiLogScanner.CaptureOffset();
         Directory.CreateDirectory(options.OutputDirectory);
@@ -96,14 +124,32 @@ public sealed class ScenarioRunner
         bool?[] sfModes = options.SecondaryFirstModes is { Length: > 0 }
             ? options.SecondaryFirstModes
             : new bool?[] { null };
+        string?[] fontSizes = options.SecondaryFontSizes is { Length: > 0 }
+            ? options.SecondaryFontSizes
+            : new string?[] { null };
+        string?[] secLangs = options.SecondaryLanguages is { Length: > 0 }
+            ? options.SecondaryLanguages
+            : new string?[] { null };
+        string?[] primLocales = options.PrimaryLocales is { Length: > 0 }
+            ? options.PrimaryLocales
+            : new string?[] { null };
 
-        _queue = new Queue<(ISurfaceScenario, float, bool?)>();
-        foreach (bool? sfMode in sfModes)
+        _queue = new Queue<ScenarioWorkItem>();
+        foreach (string? primLocale in primLocales)
         {
-            foreach (float scale in scales)
+            foreach (string? secLang in secLangs)
             {
-                foreach (ISurfaceScenario s in options.Scenarios)
-                    _queue.Enqueue((s, scale, sfMode));
+                foreach (string? fontSize in fontSizes)
+                {
+                    foreach (bool? sfMode in sfModes)
+                    {
+                        foreach (float scale in scales)
+                        {
+                            foreach (ISurfaceScenario s in options.Scenarios)
+                                _queue.Enqueue(new ScenarioWorkItem(s, scale, sfMode, fontSize, secLang, primLocale));
+                        }
+                    }
+                }
             }
         }
 
@@ -158,6 +204,15 @@ public sealed class ScenarioRunner
                 AdvanceToNextStep();
                 break;
 
+            case RunnerPhase.SettleLocaleSwitch:
+                if (--_ticksRemaining <= 0)
+                {
+                    if (_currentResult != null)
+                        _currentResult.PrimaryLocale = LocalizedContentManager.CurrentLanguageString;
+                    _phase = RunnerPhase.OpenScenario;
+                }
+                break;
+
             case RunnerPhase.OpenScenario:
                 ExecuteOpen();
                 break;
@@ -203,6 +258,7 @@ public sealed class ScenarioRunner
     {
         CleanupCurrentStep();
         DisposeConfigOverride();
+        RestoreOriginalLocale();
         if (_options != null)
         {
             Game1.options.pauseWhenOutOfFocus = _originalPauseOutOfFocus;
@@ -227,12 +283,38 @@ public sealed class ScenarioRunner
         }
 
         _currentWork = _queue.Dequeue();
-        if (_currentWork.SecondaryFirstMode != _activeSecondaryFirstMode)
+
+        bool localeSwitched = false;
+        if (!string.Equals(_currentWork.PrimaryLocale, _activePrimaryLocale, StringComparison.OrdinalIgnoreCase))
+        {
+            _activePrimaryLocale = _currentWork.PrimaryLocale;
+            if (!string.IsNullOrWhiteSpace(_activePrimaryLocale))
+                localeSwitched = TryApplyPrimaryLocale(_activePrimaryLocale);
+            else
+                localeSwitched = RestoreOriginalLocale();
+        }
+
+        bool configChanged =
+            _currentWork.SecondaryFirstMode != _activeSecondaryFirstMode ||
+            !string.Equals(_currentWork.SecondaryFontSize, _activeSecondaryFontSize, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(_currentWork.SecondaryLanguage, _activeSecondaryLanguage, StringComparison.OrdinalIgnoreCase);
+
+        if (configChanged || !_hasActiveConfigOverride)
         {
             DisposeConfigOverride();
             _activeSecondaryFirstMode = _currentWork.SecondaryFirstMode;
-            if (_activeSecondaryFirstMode.HasValue)
-                _activeConfigOverride = _getDiagnosticsApi()?.PushDiagnosticConfigOverride(_activeSecondaryFirstMode.Value);
+            _activeSecondaryFontSize = _currentWork.SecondaryFontSize;
+            _activeSecondaryLanguage = _currentWork.SecondaryLanguage;
+            if (_activeSecondaryFirstMode.HasValue ||
+                !string.IsNullOrWhiteSpace(_activeSecondaryFontSize) ||
+                !string.IsNullOrWhiteSpace(_activeSecondaryLanguage))
+            {
+                _activeConfigOverride = _getDiagnosticsApi()?.PushDiagnosticConfigOverrideEx(
+                    _activeSecondaryFirstMode,
+                    _activeSecondaryFontSize,
+                    _activeSecondaryLanguage);
+                _hasActiveConfigOverride = true;
+            }
         }
 
         if (_options!.UiScales.Length > 0 && Math.Abs(Game1.options.uiScale - _currentWork.Scale) > 0.001f)
@@ -244,9 +326,21 @@ public sealed class ScenarioRunner
             Phase = _currentWork.Scenario.Phase,
             UiScale = _currentWork.Scale,
             SecondaryFirst = _currentWork.SecondaryFirstMode,
+            SecondaryFontSize = _currentWork.SecondaryFontSize,
+            SecondaryLanguage = _currentWork.SecondaryLanguage,
+            PrimaryLocale = _currentWork.PrimaryLocale ?? LocalizedContentManager.CurrentLanguageString,
             Status = "running"
         };
-        _phase = RunnerPhase.OpenScenario;
+
+        if (localeSwitched)
+        {
+            _ticksRemaining = 24;
+            _phase = RunnerPhase.SettleLocaleSwitch;
+        }
+        else
+        {
+            _phase = RunnerPhase.OpenScenario;
+        }
     }
 
     private void ExecuteOpen()
@@ -331,8 +425,18 @@ public sealed class ScenarioRunner
         }
 
         string scaleTag = _options.UiScales.Length > 1 ? $"_s{_currentWork.Scale:0.00}" : string.Empty;
-        string stepDir = _currentWork.SecondaryFirstMode.HasValue
-            ? Path.Combine(_options.OutputDirectory, _currentWork.SecondaryFirstMode.Value ? "sf_true" : "sf_false")
+        var dirParts = new List<string>(4);
+        if (!string.IsNullOrWhiteSpace(_currentWork.PrimaryLocale))
+            dirParts.Add("p_" + SanitizePathPart(_currentWork.PrimaryLocale));
+        if (!string.IsNullOrWhiteSpace(_currentWork.SecondaryLanguage))
+            dirParts.Add("sec_" + SanitizePathPart(_currentWork.SecondaryLanguage));
+        if (!string.IsNullOrWhiteSpace(_currentWork.SecondaryFontSize))
+            dirParts.Add("sz_" + SanitizePathPart(_currentWork.SecondaryFontSize));
+        if (_currentWork.SecondaryFirstMode.HasValue)
+            dirParts.Add(_currentWork.SecondaryFirstMode.Value ? "sf_true" : "sf_false");
+
+        string stepDir = dirParts.Count > 0
+            ? Path.Combine(new[] { _options.OutputDirectory }.Concat(dirParts).ToArray())
             : _options.OutputDirectory;
         Directory.CreateDirectory(stepDir);
 
@@ -421,6 +525,7 @@ public sealed class ScenarioRunner
     private void FinalizeRun()
     {
         DisposeConfigOverride();
+        RestoreOriginalLocale();
         if (_options != null)
         {
             Game1.options.pauseWhenOutOfFocus = _originalPauseOutOfFocus;
@@ -464,6 +569,94 @@ public sealed class ScenarioRunner
         catch { /* Ignore restore failure on dispose. */ }
         _activeConfigOverride = null;
         _activeSecondaryFirstMode = null;
+        _activeSecondaryFontSize = null;
+        _activeSecondaryLanguage = null;
+        _hasActiveConfigOverride = false;
+    }
+
+    private static string SanitizePathPart(string raw)
+    {
+        var sb = new System.Text.StringBuilder(raw.Length);
+        foreach (char c in raw)
+            sb.Append(char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_');
+        return sb.ToString();
+    }
+
+    private bool TryApplyPrimaryLocale(string locale)
+    {
+        string trimmed = locale.Trim();
+        try
+        {
+            if (Enum.TryParse<LocalizedContentManager.LanguageCode>(trimmed, ignoreCase: true, out var builtIn) &&
+                builtIn != LocalizedContentManager.LanguageCode.mod &&
+                builtIn != LocalizedContentManager.LanguageCode.th)
+            {
+                if (LocalizedContentManager.CurrentLanguageCode == builtIn)
+                    return false;
+                LocalizedContentManager.CurrentLanguageCode = builtIn;
+                return true;
+            }
+
+            List<ModLanguage>? additional = DataLoader.AdditionalLanguages(Game1.content);
+            ModLanguage? match = additional?.FirstOrDefault(m =>
+                string.Equals(m.LanguageCode, trimmed, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(m.Id, trimmed, StringComparison.OrdinalIgnoreCase));
+            if (match != null)
+            {
+                if (LocalizedContentManager.CurrentLanguageCode == LocalizedContentManager.LanguageCode.mod &&
+                    string.Equals(LocalizedContentManager.CurrentModLanguage?.Id, match.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+                // LocalizedContentManager.CurrentLanguageCode setter no-ops when old == new (both LanguageCode.mod),
+                // so transition through LanguageCode.en first to clear _currentLangString and fire OnLanguageChange.
+                if (LocalizedContentManager.CurrentLanguageCode == LocalizedContentManager.LanguageCode.mod)
+                    LocalizedContentManager.CurrentLanguageCode = LocalizedContentManager.LanguageCode.en;
+                LocalizedContentManager.SetModLanguage(match);
+                _monitor.Log($"DebugHarness switched primary mod language to '{match.Id}' (code='{LocalizedContentManager.CurrentLanguageString}').", LogLevel.Info);
+                return true;
+            }
+
+            _monitor.Log($"DebugHarness could not resolve primary locale '{locale}'.", LogLevel.Warn);
+        }
+        catch (Exception ex)
+        {
+            _monitor.Log($"DebugHarness failed switching primary locale '{locale}': {ex.Message}", LogLevel.Warn);
+        }
+        return false;
+    }
+
+    private bool RestoreOriginalLocale()
+    {
+        if (!_hasSavedOriginalLocale)
+            return false;
+
+        try
+        {
+            if (_originalLangCode == LocalizedContentManager.LanguageCode.mod && _originalModLanguage != null)
+            {
+                if (LocalizedContentManager.CurrentLanguageCode == LocalizedContentManager.LanguageCode.mod &&
+                    string.Equals(LocalizedContentManager.CurrentModLanguage?.Id, _originalModLanguage.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+                if (LocalizedContentManager.CurrentLanguageCode == LocalizedContentManager.LanguageCode.mod)
+                    LocalizedContentManager.CurrentLanguageCode = LocalizedContentManager.LanguageCode.en;
+                LocalizedContentManager.SetModLanguage(_originalModLanguage);
+                return true;
+            }
+
+            if (LocalizedContentManager.CurrentLanguageCode == _originalLangCode)
+                return false;
+
+            LocalizedContentManager.CurrentLanguageCode = _originalLangCode;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _monitor.Log($"DebugHarness failed restoring original locale: {ex.Message}", LogLevel.Warn);
+            return false;
+        }
     }
 
     private static string? SafeGetAudit(IBilingualDiagnosticsApi? diag)

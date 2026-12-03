@@ -17,6 +17,7 @@ public sealed class BilingualItemsApi : IBilingualItemsApi, IBilingualDiagnostic
     private readonly Func<string> _getLiveLocale;
     private readonly Func<string>? _getAuditReport;
     private readonly Func<bool, IDisposable>? _pushDiagnosticConfigOverride;
+    private readonly Func<bool?, string?, string?, IDisposable>? _pushDiagnosticConfigOverrideEx;
 
     public BilingualItemsApi(
         IItemNameResolver resolver,
@@ -24,7 +25,8 @@ public sealed class BilingualItemsApi : IBilingualItemsApi, IBilingualDiagnostic
         Func<ModConfig> getConfig,
         Func<string> getLiveLocale,
         Func<string>? getAuditReport = null,
-        Func<bool, IDisposable>? pushDiagnosticConfigOverride = null)
+        Func<bool, IDisposable>? pushDiagnosticConfigOverride = null,
+        Func<bool?, string?, string?, IDisposable>? pushDiagnosticConfigOverrideEx = null)
     {
         _resolver = resolver ?? throw new ArgumentNullException(nameof(resolver));
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
@@ -32,6 +34,7 @@ public sealed class BilingualItemsApi : IBilingualItemsApi, IBilingualDiagnostic
         _getLiveLocale = getLiveLocale ?? throw new ArgumentNullException(nameof(getLiveLocale));
         _getAuditReport = getAuditReport;
         _pushDiagnosticConfigOverride = pushDiagnosticConfigOverride;
+        _pushDiagnosticConfigOverrideEx = pushDiagnosticConfigOverrideEx;
     }
 
     public string GetAuditReport() => _getAuditReport?.Invoke() ?? "Diagnostics unavailable.";
@@ -42,6 +45,9 @@ public sealed class BilingualItemsApi : IBilingualItemsApi, IBilingualDiagnostic
 
     public IDisposable PushDiagnosticConfigOverride(bool secondaryFirst) =>
         _pushDiagnosticConfigOverride?.Invoke(secondaryFirst) ?? NoOpDisposable.Instance;
+
+    public IDisposable PushDiagnosticConfigOverrideEx(bool? secondaryFirst, string? secondaryFontSize, string? secondaryLanguage) =>
+        _pushDiagnosticConfigOverrideEx?.Invoke(secondaryFirst, secondaryFontSize, secondaryLanguage) ?? NoOpDisposable.Instance;
 
     private sealed class NoOpDisposable : IDisposable
     {

@@ -11,6 +11,7 @@ using Xunit;
 
 namespace BilingualItems.Tests.Patches;
 
+[Collection(BilingualStaticStateCollection.Name)]
 public sealed class PipelineB_MuseumGeodeStorageTests
 {
     [Fact]

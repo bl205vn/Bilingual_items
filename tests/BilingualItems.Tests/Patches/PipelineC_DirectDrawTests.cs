@@ -12,6 +12,7 @@ using Object = StardewValley.Object;
 
 namespace BilingualItems.Tests.Patches;
 
+[Collection(BilingualStaticStateCollection.Name)]
 public sealed class PipelineC_DirectDrawTests
 {
     private static SourceCatalog BuildTestCatalog()

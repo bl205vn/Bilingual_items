@@ -13,6 +13,10 @@ namespace BilingualItems.Core.Fonts;
 public sealed class BmFontDiskHandle : IBilingualFontHandle
 {
     private const string ReferenceSamples = "AHMT0EgpyÁệあ한ก";
+    private const string CapSamples = "AHMT0E";
+    private const string LowercaseSamples = "acemnosux";
+    private const string ThaiBodySamples = "กขคงจชซดตทนบปผพฟมยรลวสอ";
+    private const string CjkSamples = "あかさたなはまやらわ한글漢語";
     private readonly BmFontData _data;
     private readonly float _scale;
     private readonly Func<GraphicsDevice?> _getGraphicsDevice;
@@ -214,10 +218,54 @@ public sealed class BmFontDiskHandle : IBilingualFontHandle
             bottoms.Sort();
             float capTop = tops[tops.Count / 4];
             float inkBottom = MathF.Max(capTop + 1f, bottoms[(bottoms.Count * 3) / 4]);
-            return new FontOpticalMetrics(capTop, inkBottom);
+            float bodyHeight = ComputeOpticalBodyHeight(data, scale, inkBottom - capTop);
+            return new FontOpticalMetrics(capTop, inkBottom, bodyHeight);
         }
 
         return FontOpticalMetrics.Fallback(lineSpacing);
+    }
+
+    private static float ComputeOpticalBodyHeight(BmFontData data, float scale, float fallbackVisualHeight)
+    {
+        float capH = MeasureMedianHeight(data, CapSamples, scale);
+        float lowerH = MeasureMedianHeight(data, LowercaseSamples, scale);
+        float thaiH = MeasureMedianHeight(data, ThaiBodySamples, scale);
+        float cjkH = MeasureMedianHeight(data, CjkSamples, scale);
+
+        // Uncropped BMFonts (e.g. every glyph padded to full LineHeight) report capH == lowerH == LineHeight.
+        if (capH > 0f && lowerH > 0f && MathF.Abs(capH - lowerH) < 0.5f && capH >= data.LineHeight * scale * 0.92f)
+            return MathF.Max(1f, fallbackVisualHeight * 0.58f);
+
+        if (capH > 0f && lowerH > 0f)
+            return MathF.Max(1f, (capH * 0.52f) + (lowerH * 0.48f));
+
+        if (capH > 0f && thaiH > 0f)
+            return MathF.Max(1f, (capH * 0.52f) + (MathF.Min(thaiH, capH * 0.82f) * 0.48f));
+
+        if (capH > 0f)
+            return MathF.Max(1f, capH * 0.84f);
+
+        if (thaiH > 0f)
+            return MathF.Max(1f, thaiH * 0.84f);
+
+        if (cjkH > 0f)
+            return MathF.Max(1f, cjkH * 0.78f);
+
+        return MathF.Max(1f, fallbackVisualHeight);
+    }
+
+    private static float MeasureMedianHeight(BmFontData data, string samples, float scale)
+    {
+        var heights = new List<float>(samples.Length);
+        foreach (char ch in samples)
+        {
+            if (data.Glyphs.TryGetValue(ch, out BmFontGlyph g) && g.SourceRect.Height > 0)
+                heights.Add(g.SourceRect.Height * scale);
+        }
+        if (heights.Count == 0)
+            return 0f;
+        heights.Sort();
+        return heights[heights.Count / 2];
     }
 
     public void Dispose()

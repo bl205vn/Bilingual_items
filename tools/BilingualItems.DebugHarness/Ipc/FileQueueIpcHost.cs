@@ -133,6 +133,15 @@ public sealed class FileQueueIpcHost
             SecondaryFirstModes = req.SecondaryFirstModes is { Length: > 0 }
                 ? req.SecondaryFirstModes.Select(b => (bool?)b).ToArray()
                 : new bool?[] { null },
+            SecondaryFontSizes = req.SecondaryFontSizes is { Length: > 0 }
+                ? req.SecondaryFontSizes.Select(s => string.IsNullOrWhiteSpace(s) ? null : s.Trim()).ToArray()
+                : new string?[] { null },
+            SecondaryLanguages = req.SecondaryLanguages is { Length: > 0 }
+                ? req.SecondaryLanguages.Select(s => string.IsNullOrWhiteSpace(s) ? null : s.Trim()).ToArray()
+                : new string?[] { null },
+            PrimaryLocales = req.PrimaryLocales is { Length: > 0 }
+                ? req.PrimaryLocales.Select(s => string.IsNullOrWhiteSpace(s) ? null : s.Trim()).ToArray()
+                : new string?[] { null },
             CaptureComposited = req.CaptureCompositedLayer ?? _config.CaptureCompositedLayer,
             CaptureUi = req.CaptureUiLayer ?? _config.CaptureUiLayer,
             SettleFrames = req.SettleFrames ?? _config.DefaultSettleFrames,

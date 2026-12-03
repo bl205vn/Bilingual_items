@@ -169,7 +169,8 @@ public static class PipelineC_CraftingRecipePatch
                 return new StructuredTextComposition(full, spans)
                 {
                     PrimaryScaleFactor = promScale,
-                    SecondaryScaleFactor = subScale
+                    SecondaryScaleFactor = subScale,
+                    IsInlineSubordinate = true
                 };
             }
             else
@@ -187,7 +188,8 @@ public static class PipelineC_CraftingRecipePatch
                 {
                     PrimaryScaleFactor = subScale,
                     SecondaryScaleFactor = promScale,
-                    SwapRoleProminence = true
+                    SwapRoleProminence = true,
+                    IsInlineSubordinate = true
                 };
             }
         }
@@ -290,7 +292,8 @@ public static class PipelineC_CraftingRecipePatch
             {
                 PrimaryScaleFactor = secondaryFirst ? subScale : promScale,
                 SecondaryScaleFactor = secondaryFirst ? promScale : subScale,
-                SwapRoleProminence = secondaryFirst
+                SwapRoleProminence = secondaryFirst,
+                IsInlineSubordinate = true
             };
             if (measureFn(shrunkComp).X <= maxWidth)
                 return shrunkComp;
@@ -348,7 +351,9 @@ public static class PipelineC_CraftingRecipePatch
                     SecondaryScaleFactor = source.SecondaryScaleFactor,
                     SwapRoleProminence = source.SwapRoleProminence,
                     UseExplicitDialogueSecondary = source.UseExplicitDialogueSecondary,
-                    HonorSecondaryFontSizeOnSmallSurface = source.HonorSecondaryFontSizeOnSmallSurface
+                    HonorSecondaryFontSizeOnSmallSurface = source.HonorSecondaryFontSizeOnSmallSurface,
+                    IsInlineSubordinate = source.IsInlineSubordinate,
+                    MaxSubordinateScaleMultiplier = source.MaxSubordinateScaleMultiplier
                 };
                 return measureFn(probe).X;
             });

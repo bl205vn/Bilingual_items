@@ -103,7 +103,7 @@ public sealed class SourceCatalog : ISourceCatalog
             return ExternalRegistry.TryGetTranslation(normAsset, key, sourceId.LanguageCode, sourceId.PackOrModId, out value);
         }
 
-        if (sourceId.Kind == SourceKind.ContentPatcherPack && TryFindPack(sourceId, out var pack))
+        if (IsPackOrCustomLocaleSource(sourceId) && TryFindPack(sourceId, out var pack))
         {
             string compound = $"{normAsset}:{key}";
             if (pack.Strings.TryGetValue(compound, out value) && !string.IsNullOrWhiteSpace(value))
@@ -127,7 +127,7 @@ public sealed class SourceCatalog : ISourceCatalog
     public string? GetPatchedDisplayName(SourceId sourceId, string assetSubpath, string itemId)
     {
         string normAsset = NormalizeAsset(assetSubpath);
-        if (sourceId.Kind == SourceKind.ContentPatcherPack && TryFindPack(sourceId, out var pack))
+        if (IsPackOrCustomLocaleSource(sourceId) && TryFindPack(sourceId, out var pack))
         {
             if (pack.Strings.TryGetValue($"{normAsset}/DisplayName:{itemId}", out string? displayName))
                 return displayName;
@@ -138,7 +138,7 @@ public sealed class SourceCatalog : ISourceCatalog
     public bool TryResolveFont(SourceId sourceId, FontRoleKind role, out FontDescriptor? font)
     {
         font = null;
-        if (sourceId.Kind == SourceKind.ContentPatcherPack && TryFindPack(sourceId, out var pack))
+        if (IsPackOrCustomLocaleSource(sourceId) && TryFindPack(sourceId, out var pack))
         {
             font = role == FontRoleKind.DialogueFont ? pack.Descriptor.DialogueFont : pack.Descriptor.SmallFont;
             if (font != null)
@@ -148,6 +148,10 @@ public sealed class SourceCatalog : ISourceCatalog
         string lang = string.IsNullOrEmpty(sourceId.LanguageCode) ? "default" : sourceId.LanguageCode;
         return _raw.TryGetVanillaFontAsset(lang, role, out font);
     }
+
+    private static bool IsPackOrCustomLocaleSource(SourceId sourceId) =>
+        sourceId.Kind == SourceKind.ContentPatcherPack ||
+        (sourceId.Kind == SourceKind.VanillaLocale && !SourceId.IsBuiltInLanguage(sourceId.LanguageCode));
 
     public void Invalidate()
     {

@@ -25,7 +25,9 @@ public sealed class CpPackScanner
         "Strings/Objects", "Strings/1_6_Strings", "Strings/BigCraftables",
         "Strings/Weapons", "Strings/Furniture", "Strings/Tools",
         "Strings/Pants", "Strings/Shirts", "Strings/StringsFromCSFiles",
-        "Strings/UI", "Data/Objects", "Data/Boots", "Data/hats", "Data/Trinkets", "Data/Powers"
+        "Strings/UI", "Data/Objects", "Data/BigCraftables", "Data/Weapons",
+        "Data/Tools", "Data/Pants", "Data/Shirts", "Data/Furniture",
+        "Data/Boots", "Data/hats", "Data/Trinkets", "Data/Powers"
     };
 
     private sealed record PendingLoad(string Target, string? JsonPath, string? XnbAsset, int Priority, int Sequence);

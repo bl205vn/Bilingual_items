@@ -11,4 +11,6 @@ public interface IBilingualDiagnosticsApi
         Action<string, string, string, float, float, float, float, int, bool> observer);
 
     IDisposable PushDiagnosticConfigOverride(bool secondaryFirst);
+
+    IDisposable PushDiagnosticConfigOverrideEx(bool? secondaryFirst, string? secondaryFontSize, string? secondaryLanguage);
 }

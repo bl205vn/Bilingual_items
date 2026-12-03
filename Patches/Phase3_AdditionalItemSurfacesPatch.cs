@@ -91,17 +91,20 @@ public static class Phase3_AdditionalItemSurfacesPatch
         string SecondaryLang,
         bool SecondaryFirst,
         bool HideDuplicates,
-        int FontMode);
+        int FontMode,
+        int FontGeneration);
 
     private readonly record struct PondMemoKey(
         string FishId,
         string FishName,
         string NeededId,
         string StatusText,
+        string LiveLocale,
         string SecondaryLang,
         bool SecondaryFirst,
         bool HideDuplicates,
-        int FontMode);
+        int FontMode,
+        int FontGeneration);
 
     private sealed record PondCachedSubstitutions(
         string PondNameKey,
@@ -349,7 +352,9 @@ public static class Phase3_AdditionalItemSurfacesPatch
                     PrimaryScaleFactor = pScale,
                     SecondaryScaleFactor = sScale,
                     DrawOffsetY = centeredOffsetY,
-                    SwapRoleProminence = secondaryFirst
+                    SwapRoleProminence = secondaryFirst,
+                    IsInlineSubordinate = true,
+                    MaxSubordinateScaleMultiplier = 1.0f
                 };
             }
         }
@@ -389,7 +394,8 @@ public static class Phase3_AdditionalItemSurfacesPatch
             PrimaryScaleFactor = floorBase.PrimaryScaleFactor,
             SecondaryScaleFactor = floorBase.SecondaryScaleFactor,
             UseTightOpticalStack = true,
-            SwapRoleProminence = secondaryFirst
+            SwapRoleProminence = secondaryFirst,
+            MaxSubordinateScaleMultiplier = 1.0f
         };
     }
 
@@ -413,7 +419,8 @@ public static class Phase3_AdditionalItemSurfacesPatch
             PrimaryScaleFactor = secondaryFirst ? subordinateScale : prominentScale,
             SecondaryScaleFactor = secondaryFirst ? prominentScale : subordinateScale,
             UseTightOpticalStack = true,
-            SwapRoleProminence = secondaryFirst
+            SwapRoleProminence = secondaryFirst,
+            MaxSubordinateScaleMultiplier = 1.0f
         };
     }
 
@@ -465,7 +472,8 @@ public static class Phase3_AdditionalItemSurfacesPatch
             {
                 PrimaryScaleFactor = secondaryFirst ? MasteryShrinkSteps[i] : 1f,
                 SecondaryScaleFactor = secondaryFirst ? 1f : MasteryShrinkSteps[i],
-                SwapRoleProminence = secondaryFirst
+                SwapRoleProminence = secondaryFirst,
+                IsInlineSubordinate = true
             };
             if (measureFn(shrunk).X <= maxWidth)
                 return shrunk;
@@ -845,7 +853,6 @@ public static class Phase3_AdditionalItemSurfacesPatch
             if (dialogueFont == null || smallFont == null)
                 return false;
 
-            Color drawColor = SpriteTextInterceptContext.ResolveSpriteFontColor(color, alpha);
             float[] singleScales = { 1.0f, 0.90f, 0.82f, 0.76f };
             for (int si = 0; si < singleScales.Length; si++)
             {
@@ -854,7 +861,8 @@ public static class Phase3_AdditionalItemSurfacesPatch
                 if (sz.X <= maxWidth)
                 {
                     float y = MathF.Round(rowBounds.Center.Y - (sz.Y * 0.5f));
-                    DrawStyledText(b, dialogueFont, fullName, new Vector2(drawX, y), drawColor, sc, layerDepth);
+                    SpriteTextInterceptContext.DrawSpriteFontWithSpriteTextStyle(
+                        b, dialogueFont, fullName, new Vector2(drawX, y), color, alpha, sc, layerDepth);
                     return true;
                 }
             }
@@ -880,7 +888,8 @@ public static class Phase3_AdditionalItemSurfacesPatch
             float startY = MathF.Round(rowBounds.Center.Y - (totalH * 0.5f));
             for (int li = 0; li < lines.Count; li++)
             {
-                DrawStyledText(b, smallFont, lines[li], new Vector2(drawX, startY + li * lineStep), drawColor, wrapScale, layerDepth);
+                SpriteTextInterceptContext.DrawSpriteFontWithSpriteTextStyle(
+                    b, smallFont, lines[li], new Vector2(drawX, startY + li * lineStep), color, alpha, wrapScale, layerDepth);
             }
 
             return true;
@@ -891,20 +900,6 @@ public static class Phase3_AdditionalItemSurfacesPatch
             if (BilingualFontRenderer.TryMeasureString(font, text, out Vector2 measured))
                 return measured;
             return font.MeasureString(text);
-        }
-
-        private static void DrawStyledText(
-            SpriteBatch b,
-            SpriteFont font,
-            string text,
-            Vector2 pos,
-            Color color,
-            float scale,
-            float layerDepth)
-        {
-            var scaleVec = new Vector2(scale, scale);
-            if (!BilingualFontRenderer.TryDrawString(b, font, text, pos, color, 0f, Vector2.Zero, scaleVec, SpriteEffects.None, layerDepth))
-                b.DrawString(font, text, pos, color, 0f, Vector2.Zero, scaleVec, SpriteEffects.None, layerDepth);
         }
 
         private sealed class CombinedScope : IDisposable
@@ -1031,13 +1026,15 @@ public static class Phase3_AdditionalItemSurfacesPatch
                     return;
 
                 int maxWidthInt = (int)Math.Max(120f, __instance.width - 172f);
+                int fontGen = BilingualFontManager.Instance?.FlushAndGetGeneration() ?? 0;
                 var memoKey = new MasteryMemoKey(
                     which,
                     maxWidthInt,
                     cfg.SecondaryLanguage ?? string.Empty,
                     cfg.SecondaryFirst,
                     cfg.HideDuplicateNames,
-                    (int)cfg.SecondaryFontSize);
+                    (int)cfg.SecondaryFontSize,
+                    fontGen);
 
                 if (!MasteryCache.TryGetValue(memoKey, out List<(string VanillaKey, StructuredTextComposition Comp)>? entries))
                 {
@@ -1131,15 +1128,19 @@ public static class Phase3_AdditionalItemSurfacesPatch
 
                 Item? needed = pond.neededItem?.Value;
                 string statusText = PondStatusTextRef(__instance) ?? string.Empty;
+                string liveLocale = _getLiveLocale?.Invoke() ?? "en";
+                int fontGen = BilingualFontManager.Instance?.FlushAndGetGeneration() ?? 0;
                 var key = new PondMemoKey(
                     fishItem.QualifiedItemId ?? string.Empty,
                     fishItem.DisplayName,
                     needed?.QualifiedItemId ?? string.Empty,
                     statusText,
+                    liveLocale,
                     cfg.SecondaryLanguage ?? string.Empty,
                     cfg.SecondaryFirst,
                     cfg.HideDuplicateNames,
-                    (int)cfg.SecondaryFontSize);
+                    (int)cfg.SecondaryFontSize,
+                    fontGen);
 
                 if (!PondCache.TryGetValue(key, out PondCachedSubstitutions? cached))
                 {

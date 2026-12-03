@@ -265,7 +265,8 @@ public static class PipelineC_CarpenterMenuPatch
             SecondaryScaleFactor = secondaryScaleFactor,
             UseTightOpticalStack = true,
             SwapRoleProminence = secondaryFirst,
-            ShadowReserveY = shadowReserve
+            ShadowReserveY = shadowReserve,
+            MaxSubordinateScaleMultiplier = 1.0f
         };
     }
 
@@ -305,7 +306,8 @@ public static class PipelineC_CarpenterMenuPatch
             SecondaryScaleFactor = rung.SecondaryScale,
             UseTightOpticalStack = true,
             SwapRoleProminence = secondaryFirst,
-            ShadowReserveY = shadowReserve
+            ShadowReserveY = shadowReserve,
+            MaxSubordinateScaleMultiplier = 1.0f
         };
     }
 

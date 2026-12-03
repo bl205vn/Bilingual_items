@@ -114,6 +114,8 @@ public static class BilingualRunPlanner
                 hash.Add(Composition.UseTightOpticalStack);
                 hash.Add(Composition.HonorSecondaryFontSizeOnSmallSurface);
                 hash.Add(Composition.ShadowReserveY);
+                hash.Add(Composition.IsInlineSubordinate);
+                hash.Add(Composition.MaxSubordinateScaleMultiplier);
                 hash.Add(Composition.RubyAnnotations?.Count ?? 0);
                 if (Composition.Spans.Count > 0)
                 {
@@ -148,6 +150,8 @@ public static class BilingualRunPlanner
                 a.UseTightOpticalStack != b.UseTightOpticalStack ||
                 a.HonorSecondaryFontSizeOnSmallSurface != b.HonorSecondaryFontSizeOnSmallSurface ||
                 a.ShadowReserveY != b.ShadowReserveY ||
+                a.IsInlineSubordinate != b.IsInlineSubordinate ||
+                a.MaxSubordinateScaleMultiplier != b.MaxSubordinateScaleMultiplier ||
                 a.Spans.Count != b.Spans.Count ||
                 (a.RubyAnnotations?.Count ?? 0) != (b.RubyAnnotations?.Count ?? 0))
             {
@@ -502,8 +506,8 @@ public static class BilingualRunPlanner
         IBilingualFontHandle rubyHandle,
         float fitScale)
     {
-        float baseVisualH = baseRefHandle.OpticalMetrics.VisualHeight * baseRefScale;
-        float rubyVisualH = rubyHandle.OpticalMetrics.VisualHeight;
+        float baseVisualH = baseRefHandle.OpticalMetrics.EffectiveBodyHeight * baseRefScale;
+        float rubyVisualH = rubyHandle.OpticalMetrics.EffectiveBodyHeight;
         float baseScale = 1f;
 
         if (baseVisualH > 0.5f && rubyVisualH > 0.5f)

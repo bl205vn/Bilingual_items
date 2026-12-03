@@ -9,6 +9,7 @@ using Xunit;
 
 namespace BilingualItems.Tests.Patches;
 
+[Collection(BilingualStaticStateCollection.Name)]
 public sealed class Phase3_AdditionalItemSurfacesTests
 {
     [Fact]

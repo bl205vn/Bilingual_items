@@ -119,7 +119,46 @@ public static class TextLayoutWrapHelper
             lineStartGrapheme = breakEndGrapheme;
         }
 
+        BalanceTrailingOrphanLine(lines, maxWidth, widthFn);
         return lines.Count > 0 ? lines : new[] { text };
+    }
+
+    private static void BalanceTrailingOrphanLine(
+        List<string> lines,
+        float maxWidth,
+        Func<string, float> widthFn)
+    {
+        if (lines.Count < 2)
+            return;
+
+        string prev = lines[^2];
+        string last = lines[^1];
+        if (string.IsNullOrWhiteSpace(prev) || string.IsNullOrWhiteSpace(last))
+            return;
+
+        // Only balance whitespace-separated prose/title lines (never touch space-free CJK/NFD tokens).
+        int prevLastSpace = prev.LastIndexOf(' ');
+        if (prevLastSpace <= 0)
+            return;
+
+        bool lastIsSingleWord = last.IndexOf(' ') < 0;
+        float lastWidth = widthFn(last);
+        if (!lastIsSingleWord && lastWidth >= maxWidth * 0.34f)
+            return;
+
+        string movedWord = prev[(prevLastSpace + 1)..];
+        string newPrev = prev[..prevLastSpace].TrimEnd();
+        string newLast = string.Concat(movedWord, " ", last);
+        if (newPrev.Length == 0)
+            return;
+
+        float prevWidth = widthFn(prev);
+        float newLastWidth = widthFn(newLast);
+        if (newLastWidth <= maxWidth && newLastWidth <= prevWidth)
+        {
+            lines[^2] = newPrev;
+            lines[^1] = newLast;
+        }
     }
 
     public static StructuredTextComposition WrapTwoRoleLines(
@@ -201,7 +240,9 @@ public static class TextLayoutWrapHelper
             RubyMaxLineWidth = source.RubyMaxLineWidth,
             UseTightOpticalStack = source.UseTightOpticalStack,
             HonorSecondaryFontSizeOnSmallSurface = source.HonorSecondaryFontSizeOnSmallSurface,
-            ShadowReserveY = source.ShadowReserveY
+            ShadowReserveY = source.ShadowReserveY,
+            IsInlineSubordinate = source.IsInlineSubordinate,
+            MaxSubordinateScaleMultiplier = source.MaxSubordinateScaleMultiplier
         };
     }
 

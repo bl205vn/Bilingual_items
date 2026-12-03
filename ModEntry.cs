@@ -46,7 +46,8 @@ public sealed class ModEntry : Mod, IDisposable
             () => _config,
             () => LocalizedContentManager.CurrentLanguageString ?? "en",
             () => _diagnostics?.BuildAuditReport() ?? "Diagnostics not initialized.",
-            PushDiagnosticConfigOverride);
+            PushDiagnosticConfigOverride,
+            PushDiagnosticConfigOverrideEx);
 
         _fontManager = new BilingualFontManager(
             _catalog,
@@ -237,14 +238,56 @@ public sealed class ModEntry : Mod, IDisposable
         return prop?.GetValue(mod) as string;
     }
 
-    private IDisposable PushDiagnosticConfigOverride(bool secondaryFirst)
+    private IDisposable PushDiagnosticConfigOverride(bool secondaryFirst) =>
+        PushDiagnosticConfigOverrideEx(secondaryFirst, null, null);
+
+    private IDisposable PushDiagnosticConfigOverrideEx(bool? secondaryFirst, string? secondaryFontSize, string? secondaryLanguage)
     {
         bool previousSecondaryFirst = _config.SecondaryFirst;
-        _config.SecondaryFirst = secondaryFirst;
+        SecondaryFontSizeMode previousFontSize = _config.SecondaryFontSize;
+        string previousSecondaryLang = _config.SecondaryLanguage;
+
+        if (secondaryFirst.HasValue)
+            _config.SecondaryFirst = secondaryFirst.Value;
+
+        if (!string.IsNullOrWhiteSpace(secondaryFontSize) &&
+            Enum.TryParse<SecondaryFontSizeMode>(secondaryFontSize.Trim(), ignoreCase: true, out SecondaryFontSizeMode parsedSize) &&
+            Enum.IsDefined(typeof(SecondaryFontSizeMode), parsedSize))
+        {
+            _config.SecondaryFontSize = parsedSize;
+        }
+
+        if (!string.IsNullOrWhiteSpace(secondaryLanguage))
+            _config.SecondaryLanguage = secondaryLanguage.Trim();
+
+        bool needsFontReconfigure =
+            _config.SecondaryFontSize != previousFontSize ||
+            !string.Equals(_config.SecondaryLanguage, previousSecondaryLang, StringComparison.OrdinalIgnoreCase);
+
+        if (needsFontReconfigure)
+        {
+            _fontManager?.Reconfigure(
+                SourceId.Parse(_config.SecondaryLanguage),
+                _config.SecondaryFontSize,
+                ResolveCustomFontPath(_config.CustomSecondaryFontPath));
+        }
+
+        _itemResolver?.InvalidateCache();
         ClearRenderAndPatchCaches();
+
         return new DiagnosticConfigOverrideScope(() =>
         {
             _config.SecondaryFirst = previousSecondaryFirst;
+            _config.SecondaryFontSize = previousFontSize;
+            _config.SecondaryLanguage = previousSecondaryLang;
+            if (needsFontReconfigure)
+            {
+                _fontManager?.Reconfigure(
+                    SourceId.Parse(_config.SecondaryLanguage),
+                    _config.SecondaryFontSize,
+                    ResolveCustomFontPath(_config.CustomSecondaryFontPath));
+            }
+            _itemResolver?.InvalidateCache();
             ClearRenderAndPatchCaches();
         });
     }

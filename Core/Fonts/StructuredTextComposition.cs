@@ -58,6 +58,18 @@ public sealed class StructuredTextComposition
     /// <summary>Optional shadow vertical reserve included in shifted ink bounds without changing TotalSize.</summary>
     public float ShadowReserveY { get; init; }
 
+    /// <summary>
+    /// When true, subordinate spans sit inline on the same baseline as primary text (e.g., "Primary (Secondary)"),
+    /// so subordinate size should never exceed MatchPrimary (1.0x) even under SecondaryFontSize = Large.
+    /// </summary>
+    public bool IsInlineSubordinate { get; init; }
+
+    /// <summary>
+    /// Optional cap on subordinate scale ratio relative to prominent text (e.g. 1.0f on tight-pitch rows),
+    /// preventing SecondaryFontSize = Large from overflowing fixed-height rows.
+    /// </summary>
+    public float MaxSubordinateScaleMultiplier { get; init; }
+
     public StructuredTextComposition(string fullText, IReadOnlyList<RoleSpan> spans)
     {
         FullText = fullText ?? string.Empty;
@@ -108,7 +120,10 @@ public sealed class StructuredTextComposition
                 new(0, pStart + primaryNfc.Length + 1, FontRole.Primary, IsSubordinate: false),
                 new(sStart, sChunk.Length, FontRole.Secondary, IsSubordinate: true)
             };
-            return new StructuredTextComposition(full, spans);
+            return new StructuredTextComposition(full, spans)
+            {
+                IsInlineSubordinate = true
+            };
         }
         else
         {
@@ -124,7 +139,8 @@ public sealed class StructuredTextComposition
             spans.Add(new(spacePos + 1, pChunk.Length, FontRole.Primary, IsSubordinate: true));
             return new StructuredTextComposition(full, spans)
             {
-                SwapRoleProminence = true
+                SwapRoleProminence = true,
+                IsInlineSubordinate = true
             };
         }
     }

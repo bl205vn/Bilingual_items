@@ -21,4 +21,10 @@ public interface IBilingualDiagnosticsApi
     /// and clears active caches. Dispose the returned handle to restore the previous setting.
     /// </summary>
     IDisposable PushDiagnosticConfigOverride(bool secondaryFirst);
+
+    /// <summary>
+    /// Temporarily overrides <c>SecondaryFirst</c>, <c>SecondaryFontSize</c>, and/or <c>SecondaryLanguage</c> in memory
+    /// (without persisting to <c>config.json</c>) and reconfigures fonts + caches. Dispose to restore.
+    /// </summary>
+    IDisposable PushDiagnosticConfigOverrideEx(bool? secondaryFirst, string? secondaryFontSize, string? secondaryLanguage);
 }

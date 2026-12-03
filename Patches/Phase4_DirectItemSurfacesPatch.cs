@@ -154,7 +154,8 @@ public static class Phase4_DirectItemSurfacesPatch
             {
                 PrimaryScaleFactor = sc,
                 SecondaryScaleFactor = sc,
-                SwapRoleProminence = secondaryFirst
+                SwapRoleProminence = secondaryFirst,
+                IsInlineSubordinate = true
             };
             Vector2 sz = measureFn(cand);
             if (sz.X <= maxWidth && sz.Y <= maxHeight)
@@ -181,7 +182,8 @@ public static class Phase4_DirectItemSurfacesPatch
                 UseTightOpticalStack = true,
                 PrimaryScaleFactor = secondaryFirst ? sub : prom,
                 SecondaryScaleFactor = secondaryFirst ? prom : sub,
-                SwapRoleProminence = secondaryFirst
+                SwapRoleProminence = secondaryFirst,
+                MaxSubordinateScaleMultiplier = 1.0f
             };
             Vector2 sz = measureFn(cand);
             if (sz.X <= maxWidth && sz.Y <= maxHeight)
@@ -195,7 +197,8 @@ public static class Phase4_DirectItemSurfacesPatch
             UseTightOpticalStack = true,
             PrimaryScaleFactor = secondaryFirst ? fSub : fProm,
             SecondaryScaleFactor = secondaryFirst ? fProm : fSub,
-            SwapRoleProminence = secondaryFirst
+            SwapRoleProminence = secondaryFirst,
+            MaxSubordinateScaleMultiplier = 1.0f
         };
 
         return PipelineC_CraftingRecipePatch.WrapTwoRoleCompositionToWidth(floorTwoLine, maxWidth, measureFn);
@@ -239,7 +242,8 @@ public static class Phase4_DirectItemSurfacesPatch
         var baseComp = new StructuredTextComposition(finalFullText, finalSpans)
         {
             SwapRoleProminence = secondaryFirst,
-            InterLinePadOverride = 2f
+            InterLinePadOverride = 2f,
+            IsInlineSubordinate = true
         };
 
         Func<StructuredTextComposition, Vector2> measureFn =
@@ -254,7 +258,8 @@ public static class Phase4_DirectItemSurfacesPatch
                 PrimaryScaleFactor = sc,
                 SecondaryScaleFactor = sc,
                 SwapRoleProminence = secondaryFirst,
-                InterLinePadOverride = 2f
+                InterLinePadOverride = 2f,
+                IsInlineSubordinate = true
             };
             if (measureFn(cand).X <= maxWidth)
                 return cand;
@@ -266,7 +271,8 @@ public static class Phase4_DirectItemSurfacesPatch
             SecondaryScaleFactor = 0.86f,
             SwapRoleProminence = secondaryFirst,
             InterLinePadOverride = 2f,
-            UseTightOpticalStack = true
+            UseTightOpticalStack = true,
+            IsInlineSubordinate = true
         };
         return PipelineC_CraftingRecipePatch.WrapTwoRoleCompositionToWidth(scaledForWrap, maxWidth, measureFn);
     }
@@ -309,7 +315,8 @@ public static class Phase4_DirectItemSurfacesPatch
                 UseTightOpticalStack = true,
                 PrimaryScaleFactor = sc,
                 SecondaryScaleFactor = sc,
-                SwapRoleProminence = secondaryFirst
+                SwapRoleProminence = secondaryFirst,
+                MaxSubordinateScaleMultiplier = 1.0f
             };
             if (measureFn(cand).X <= maxWidth)
                 return cand;
@@ -322,7 +329,8 @@ public static class Phase4_DirectItemSurfacesPatch
             UseTightOpticalStack = true,
             PrimaryScaleFactor = scales[^1],
             SecondaryScaleFactor = scales[^1],
-            SwapRoleProminence = secondaryFirst
+            SwapRoleProminence = secondaryFirst,
+            MaxSubordinateScaleMultiplier = 1.0f
         };
         return PipelineC_CraftingRecipePatch.WrapTwoRoleCompositionToWidth(floor, maxWidth, measureFn);
     }
@@ -345,7 +353,10 @@ public static class Phase4_DirectItemSurfacesPatch
             };
             if (suffix.Length > 0)
                 spans.Add(new RoleSpan(left.Length + secChunk.Length, suffix.Length, FontRole.Primary, IsSubordinate: false));
-            return new StructuredTextComposition(full, spans);
+            return new StructuredTextComposition(full, spans)
+            {
+                IsInlineSubordinate = true
+            };
         }
 
         string primChunk = $"({primary})";
@@ -360,7 +371,8 @@ public static class Phase4_DirectItemSurfacesPatch
             swappedSpans.Add(new RoleSpan(secondary.Length + 1 + primChunk.Length, suffix.Length, FontRole.Primary, IsSubordinate: false));
         return new StructuredTextComposition(swappedFull, swappedSpans)
         {
-            SwapRoleProminence = true
+            SwapRoleProminence = true,
+            IsInlineSubordinate = true
         };
     }
 
@@ -460,14 +472,22 @@ public static class Phase4_DirectItemSurfacesPatch
         SpriteFont font,
         StructuredTextComposition comp,
         Vector2 pos,
-        Color color,
+        Color? rawColor,
+        float alpha,
         float layerDepth)
     {
         using (BilingualRenderScope.Begin())
         {
             BilingualRenderScope.RegisterScopedSubstitution(comp.FullText, comp);
-            if (!BilingualFontRenderer.TryDrawString(b, font, comp.FullText, pos, color, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, layerDepth))
-                b.DrawString(font, comp.FullText, pos, color, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, layerDepth);
+            SpriteTextInterceptContext.DrawSpriteFontWithSpriteTextStyle(
+                b,
+                font,
+                comp.FullText,
+                pos,
+                rawColor,
+                alpha,
+                scale: 1f,
+                layerDepth);
         }
     }
 
@@ -575,8 +595,7 @@ public static class Phase4_DirectItemSurfacesPatch
                             {
                                 Vector2 sz = MeasureCompositionWithDialogueFont(comp);
                                 float drawY = MathF.Round(rowCenterY - (sz.Y * 0.5f));
-                                Color drawColor = SpriteTextInterceptContext.ResolveSpriteFontColor(color, alpha);
-                                DrawCompositionAt(b, Game1.dialogueFont, comp, new Vector2(drawX, drawY), drawColor, layerDepth);
+                                DrawCompositionAt(b, Game1.dialogueFont, comp, new Vector2(drawX, drawY), color, alpha, layerDepth);
 
                                 int dotStartX = (int)MathF.Ceiling(drawX + sz.X + 12f);
                                 int dotEndX = capturedTotalPosX - 24;
@@ -670,8 +689,7 @@ public static class Phase4_DirectItemSurfacesPatch
                                 {
                                     Vector2 sz = MeasureCompositionWithDialogueFont(comp);
                                     float drawY = MathF.Round(rowCenterY - (sz.Y * 0.5f));
-                                    Color drawColor = SpriteTextInterceptContext.ResolveSpriteFontColor(color, alpha);
-                                    DrawCompositionAt(b, Game1.dialogueFont, comp, new Vector2(drawX, drawY), drawColor, layerDepth);
+                                    DrawCompositionAt(b, Game1.dialogueFont, comp, new Vector2(drawX, drawY), color, alpha, layerDepth);
                                     return true;
                                 }));
                         }
@@ -865,8 +883,7 @@ public static class Phase4_DirectItemSurfacesPatch
                         Vector2 sz = MeasureCompositionWithDialogueFont(comp);
                         float drawX = MathF.Round(centerX - (sz.X * 0.5f));
                         float clampedY = Math.Min(drawY, __instance.yPositionOnScreen + __instance.height - 18f - sz.Y);
-                        Color drawColor = SpriteTextInterceptContext.ResolveSpriteFontColor(color, alpha);
-                        DrawCompositionAt(b, Game1.dialogueFont, comp, new Vector2(drawX, clampedY), drawColor, layerDepth);
+                        DrawCompositionAt(b, Game1.dialogueFont, comp, new Vector2(drawX, clampedY), color, alpha, layerDepth);
                         return true;
                     });
 

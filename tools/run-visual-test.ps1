@@ -10,6 +10,9 @@ param(
     [string]$Suite = "all",
     [string[]]$Scenarios = @(),
     [ValidateSet("current", "false", "true", "both")][string]$SecondaryFirstMode = "current",
+    [string[]]$SecondaryFontSizes = @(),
+    [string[]]$SecondaryLanguages = @(),
+    [string[]]$PrimaryLocales = @(),
     [int]$BenchmarkWarmupFrames = 0,
     [int]$BenchmarkMeasureFrames = 0,
     [bool]$CaptureUiLayer = $true,
@@ -51,18 +54,24 @@ $runId = Get-Date -Format "yyyyMMdd_HHmmss"
 $requestPath = Join-Path $ipcDir "request.json"
 $latestResultPath = Join-Path $ipcDir "latest_result.json"
 
-$sfModes = switch ($SecondaryFirstMode) {
-    "false" { @($false) }
-    "true"  { @($true) }
-    "both"  { @($false, $true) }
-    default { @() }
-}
+[bool[]]$sfModes = if ($SecondaryFirstMode -eq "false") { @($false) }
+elseif ($SecondaryFirstMode -eq "true") { @($true) }
+elseif ($SecondaryFirstMode -eq "both") { @($false, $true) }
+else { @() }
+
+[string[]]$scenarioList = @($Scenarios | ForEach-Object { $_ -split ',' } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+[string[]]$fontSizeList = @($SecondaryFontSizes | ForEach-Object { $_ -split ',' } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+[string[]]$secLangList = @($SecondaryLanguages | ForEach-Object { $_ -split ',' } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+[string[]]$primaryList = @($PrimaryLocales | ForEach-Object { $_ -split ',' } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 
 $requestObj = [ordered]@{
     runId                  = $runId
     suite                  = $Suite
-    scenarios              = @($Scenarios)
+    scenarios              = $scenarioList
     secondaryFirstModes    = $sfModes
+    secondaryFontSizes     = $fontSizeList
+    secondaryLanguages     = $secLangList
+    primaryLocales         = $primaryList
     autoLoadSave           = $SaveFolder
     captureUiLayer         = $CaptureUiLayer
     captureCompositedLayer = $CaptureCompositedLayer

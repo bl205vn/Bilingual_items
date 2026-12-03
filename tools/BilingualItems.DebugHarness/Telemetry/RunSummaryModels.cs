@@ -38,6 +38,9 @@ public sealed class ScenarioRunResult
     public string Phase { get; set; } = string.Empty;
     public float UiScale { get; set; } = 1.0f;
     public bool? SecondaryFirst { get; set; }
+    public string? SecondaryFontSize { get; set; }
+    public string? SecondaryLanguage { get; set; }
+    public string? PrimaryLocale { get; set; }
     public string Status { get; set; } = "pending";
     public string? CompositedImage { get; set; }
     public string? UiImage { get; set; }

@@ -37,10 +37,113 @@ public sealed class TrueTypeFontHandle : IBilingualFontHandle
 
         var loader = new StbTrueTypeSharpLoader(new StbTrueTypeSharpSettings());
         _fontSource = loader.Load(fontBytes);
-        _fontSource.GetMetricsForSize(resolvedSize, out int ascent, out int descent, out _);
-        float capTop = MathF.Max(0f, ascent * 0.15f);
-        float inkBottom = Math.Clamp(ascent + MathF.Abs(descent) * 0.45f, capTop + 1f, LineSpacing);
-        OpticalMetrics = new FontOpticalMetrics(capTop, inkBottom);
+        OpticalMetrics = ComputeOpticalMetrics(_fontSource, resolvedSize, LineSpacing);
+    }
+
+    private static FontOpticalMetrics ComputeOpticalMetrics(IFontSource fontSource, float resolvedSize, int lineSpacing)
+    {
+        const string capSamples = "AHMT0E";
+        const string lowerSamples = "acemnosux";
+        const string thaiBodySamples = "กขคงจชซดตทนบปผพฟมยรลวสอ";
+        const string cjkSamples = "あかさたなはまやらわ한글漢語";
+        const string referenceSamples = "AHMT0EgpyÁệあ한ก";
+
+        fontSource.GetMetricsForSize(resolvedSize, out int ascent, out int descent, out _);
+        float fallbackCapTop = MathF.Max(0f, ascent * 0.15f);
+        float fallbackInkBottom = Math.Clamp(ascent + MathF.Abs(descent) * 0.45f, fallbackCapTop + 1f, lineSpacing);
+        float fallbackBodyHeight = MathF.Max(1f, ascent * 0.68f);
+
+        try
+        {
+            var tops = new List<float>();
+            var bottoms = new List<float>();
+            foreach (char ch in referenceSamples)
+            {
+                if (TryMeasureGlyphBounds(fontSource, ch, resolvedSize, ascent, lineSpacing, out float top, out float bottom))
+                {
+                    tops.Add(top);
+                    bottoms.Add(bottom);
+                }
+            }
+
+            if (tops.Count > 0 && bottoms.Count > 0)
+            {
+                tops.Sort();
+                bottoms.Sort();
+                float capTop = tops[tops.Count / 4];
+                float inkBottom = MathF.Max(capTop + 1f, bottoms[(bottoms.Count * 3) / 4]);
+
+                float capH = MeasureMedianGlyphHeight(fontSource, capSamples, resolvedSize, ascent, lineSpacing);
+                float lowerH = MeasureMedianGlyphHeight(fontSource, lowerSamples, resolvedSize, ascent, lineSpacing);
+                float thaiH = MeasureMedianGlyphHeight(fontSource, thaiBodySamples, resolvedSize, ascent, lineSpacing);
+                float cjkH = MeasureMedianGlyphHeight(fontSource, cjkSamples, resolvedSize, ascent, lineSpacing);
+
+                float bodyHeight;
+                if (capH > 0f && lowerH > 0f)
+                    bodyHeight = MathF.Max(1f, (capH * 0.52f) + (lowerH * 0.48f));
+                else if (capH > 0f && thaiH > 0f)
+                    bodyHeight = MathF.Max(1f, (capH * 0.52f) + (MathF.Min(thaiH, capH * 0.82f) * 0.48f));
+                else if (capH > 0f)
+                    bodyHeight = MathF.Max(1f, capH * 0.84f);
+                else if (thaiH > 0f)
+                    bodyHeight = MathF.Max(1f, thaiH * 0.84f);
+                else if (cjkH > 0f)
+                    bodyHeight = MathF.Max(1f, cjkH * 0.78f);
+                else
+                    bodyHeight = MathF.Max(1f, MathF.Max(inkBottom - capTop, fallbackBodyHeight));
+
+                return new FontOpticalMetrics(capTop, inkBottom, bodyHeight);
+            }
+        }
+        catch
+        {
+            // Fallback to font-wide ascent/descent metrics if glyph query fails.
+        }
+
+        return new FontOpticalMetrics(fallbackCapTop, fallbackInkBottom, fallbackBodyHeight);
+    }
+
+    private static bool TryMeasureGlyphBounds(
+        IFontSource fontSource,
+        int codepoint,
+        float resolvedSize,
+        int ascent,
+        int lineSpacing,
+        out float top,
+        out float bottom)
+    {
+        top = 0f;
+        bottom = 0f;
+        int? glyphId = fontSource.GetGlyphId(codepoint);
+        if (!glyphId.HasValue)
+            return false;
+
+        fontSource.GetGlyphMetrics(glyphId.Value, resolvedSize, out _, out _, out int y0, out _, out int y1);
+        if (y1 <= y0)
+            return false;
+
+        top = MathF.Max(0f, ascent + y0);
+        bottom = MathF.Min(lineSpacing, ascent + y1);
+        return bottom > top;
+    }
+
+    private static float MeasureMedianGlyphHeight(
+        IFontSource fontSource,
+        string samples,
+        float resolvedSize,
+        int ascent,
+        int lineSpacing)
+    {
+        var heights = new List<float>(samples.Length);
+        foreach (char ch in samples)
+        {
+            if (TryMeasureGlyphBounds(fontSource, ch, resolvedSize, ascent, lineSpacing, out float top, out float bottom))
+                heights.Add(bottom - top);
+        }
+        if (heights.Count == 0)
+            return 0f;
+        heights.Sort();
+        return heights[heights.Count / 2];
     }
 
     public bool SupportsChar(char ch)

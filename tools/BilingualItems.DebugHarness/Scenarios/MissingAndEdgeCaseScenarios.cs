@@ -612,8 +612,10 @@ public static class MissingAndEdgeCaseScenarios
                     recipes.Add(new CraftingRecipe(firstKey, isCookingRecipe: false));
                 }
 
-                int extraHeight = recipes.Sum(r => r.bigCraftable ? 128 : 64);
-                lum.height = Math.Min(640, extraHeight + 256);
+                int extraInfoCount = (typeof(LevelUpMenu).GetField("extraInfoForLevel", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(lum) as List<string>)?.Count ?? 2;
+                int extraHeight = recipes.Sum(r => (r.bigCraftable ? 128 : 64) + 8);
+                int neededHeight = 96 + 80 + (extraInfoCount * 48) + extraHeight + 48;
+                lum.height = Math.Min(Math.Max(512, neededHeight), Math.Max(512, Game1.uiViewport.Height - 48));
                 lum.gameWindowSizeChanged(Rectangle.Empty, Rectangle.Empty);
                 ctx.Notes = $"Recipes={string.Join(", ", recipes.Select(r => r.DisplayName))}";
             }
@@ -1009,7 +1011,7 @@ public static class MissingAndEdgeCaseScenarios
             {
                 var msg = HUDMessage.ForItemGained(item, 1);
                 msg.transparency = 1f;
-                msg.timeLeft = 10000f;
+                msg.timeLeft = 2500f;
                 Game1.addHUDMessage(msg);
                 ctx.AddedHudMessages.Add(msg);
             }

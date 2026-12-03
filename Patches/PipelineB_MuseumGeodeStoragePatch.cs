@@ -167,7 +167,10 @@ public static class PipelineB_MuseumGeodeStoragePatch
                 new(prefix.Length, trimmedSecondary.Length, FontRole.Secondary),
                 new(prefix.Length + trimmedSecondary.Length, trailing.Length, FontRole.Primary)
             };
-            return new StructuredTextComposition(fullText, spans);
+            return new StructuredTextComposition(fullText, spans)
+            {
+                IsInlineSubordinate = true
+            };
         }
 
         string swappedFull = string.Concat(lead, trimmedSecondary, mid, trimmedPrimary, trailing);
@@ -185,7 +188,8 @@ public static class PipelineB_MuseumGeodeStoragePatch
         };
         return new StructuredTextComposition(swappedFull, swappedSpans)
         {
-            SwapRoleProminence = true
+            SwapRoleProminence = true,
+            IsInlineSubordinate = true
         };
     }
 
@@ -260,7 +264,10 @@ public static class PipelineB_MuseumGeodeStoragePatch
             if (suffix.Length > 0)
                 spans.Add(new(prefix.Length + 1 + secChunk.Length, suffix.Length, FontRole.Primary));
 
-            return new StructuredTextComposition(fullText, spans);
+            return new StructuredTextComposition(fullText, spans)
+            {
+                IsInlineSubordinate = true
+            };
         }
 
         string before = hoverText[..matchIndex];
@@ -279,7 +286,8 @@ public static class PipelineB_MuseumGeodeStoragePatch
 
         return new StructuredTextComposition(swappedInline, inlineSpans)
         {
-            SwapRoleProminence = true
+            SwapRoleProminence = true,
+            IsInlineSubordinate = true
         };
     }
 
@@ -318,7 +326,9 @@ public static class PipelineB_MuseumGeodeStoragePatch
             PrimaryScaleFactor = composition.PrimaryScaleFactor,
             SecondaryScaleFactor = composition.SecondaryScaleFactor,
             SwapRoleProminence = composition.SwapRoleProminence,
-            UseTightOpticalStack = composition.UseTightOpticalStack
+            UseTightOpticalStack = composition.UseTightOpticalStack,
+            IsInlineSubordinate = composition.IsInlineSubordinate,
+            MaxSubordinateScaleMultiplier = composition.MaxSubordinateScaleMultiplier
         };
     }
 
@@ -450,7 +460,10 @@ public static class PipelineB_MuseumGeodeStoragePatch
             InterLinePadOverride = composition.InterLinePadOverride,
             PrimaryScaleFactor = composition.PrimaryScaleFactor,
             SecondaryScaleFactor = composition.SecondaryScaleFactor,
-            SwapRoleProminence = composition.SwapRoleProminence
+            SwapRoleProminence = composition.SwapRoleProminence,
+            UseTightOpticalStack = composition.UseTightOpticalStack,
+            IsInlineSubordinate = composition.IsInlineSubordinate,
+            MaxSubordinateScaleMultiplier = composition.MaxSubordinateScaleMultiplier
         };
     }
 
@@ -1023,35 +1036,16 @@ public static class PipelineB_MuseumGeodeStoragePatch
                             BilingualRenderScope.RegisterScopedSubstitution(split.FirstLine, bilingualComp);
                             BilingualRenderScope.RegisterScopedSubstitution(visibleComp.FullText, visibleComp);
 
-                            Color drawColor = (color ?? Game1.textColor) * alpha;
                             Vector2 headerPos = new(x, y);
-                            Vector2 scaleVec = new(fitScale, fitScale);
-
-                            bool drawn = BilingualFontRenderer.TryDrawString(
+                            SpriteTextInterceptContext.DrawSpriteFontWithSpriteTextStyle(
                                 b,
                                 Game1.dialogueFont,
                                 visibleComp.FullText,
                                 headerPos,
-                                drawColor,
-                                rotation: 0f,
-                                origin: Vector2.Zero,
-                                scale: scaleVec,
-                                effects: SpriteEffects.None,
-                                layerDepth: layerDepth);
-
-                            if (!drawn)
-                            {
-                                b.DrawString(
-                                    Game1.dialogueFont,
-                                    visibleComp.FullText,
-                                    headerPos,
-                                    drawColor,
-                                    0f,
-                                    Vector2.Zero,
-                                    scaleVec,
-                                    SpriteEffects.None,
-                                    layerDepth);
-                            }
+                                color,
+                                alpha,
+                                fitScale,
+                                layerDepth);
                         }
                     }
                 }
