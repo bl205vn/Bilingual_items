@@ -136,6 +136,8 @@ public sealed class FileQueueIpcHost
             CaptureComposited = req.CaptureCompositedLayer ?? _config.CaptureCompositedLayer,
             CaptureUi = req.CaptureUiLayer ?? _config.CaptureUiLayer,
             SettleFrames = req.SettleFrames ?? _config.DefaultSettleFrames,
+            BenchmarkWarmupFrames = Math.Max(0, req.BenchmarkWarmupFrames),
+            BenchmarkMeasureFrames = Math.Max(0, req.BenchmarkMeasureFrames),
             FreezeTime = _config.FreezeTimeDuringSuite,
             ExitAfterRun = req.ExitAfterRun,
             OnCompleted = summary =>

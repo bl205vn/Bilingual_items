@@ -44,6 +44,25 @@ public sealed class PipelineATests
         Assert.Null(PipelineA_TooltipPatch.BuildTooltipComposition("Củ cải trắng", "Parsnip", false, hideDuplicates: true, overridePrimaryName: "Parsnip"));
         var localizedRecipe = PipelineA_TooltipPatch.BuildTooltipComposition("Rương (Công thức)", "Chest", false, true, "Rương gỗ", " (Công thức)");
         Assert.Equal("Rương gỗ (Công thức)\nChest", localizedRecipe!.FullText);
+
+        // Width budget soft-wraps long bilingual titles onto multiple lines without "..." (D1)
+        StructuredTextComposition? wrappedTitle = PipelineA_TooltipPatch.BuildTooltipComposition(
+            "Quần đùi tím may mắn viền vàng cực kỳ lấp lánh",
+            "Trimmed Lucky Purple Shorts Of Legend",
+            secondaryFirst: false,
+            hideDuplicates: true,
+            maxTitleWidth: 380f,
+            measureTitle: static c =>
+            {
+                string[] lines = c.FullText.Split('\n');
+                return new Microsoft.Xna.Framework.Vector2(lines.Max(l => l.Length * 14f), lines.Length * 32f);
+            });
+        Assert.NotNull(wrappedTitle);
+        Assert.DoesNotContain("...", wrappedTitle!.FullText);
+        Assert.Contains("Quần đùi", wrappedTitle.FullText);
+        Assert.Contains("Shorts", wrappedTitle.FullText);
+        Assert.Contains("Legend", wrappedTitle.FullText);
+        Assert.True(wrappedTitle.FullText.Split('\n').Max(l => l.Length * 14f) <= 380f);
     }
 
     [Fact]
@@ -53,10 +72,10 @@ public sealed class PipelineATests
             "Yêu cầu 1\nCà-rốt Hang", "Cà-rốt Hang", "Cave Carrot");
         Assert.NotNull(vi);
         Assert.Equal("Yêu cầu 1\nCà-rốt Hang\nCave Carrot", vi!.FullText);
-        Assert.Equal(0f, vi.DrawOffsetY);
-        Assert.Equal(1f, vi.InterLinePadOverride);
+        Assert.Equal(-4f, vi.DrawOffsetY);
+        Assert.Equal(2f, vi.InterLinePadOverride);
         Assert.Equal(0.88f, vi.SecondaryScaleFactor, precision: 3);
-        Assert.Equal(4f, vi.ExtraBottomPadding);
+        Assert.Equal(18f, vi.ExtraBottomPadding);
 
         // SecondaryFirst=true puts Cave Carrot as prominent on line 1 after prose prefix and keeps Cà-rốt Hang subordinate on line 2.
         StructuredTextComposition? viSwapped = PipelineA_TooltipPatch.BuildBarterComposition(
@@ -67,6 +86,9 @@ public sealed class PipelineATests
         Assert.Equal((FontRole.Primary, false), viSwapped.GetSpanAt(0));
         Assert.Equal((FontRole.Secondary, false), viSwapped.GetSpanAt("Yêu cầu 1\n".Length));
         Assert.Equal((FontRole.Primary, true), viSwapped.GetSpanAt("Yêu cầu 1\nCave Carrot\n".Length));
+        Assert.Equal(-4f, viSwapped.DrawOffsetY);
+        Assert.Equal(2f, viSwapped.InterLinePadOverride);
+        Assert.Equal(18f, viSwapped.ExtraBottomPadding);
         Assert.Equal(0.88f, viSwapped.PrimaryScaleFactor, precision: 3);
 
         // NFD decomposed inputs normalize cleanly to NFC before computing role spans

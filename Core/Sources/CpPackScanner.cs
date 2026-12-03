@@ -289,21 +289,103 @@ public sealed class CpPackScanner
             }
             else
             {
-                if (!string.IsNullOrWhiteSpace(resolvedFrom) &&
-                    PathContainmentGuard.TryResolveWithinRoot(state.RootDir, resolvedFrom, out string jsonFile) &&
-                    File.Exists(jsonFile) &&
-                    jsonFile.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                JsonArray? targetField = patch["TargetField"] as JsonArray;
+                if (targetField is { Count: >= 1 })
                 {
-                    JsonObject? data = TryParseJsonObject(jsonFile);
-                    if (data?["Entries"] is JsonObject e) RecordEdits(state, normTarget, e, seq);
-                    if (data?["Fields"] is JsonObject f) RecordEdits(state, normTarget, f, seq);
-                    if (data != null && data["Entries"] == null && data["Fields"] == null)
-                        RecordEdits(state, normTarget, data, seq);
+                    RecordTargetFieldEdit(state, normTarget, targetField, patch, resolvedFrom, seq);
                 }
+                else
+                {
+                    if (!string.IsNullOrWhiteSpace(resolvedFrom) &&
+                        PathContainmentGuard.TryResolveWithinRoot(state.RootDir, resolvedFrom, out string jsonFile) &&
+                        File.Exists(jsonFile) &&
+                        jsonFile.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                    {
+                        JsonObject? data = TryParseJsonObject(jsonFile);
+                        if (data?["Entries"] is JsonObject e) RecordEdits(state, normTarget, e, seq);
+                        if (data?["Fields"] is JsonObject f) RecordEdits(state, normTarget, f, seq);
+                        if (data != null && data["Entries"] == null && data["Fields"] == null)
+                            RecordEdits(state, normTarget, data, seq);
+                    }
 
-                RecordEdits(state, normTarget, patch["Entries"] as JsonObject, seq);
-                RecordEdits(state, normTarget, patch["Fields"] as JsonObject, seq);
+                    RecordEdits(state, normTarget, patch["Entries"] as JsonObject, seq);
+                    RecordEdits(state, normTarget, patch["Fields"] as JsonObject, seq);
+                }
             }
+        }
+    }
+
+    private static void RecordTargetFieldEdit(
+        MutablePackState state,
+        string normTarget,
+        JsonArray targetField,
+        JsonObject patch,
+        string? resolvedFrom,
+        int seq)
+    {
+        string? entryKey = ExpandTokens(state, ReadScalar(targetField[0]), null);
+        if (string.IsNullOrWhiteSpace(entryKey))
+            return;
+
+        JsonObject? fileObj = null;
+        if (!string.IsNullOrWhiteSpace(resolvedFrom) &&
+            PathContainmentGuard.TryResolveWithinRoot(state.RootDir, resolvedFrom, out string jsonFile) &&
+            File.Exists(jsonFile) &&
+            jsonFile.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+        {
+            fileObj = TryParseJsonObject(jsonFile);
+        }
+
+        if (targetField.Count == 1)
+        {
+            JsonNode? singleNode = patch["Entries"] ?? patch["Fields"] ?? fileObj;
+            if (singleNode is JsonValue scalarSingle && scalarSingle.TryGetValue<string>(out string? scalarSingleStr))
+            {
+                string? expanded = ExpandTokens(state, scalarSingleStr, null);
+                if (expanded != null)
+                    state.Edits.Add(new PendingEdit(normTarget, entryKey, IsStructured: false, expanded, IsDelete: false, seq));
+                return;
+            }
+
+            JsonObject? entriesSource = singleNode as JsonObject;
+            if (entriesSource == null)
+                return;
+
+            foreach (var kvp in entriesSource)
+            {
+                if (!kvp.Key.Equals("DisplayName", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                if (kvp.Value == null)
+                    state.Edits.Add(new PendingEdit(normTarget, entryKey, true, null, IsDelete: true, seq));
+                else if (kvp.Value is JsonValue jv && jv.TryGetValue<string>(out string? rawVal))
+                {
+                    string? expanded = ExpandTokens(state, rawVal, null);
+                    if (expanded != null)
+                        state.Edits.Add(new PendingEdit(normTarget, entryKey, true, expanded, IsDelete: false, seq));
+                }
+            }
+            return;
+        }
+
+        string? fieldName = ExpandTokens(state, ReadScalar(targetField[1]), null);
+        if (!string.Equals(fieldName, "DisplayName", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        JsonNode? valueNode = patch["Entries"] ?? patch["Fields"] ?? fileObj;
+        if (valueNode is JsonValue scalarVal && scalarVal.TryGetValue<string>(out string? scalarStr))
+        {
+            string? expanded = ExpandTokens(state, scalarStr, null);
+            if (expanded != null)
+                state.Edits.Add(new PendingEdit(normTarget, entryKey, true, expanded, IsDelete: false, seq));
+        }
+        else if (valueNode is JsonObject obj &&
+                 obj.FirstOrDefault(f => f.Key.Equals("DisplayName", StringComparison.OrdinalIgnoreCase)).Value is JsonValue fv &&
+                 fv.TryGetValue<string>(out string? fieldStr))
+        {
+            string? expanded = ExpandTokens(state, fieldStr, null);
+            if (expanded != null)
+                state.Edits.Add(new PendingEdit(normTarget, entryKey, true, expanded, IsDelete: false, seq));
         }
     }
 
@@ -315,11 +397,52 @@ public sealed class CpPackScanner
 
         foreach (var cond in when)
         {
-            string key = cond.Key.Trim();
+            string rawKey = cond.Key.Trim();
             string expectedRaw = ExpandTokens(state, ReadScalar(cond.Value), null) ?? string.Empty;
             var allowed = SplitComma(expectedRaw).ToArray();
 
-            if (key.Equals("Language", StringComparison.OrdinalIgnoreCase))
+            string baseKey = rawKey;
+            string? pipeModifier = null;
+            string? pipeArg = null;
+            int pipeIdx = rawKey.IndexOf('|');
+            if (pipeIdx >= 0)
+            {
+                baseKey = rawKey[..pipeIdx].Trim();
+                string modPart = rawKey[(pipeIdx + 1)..].Trim();
+                int eqIdx = modPart.IndexOf('=');
+                if (eqIdx <= 0)
+                    return false; // Unknown or malformed modifier: fail closed
+
+                pipeModifier = modPart[..eqIdx].Trim();
+                pipeArg = ExpandTokens(state, modPart[(eqIdx + 1)..].Trim(), null) ?? string.Empty;
+                if (!pipeModifier.Equals("contains", StringComparison.OrdinalIgnoreCase))
+                    return false; // Unsupported modifier: fail closed
+            }
+
+            if (!TryResolveConditionTokenValue(state, baseKey, currentPlatform, out string? tokenValue))
+                return false; // Unknown or runtime-only condition (e.g., HasMod, DayOfWeek): fail closed
+
+            if (pipeModifier != null)
+            {
+                var needles = SplitComma(pipeArg).ToArray();
+                bool containsMatch = !string.IsNullOrEmpty(tokenValue) &&
+                    needles.Any(n => tokenValue.IndexOf(n, StringComparison.OrdinalIgnoreCase) >= 0);
+
+                // Support both CP 2.x boolean `|contains=...: true` and `Language |contains=vi` shorthand.
+                bool matchesExpected = allowed.Length > 0 &&
+                    (allowed.Contains("true", StringComparer.OrdinalIgnoreCase) || allowed.Contains("false", StringComparer.OrdinalIgnoreCase))
+                    ? allowed.Contains(containsMatch ? "true" : "false", StringComparer.OrdinalIgnoreCase)
+                    : containsMatch;
+
+                if (!matchesExpected)
+                    return false;
+
+                if (baseKey.Equals("Language", StringComparison.OrdinalIgnoreCase) && containsMatch)
+                    languageMatch = state.LanguageCode;
+                continue;
+            }
+
+            if (baseKey.Equals("Language", StringComparison.OrdinalIgnoreCase))
             {
                 if (!string.IsNullOrEmpty(state.LanguageCode) &&
                     !allowed.Contains(state.LanguageCode, StringComparer.OrdinalIgnoreCase))
@@ -330,25 +453,37 @@ public sealed class CpPackScanner
                 continue;
             }
 
-            if (key.Equals("TargetPlatform", StringComparison.OrdinalIgnoreCase))
-            {
-                if (!allowed.Contains(currentPlatform, StringComparer.OrdinalIgnoreCase))
-                    return false;
-                continue;
-            }
-
-            if (state.ConfigValues.TryGetValue(key, out string? cfgVal) ||
-                state.DynamicTokens.TryGetValue(key, out cfgVal))
-            {
-                if (!allowed.Contains(cfgVal, StringComparer.OrdinalIgnoreCase))
-                    return false;
-                continue;
-            }
-
-            // Unknown or runtime-only condition (e.g., HasMod, DayOfWeek): fail closed to prevent misapplication
-            return false;
+            if (!allowed.Contains(tokenValue, StringComparer.OrdinalIgnoreCase))
+                return false;
         }
         return true;
+    }
+
+    private static bool TryResolveConditionTokenValue(
+        MutablePackState state,
+        string baseKey,
+        string currentPlatform,
+        out string? tokenValue)
+    {
+        if (baseKey.Equals("Language", StringComparison.OrdinalIgnoreCase))
+        {
+            tokenValue = state.LanguageCode;
+            return true;
+        }
+        if (baseKey.Equals("TargetPlatform", StringComparison.OrdinalIgnoreCase))
+        {
+            tokenValue = currentPlatform;
+            return true;
+        }
+        if (state.ConfigValues.TryGetValue(baseKey, out string? cfgVal) ||
+            state.DynamicTokens.TryGetValue(baseKey, out cfgVal))
+        {
+            tokenValue = cfgVal;
+            return true;
+        }
+
+        tokenValue = null;
+        return false;
     }
 
     private static void RecordLoad(MutablePackState state, string target, string? resolvedFrom, int priority, int seq)

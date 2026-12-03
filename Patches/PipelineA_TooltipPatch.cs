@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Text;
 using System.Text.RegularExpressions;
 using BilingualItems.Core.Fonts;
@@ -22,7 +21,8 @@ namespace BilingualItems.Patches;
 public static class PipelineA_TooltipPatch
 {
     private static readonly Regex CountSuffixRegex = new(@"(\s+x\d+)$", RegexOptions.Compiled);
-    private const int MaxBarterMemoEntries = 128;
+    private const int MaxBarterMemoEntries = 256;
+    public const float SoftTooltipOuterTargetWidth = 420f;
 
     private readonly record struct BarterMemoKey(
         string ItemId,
@@ -36,7 +36,7 @@ public static class PipelineA_TooltipPatch
         int FontGeneration,
         Gender PlayerGender);
 
-    private static readonly ConcurrentDictionary<BarterMemoKey, List<(string VanillaKey, StructuredTextComposition Comp)>> BarterCache = new();
+    private static readonly BoundedLruCache<BarterMemoKey, List<(string VanillaKey, StructuredTextComposition Comp)>> BarterCache = new(MaxBarterMemoEntries);
 
     public static void InvalidateCaches() => BarterCache.Clear();
 
@@ -62,13 +62,50 @@ public static class PipelineA_TooltipPatch
         _loggedError = false;
     }
 
+    public static float ComputeMaxTooltipTitleWidth(
+        CraftingRecipe? craftingIngredients = null,
+        IList<Item>? additionalCraftMaterials = null)
+    {
+        float safeWidth = 1280f;
+        try
+        {
+            int w = Utility.getSafeArea().Width;
+            if (w > 0)
+                safeWidth = w;
+        }
+        catch
+        {
+            // Headless unit test fallback
+        }
+
+        float craftSubWidth = 0f;
+        try
+        {
+            if (craftingIngredients != null && Game1.options?.showAdvancedCraftingInformation == true && Game1.smallFont != null)
+            {
+                int craftableCount = craftingIngredients.getCraftableCount(additionalCraftMaterials);
+                if (craftableCount > 1)
+                    craftSubWidth = Game1.smallFont.MeasureString(" (" + craftableCount + ")").X + 12f;
+            }
+        }
+        catch
+        {
+            // Ignore in headless tests
+        }
+
+        float targetOuter = Math.Clamp(SoftTooltipOuterTargetWidth, 320f, Math.Max(320f, safeWidth - 32f));
+        return Math.Clamp(targetOuter - 32f - craftSubWidth, 200f, Math.Max(200f, safeWidth - 68f - craftSubWidth));
+    }
+
     public static StructuredTextComposition? BuildTooltipComposition(
         string hoverTitle,
         string? secondaryName,
         bool secondaryFirst,
         bool hideDuplicates,
         string? overridePrimaryName = null,
-        string? localizedRecipeSuffix = null)
+        string? localizedRecipeSuffix = null,
+        float maxTitleWidth = 0f,
+        Func<StructuredTextComposition, Vector2>? measureTitle = null)
     {
         if (string.IsNullOrEmpty(hoverTitle) || string.IsNullOrWhiteSpace(secondaryName))
             return null;
@@ -81,29 +118,42 @@ public static class PipelineA_TooltipPatch
             return null;
 
         string secondaryLine = secondaryName.Trim();
+        StructuredTextComposition comp;
         if (!secondaryFirst)
         {
             string renderedPrimaryLine = string.IsNullOrEmpty(suffix) ? renderedBase : renderedBase + suffix;
-            return StructuredTextComposition.CreateTwoLine(renderedPrimaryLine, FontRole.Primary, secondaryLine, FontRole.Secondary);
+            comp = StructuredTextComposition.CreateTwoLine(renderedPrimaryLine, FontRole.Primary, secondaryLine, FontRole.Secondary);
+        }
+        else
+        {
+            string secNorm = NormalizeNfc(secondaryLine);
+            string baseNorm = NormalizeNfc(renderedBase);
+            string line1Prefix = string.IsNullOrEmpty(countSuffix) ? secNorm : secNorm + countSuffix;
+            string fullText = string.Concat(line1Prefix, recipeSuffix, "\n", baseNorm);
+
+            var spans = new List<RoleSpan>(3)
+            {
+                new(0, line1Prefix.Length, FontRole.Secondary, IsSubordinate: false)
+            };
+            if (!string.IsNullOrEmpty(recipeSuffix))
+                spans.Add(new(line1Prefix.Length, recipeSuffix.Length, FontRole.Primary, IsSubordinate: false));
+            spans.Add(new(line1Prefix.Length + recipeSuffix.Length + 1, baseNorm.Length, FontRole.Primary, IsSubordinate: true));
+
+            comp = new StructuredTextComposition(fullText, spans)
+            {
+                SwapRoleProminence = true
+            };
         }
 
-        string secNorm = NormalizeNfc(secondaryLine);
-        string baseNorm = NormalizeNfc(renderedBase);
-        string line1Prefix = string.IsNullOrEmpty(countSuffix) ? secNorm : secNorm + countSuffix;
-        string fullText = string.Concat(line1Prefix, recipeSuffix, "\n", baseNorm);
-
-        var spans = new List<RoleSpan>(3)
+        if (maxTitleWidth > 0f)
         {
-            new(0, line1Prefix.Length, FontRole.Secondary, IsSubordinate: false)
-        };
-        if (!string.IsNullOrEmpty(recipeSuffix))
-            spans.Add(new(line1Prefix.Length, recipeSuffix.Length, FontRole.Primary, IsSubordinate: false));
-        spans.Add(new(line1Prefix.Length + recipeSuffix.Length + 1, baseNorm.Length, FontRole.Primary, IsSubordinate: true));
+            Func<StructuredTextComposition, Vector2> measureFn =
+                measureTitle ?? (static c => PipelineC_CraftingRecipePatch.MeasureCompositionSize(Game1.dialogueFont, c, 12f));
+            if (measureFn(comp).X > maxTitleWidth)
+                comp = PipelineC_CraftingRecipePatch.WrapTwoRoleCompositionToWidth(comp, maxTitleWidth, measureFn);
+        }
 
-        return new StructuredTextComposition(fullText, spans)
-        {
-            SwapRoleProminence = true
-        };
+        return comp;
     }
 
     public static void SplitTooltipSuffix(
@@ -179,9 +229,7 @@ public static class PipelineA_TooltipPatch
         if (!BarterCache.TryGetValue(memoKey, out List<(string VanillaKey, StructuredTextComposition Comp)>? cached))
         {
             cached = BuildBarterCacheEntries(extraItemToShowIndex, extraItemToShowAmount, cfg);
-            if (BarterCache.Count >= MaxBarterMemoEntries)
-                BarterCache.Clear();
-            BarterCache[memoKey] = cached;
+            BarterCache.Set(memoKey, cached);
         }
 
         for (int i = 0; i < cached.Count; i++)
@@ -283,7 +331,7 @@ public static class PipelineA_TooltipPatch
         {
             if (string.IsNullOrWhiteSpace(suffix))
             {
-                // Wrap secondary item name onto its own line without parentheses; keep DrawOffsetY = 0f so tall diacritics/CJK clear top border.
+                // Shift upward 4px inside y+20..y+minimum_box_height and reserve +18px bottom padding so inner bottom border stays >= 9px clear (D2).
                 string firstChunk = prefix + normPrimary;
                 return new StructuredTextComposition(
                     firstChunk + "\n" + normSecondary,
@@ -293,10 +341,10 @@ public static class PipelineA_TooltipPatch
                         new(firstChunk.Length + 1, normSecondary.Length, FontRole.Secondary, IsSubordinate: true)
                     })
                 {
-                    DrawOffsetY = 0f,
-                    InterLinePadOverride = 1f,
+                    DrawOffsetY = -4f,
+                    InterLinePadOverride = 2f,
                     SecondaryScaleFactor = 0.88f,
-                    ExtraBottomPadding = 4f
+                    ExtraBottomPadding = 18f
                 };
             }
 
@@ -321,10 +369,10 @@ public static class PipelineA_TooltipPatch
             spansWrap.Add(new(prefix.Length + normSecondary.Length + 1, normPrimary.Length, FontRole.Primary, IsSubordinate: true));
             return new StructuredTextComposition(fullWrap, spansWrap)
             {
-                DrawOffsetY = 0f,
-                InterLinePadOverride = 1f,
+                DrawOffsetY = -4f,
+                InterLinePadOverride = 2f,
                 PrimaryScaleFactor = 0.88f,
-                ExtraBottomPadding = 4f,
+                ExtraBottomPadding = 18f,
                 SwapRoleProminence = true
             };
         }
@@ -401,7 +449,12 @@ public static class PipelineA_TooltipPatch
 
     internal static class DrawToolTipPatch
     {
-        public static void Prefix(ref string hoverTitle, Item? hoveredItem, out IDisposable? __state)
+        public static void Prefix(
+            ref string hoverTitle,
+            Item? hoveredItem,
+            CraftingRecipe? craftingIngredients,
+            IList<Item>? additionalCraftMaterials,
+            out IDisposable? __state)
         {
             __state = null;
             try
@@ -418,13 +471,15 @@ public static class PipelineA_TooltipPatch
                 SourceId secondarySource = SourceId.Parse(cfg.SecondaryLanguage);
                 BilingualNamePair pair = _resolver.Resolve(hoveredItem, primarySource, secondarySource, cfg.FallbackToVanillaEnglish, cfg.HideDuplicateNames);
 
+                float maxTitleW = ComputeMaxTooltipTitleWidth(craftingIngredients, additionalCraftMaterials);
                 StructuredTextComposition? comp = BuildTooltipComposition(
                     hoverTitle,
                     pair.Secondary,
                     cfg.SecondaryFirst,
                     cfg.HideDuplicateNames,
                     overridePrimaryName: null,
-                    TryLoadLiveRecipeSuffix());
+                    TryLoadLiveRecipeSuffix(),
+                    maxTitleWidth: maxTitleW);
 
                 if (comp != null)
                 {
@@ -458,7 +513,7 @@ public static class PipelineA_TooltipPatch
     {
         public static void Prefix(
             string? text,
-            string? boldTitleText,
+            ref string? boldTitleText,
             ref string? extraItemToShowIndex,
             int extraItemToShowAmount,
             out IDisposable? __state)
@@ -466,6 +521,15 @@ public static class PipelineA_TooltipPatch
             __state = null;
             if (!string.IsNullOrWhiteSpace(extraItemToShowIndex))
                 extraItemToShowIndex = NormalizeBarterItemIdForVanillaSizing(extraItemToShowIndex);
+
+            if (string.IsNullOrEmpty(boldTitleText) &&
+                PipelineB_MuseumGeodeStoragePatch.TryConsumeDescriptionOnlyTitle(text, out StructuredTextComposition? descTitleComp) &&
+                descTitleComp != null)
+            {
+                boldTitleText = descTitleComp.FullText;
+                BilingualStringTracker.RegisterComposition(descTitleComp);
+                BilingualStringTracker.Register(boldTitleText);
+            }
 
             bool hasBarter = !string.IsNullOrWhiteSpace(extraItemToShowIndex);
             bool shouldScope = hasBarter || BilingualStringTracker.IsTracked(text) || BilingualStringTracker.IsTracked(boldTitleText);
@@ -720,7 +784,7 @@ public static class PipelineA_TooltipPatch
             int xOffset,
             int yOffset,
             int moneyAmountToDisplayAtBottom,
-            string? boldTitleText,
+            ref string? boldTitleText,
             int healAmountToDisplay,
             string[]? buffIconsToDisplay,
             Item? hoveredItem,
@@ -737,6 +801,15 @@ public static class PipelineA_TooltipPatch
             __state = null;
             if (!string.IsNullOrWhiteSpace(extraItemToShowIndex))
                 extraItemToShowIndex = NormalizeBarterItemIdForVanillaSizing(extraItemToShowIndex);
+
+            if (string.IsNullOrEmpty(boldTitleText) && text != null && text.Length > 0 &&
+                PipelineB_MuseumGeodeStoragePatch.TryConsumeDescriptionOnlyTitle(text.ToString(), out StructuredTextComposition? descTitleComp) &&
+                descTitleComp != null)
+            {
+                boldTitleText = descTitleComp.FullText;
+                BilingualStringTracker.RegisterComposition(descTitleComp);
+                BilingualStringTracker.Register(boldTitleText);
+            }
 
             bool hasBarter = !string.IsNullOrWhiteSpace(extraItemToShowIndex);
             bool hasTrackedText = !hasBarter &&

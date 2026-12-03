@@ -130,12 +130,16 @@ public static class PatchSignatureValidator
     public static IReadOnlyList<PatchTargetDescriptor> BuildPhase3Descriptors() =>
         Phase3_AdditionalItemSurfacesPatch.BuildDescriptors();
 
+    public static IReadOnlyList<PatchTargetDescriptor> BuildPhase4Descriptors() =>
+        Phase4_DirectItemSurfacesPatch.BuildDescriptors();
+
     public static IReadOnlyList<PatchTargetDescriptor> BuildAllDescriptors()
     {
         var all = new List<PatchTargetDescriptor>();
         all.AddRange(BuildPhase1Descriptors());
         all.AddRange(BuildPhase2Descriptors());
         all.AddRange(BuildPhase3Descriptors());
+        all.AddRange(BuildPhase4Descriptors());
         return all;
     }
 

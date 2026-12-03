@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using BilingualItems.DebugHarness.Capture;
 using BilingualItems.DebugHarness.Input;
@@ -17,6 +18,8 @@ public sealed class ScenarioRunOptions
     public bool CaptureComposited { get; set; } = true;
     public bool CaptureUi { get; set; } = true;
     public int SettleFrames { get; set; } = 4;
+    public int BenchmarkWarmupFrames { get; set; }
+    public int BenchmarkMeasureFrames { get; set; }
     public bool FreezeTime { get; set; } = true;
     public bool ExitAfterRun { get; set; }
     public Action<RunSummary>? OnCompleted { get; set; }
@@ -31,6 +34,8 @@ public sealed class ScenarioRunner
         SettleOpen,
         ApplyHover,
         SettleHover,
+        BenchmarkWarmup,
+        BenchmarkMeasure,
         WaitCapture,
         NextStep,
         PendingQuit
@@ -52,6 +57,8 @@ public sealed class ScenarioRunner
     private ScenarioRunResult? _currentResult;
     private int _ticksRemaining;
     private int _captureWaitTicks;
+    private double _currentOpenMs;
+    private double _currentHoverMs;
     private float _originalUiScale = 1f;
     private bool _originalPauseOutOfFocus = true;
     private long _logStartOffset;
@@ -169,6 +176,23 @@ public sealed class ScenarioRunner
                     ArmCapture();
                 break;
 
+            case RunnerPhase.BenchmarkWarmup:
+                if (--_ticksRemaining <= 0)
+                {
+                    FrameBenchmarkProfiler.StartMeasurement();
+                    _ticksRemaining = _options!.BenchmarkMeasureFrames * 3 + 30;
+                    _phase = RunnerPhase.BenchmarkMeasure;
+                }
+                break;
+
+            case RunnerPhase.BenchmarkMeasure:
+                if (FrameBenchmarkProfiler.DrawSampleCount >= _options!.BenchmarkMeasureFrames || --_ticksRemaining <= 0)
+                {
+                    _currentResult!.Performance = FrameBenchmarkProfiler.StopAndBuildSummary(_currentOpenMs, _currentHoverMs);
+                    ArmCapture();
+                }
+                break;
+
             case RunnerPhase.WaitCapture:
                 CheckCaptureCompletion();
                 break;
@@ -231,6 +255,9 @@ public sealed class ScenarioRunner
         {
             Game1.exitActiveMenu();
             SyntheticCursorController.ClearOverride();
+            FrameBenchmarkProfiler.ResetScenario();
+            _currentOpenMs = 0;
+            _currentHoverMs = 0;
             _currentContext = new ScenarioContext(_monitor, _helper)
             {
                 OutputDirectory = _options?.OutputDirectory,
@@ -238,7 +265,9 @@ public sealed class ScenarioRunner
             };
             _currentTelemetry = new TelemetryCollector(_getDiagnosticsApi());
 
+            long openStart = Stopwatch.GetTimestamp();
             _currentWork.Scenario.Open(_currentContext);
+            _currentOpenMs = (Stopwatch.GetTimestamp() - openStart) * 1000.0 / Stopwatch.Frequency;
 
             if (_currentContext.SkipCapture)
             {
@@ -264,9 +293,21 @@ public sealed class ScenarioRunner
     {
         try
         {
+            FrameBenchmarkProfiler.ArmColdFirstDraw();
+            long hoverStart = Stopwatch.GetTimestamp();
             _currentWork.Scenario.ApplyHover(_currentContext!, Game1.activeClickableMenu);
-            _ticksRemaining = Math.Max(1, _options!.SettleFrames);
-            _phase = RunnerPhase.SettleHover;
+            _currentHoverMs = (Stopwatch.GetTimestamp() - hoverStart) * 1000.0 / Stopwatch.Frequency;
+
+            if (_options!.BenchmarkMeasureFrames > 0)
+            {
+                _ticksRemaining = Math.Max(1, _options.BenchmarkWarmupFrames);
+                _phase = RunnerPhase.BenchmarkWarmup;
+            }
+            else
+            {
+                _ticksRemaining = Math.Max(1, _options.SettleFrames);
+                _phase = RunnerPhase.SettleHover;
+            }
         }
         catch (Exception ex)
         {
@@ -276,7 +317,20 @@ public sealed class ScenarioRunner
 
     private void ArmCapture()
     {
-        string scaleTag = _options!.UiScales.Length > 1 ? $"_s{_currentWork.Scale:0.00}" : string.Empty;
+        bool wantComp = _options!.CaptureComposited;
+        bool wantUi = _options.CaptureUi && _currentWork.Scenario.CaptureUiLayer;
+        if (!wantComp && !wantUi)
+        {
+            _currentResult!.Notes = _currentContext?.Notes;
+            _currentResult.Telemetry = _currentTelemetry?.BuildSummary() ?? new ScenarioTelemetrySummary();
+            _currentResult.Status = "ok";
+            _summary!.Scenarios.Add(_currentResult);
+            CleanupCurrentStep();
+            _phase = RunnerPhase.NextStep;
+            return;
+        }
+
+        string scaleTag = _options.UiScales.Length > 1 ? $"_s{_currentWork.Scale:0.00}" : string.Empty;
         string stepDir = _currentWork.SecondaryFirstMode.HasValue
             ? Path.Combine(_options.OutputDirectory, _currentWork.SecondaryFirstMode.Value ? "sf_true" : "sf_false")
             : _options.OutputDirectory;
@@ -286,8 +340,8 @@ public sealed class ScenarioRunner
         FrameCaptureService.ArmCapture(
             $"{prefix}_composited.png",
             $"{prefix}_ui.png",
-            _options.CaptureComposited,
-            _options.CaptureUi && _currentWork.Scenario.CaptureUiLayer);
+            wantComp,
+            wantUi);
         _captureWaitTicks = 60;
         _phase = RunnerPhase.WaitCapture;
     }
@@ -344,6 +398,7 @@ public sealed class ScenarioRunner
     {
         try
         {
+            FrameBenchmarkProfiler.ResetScenario();
             SyntheticCursorController.ClearOverride();
             FrameCaptureService.Reset();
             if (_currentContext != null)

@@ -76,6 +76,7 @@ public sealed class ModEntry : Mod, IDisposable
         Optional_PowersTabPatch.Configure(_powerResolver, _catalog, () => _config, () => _config.ShowPowersTab, warnOnce);
         Optional_QuestLogObjectivePatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowQuestObjective, warnOnce);
         Phase3_AdditionalItemSurfacesPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
+        Phase4_DirectItemSurfacesPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
         Compat_CjbAndBetterCrafting.Configure(_itemResolver, _catalog, () => _config);
 
         _diagnostics = new DiagnosticCommands(
@@ -94,6 +95,7 @@ public sealed class ModEntry : Mod, IDisposable
         Monitor.Log($"Initialized with {_patchReport.AppliedPatches.Count} active patches, {_patchReport.DisabledPatches.Count} disabled.", LogLevel.Info);
 
         helper.Events.GameLoop.GameLaunched += OnGameLaunched;
+        helper.Events.GameLoop.SaveLoaded += OnSaveLoaded;
         helper.Events.Content.LocaleChanged += OnLocaleChanged;
         helper.Events.Content.AssetsInvalidated += OnAssetsInvalidated;
 
@@ -133,6 +135,45 @@ public sealed class ModEntry : Mod, IDisposable
         }
     }
 
+    private void OnSaveLoaded(object? sender, SaveLoadedEventArgs e)
+    {
+        try
+        {
+            if (_catalog == null || _itemResolver == null)
+                return;
+
+            _fontManager?.GetSecondarySmallHandle();
+            _fontManager?.GetSecondaryHandleForRole(FontRoleKind.DialogueFont, Game1.dialogueFont);
+
+            string liveLocale = LocalizedContentManager.CurrentLanguageString ?? "en";
+            SourceId primarySource = _catalog.ResolvePrimarySource("auto", liveLocale);
+            SourceId secondarySource = SourceId.Parse(_config.SecondaryLanguage);
+
+            _catalog.TryResolveString(secondarySource, "Data/Objects", "0", out _);
+            _catalog.TryResolveString(secondarySource, "Strings/Objects", "Parsnip_Name", out _);
+
+            if (Game1.player?.Items != null)
+            {
+                foreach (Item? item in Game1.player.Items)
+                {
+                    if (item != null)
+                    {
+                        _itemResolver.Resolve(
+                            item,
+                            primarySource,
+                            secondarySource,
+                            _config.FallbackToVanillaEnglish,
+                            _config.HideDuplicateNames);
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Never disrupt save loading if pre-warming encounters an unready font or asset
+        }
+    }
+
     private void OnLocaleChanged(object? sender, LocaleChangedEventArgs e)
     {
         BilingualRenderScope.Reset();
@@ -144,6 +185,7 @@ public sealed class ModEntry : Mod, IDisposable
         PipelineC_CraftingRecipePatch.InvalidateCaches();
         PipelineC_HudMessagePatch.InvalidateCaches();
         Phase3_AdditionalItemSurfacesPatch.InvalidateCaches();
+        Phase4_DirectItemSurfacesPatch.InvalidateCaches();
         _itemResolver?.InvalidateCache();
         _fontManager?.Invalidate();
     }
@@ -163,6 +205,7 @@ public sealed class ModEntry : Mod, IDisposable
             PipelineC_CraftingRecipePatch.InvalidateCaches();
             PipelineC_HudMessagePatch.InvalidateCaches();
             Phase3_AdditionalItemSurfacesPatch.InvalidateCaches();
+            Phase4_DirectItemSurfacesPatch.InvalidateCaches();
             _fontManager?.Invalidate();
         }
     }
@@ -217,6 +260,7 @@ public sealed class ModEntry : Mod, IDisposable
         PipelineC_CraftingRecipePatch.InvalidateCaches();
         PipelineC_HudMessagePatch.InvalidateCaches();
         Phase3_AdditionalItemSurfacesPatch.InvalidateCaches();
+        Phase4_DirectItemSurfacesPatch.InvalidateCaches();
     }
 
     private sealed class DiagnosticConfigOverrideScope : IDisposable
@@ -237,6 +281,7 @@ public sealed class ModEntry : Mod, IDisposable
         PipelineC_CraftingRecipePatch.InvalidateCaches();
         PipelineC_HudMessagePatch.InvalidateCaches();
         Phase3_AdditionalItemSurfacesPatch.InvalidateCaches();
+        Phase4_DirectItemSurfacesPatch.InvalidateCaches();
         _itemResolver?.InvalidateCache();
         _fontManager?.Reconfigure(
             SourceId.Parse(_config.SecondaryLanguage),

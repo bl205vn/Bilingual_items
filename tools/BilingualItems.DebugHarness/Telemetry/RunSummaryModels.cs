@@ -45,6 +45,32 @@ public sealed class ScenarioRunResult
     public string? Notes { get; set; }
     public string? Error { get; set; }
     public ScenarioTelemetrySummary Telemetry { get; set; } = new();
+    public ScenarioPerformanceSummary? Performance { get; set; }
+}
+
+public sealed class ScenarioPerformanceSummary
+{
+    public int SampleFrames { get; set; }
+    public double OpenMs { get; set; }
+    public double HoverMs { get; set; }
+    public double? ColdFirstDrawMs { get; set; }
+    public PerformanceMetricStats DrawMs { get; set; } = new();
+    public PerformanceMetricStats UpdateMs { get; set; } = new();
+    public PerformanceMetricStats FrameIntervalMs { get; set; } = new();
+    public long ManagedMemoryDeltaBytes { get; set; }
+    public int Gen0Collections { get; set; }
+    public int Gen1Collections { get; set; }
+    public int Gen2Collections { get; set; }
+}
+
+public sealed class PerformanceMetricStats
+{
+    public int Count { get; set; }
+    public double Mean { get; set; }
+    public double P50 { get; set; }
+    public double P95 { get; set; }
+    public double Min { get; set; }
+    public double Max { get; set; }
 }
 
 public sealed class ScenarioTelemetrySummary

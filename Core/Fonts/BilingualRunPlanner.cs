@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Microsoft.Xna.Framework;
@@ -17,7 +16,9 @@ public sealed record TextRunPlan(
     Vector2 TotalSize,
     int LineCount,
     float VisualHeight = 0f,
-    float VisualTop = 0f);
+    float VisualTop = 0f,
+    float ShiftedVisualTop = 0f,
+    float ShiftedVisualBottom = 0f);
 
 /// <summary>
 /// Plans NFC-normalized, Fixed-Role text runs over abstracted <see cref="IBilingualFontHandle"/> instances
@@ -26,14 +27,14 @@ public sealed record TextRunPlan(
 /// </summary>
 public static class BilingualRunPlanner
 {
-    private const int MaxCacheEntries = 512;
+    private const int MaxCacheEntries = 1024;
     private const float InterLineOpticalPad = 6f;
     private const float BottomOpticalMinSlack = 6f;
     private const float MinInterLineRatio = 0.72f;
     private const float MaxInlineShift = 8f;
 
     private static readonly string[] LineSplitSeparators = { "\r\n", "\r", "\n" };
-    private static readonly ConcurrentDictionary<PlanCacheKey, TextRunPlan?> Cache = new();
+    private static readonly BoundedLruCache<PlanCacheKey, TextRunPlan?> Cache = new(MaxCacheEntries);
 
     private readonly struct PlanCacheKey : IEquatable<PlanCacheKey>
     {
@@ -112,6 +113,7 @@ public static class BilingualRunPlanner
                 hash.Add(Composition.RubyMaxLineWidth);
                 hash.Add(Composition.UseTightOpticalStack);
                 hash.Add(Composition.HonorSecondaryFontSizeOnSmallSurface);
+                hash.Add(Composition.ShadowReserveY);
                 hash.Add(Composition.RubyAnnotations?.Count ?? 0);
                 if (Composition.Spans.Count > 0)
                 {
@@ -145,6 +147,7 @@ public static class BilingualRunPlanner
                 a.RubyMaxLineWidth != b.RubyMaxLineWidth ||
                 a.UseTightOpticalStack != b.UseTightOpticalStack ||
                 a.HonorSecondaryFontSizeOnSmallSurface != b.HonorSecondaryFontSizeOnSmallSurface ||
+                a.ShadowReserveY != b.ShadowReserveY ||
                 a.Spans.Count != b.Spans.Count ||
                 (a.RubyAnnotations?.Count ?? 0) != (b.RubyAnnotations?.Count ?? 0))
             {
@@ -216,9 +219,7 @@ public static class BilingualRunPlanner
             return cached;
 
         TextRunPlan? plan = BuildPlan(effectiveText, primaryHandle, secondaryHandle, secondaryScale, composition, rubyPrimaryHandle, rubySecondaryHandle, rubySizeMode, primarySubordinateHandle, primarySubordinateScale);
-        if (Cache.Count >= MaxCacheEntries)
-            Cache.Clear();
-        Cache[cacheKey] = plan;
+        Cache.Set(cacheKey, plan);
         return plan;
     }
 
@@ -242,9 +243,7 @@ public static class BilingualRunPlanner
             return cached;
 
         TextRunPlan? plan = BuildPlan(effectiveText, primaryHandle, secondaryHandle, secondaryScale, composition, rubyPrimaryHandle, rubySecondaryHandle, rubySizeMode, primarySubordinateHandle, primarySubordinateScale);
-        if (Cache.Count >= MaxCacheEntries)
-            Cache.Clear();
-        Cache[cacheKey] = plan;
+        Cache.Set(cacheKey, plan);
         return plan;
     }
 
@@ -361,7 +360,7 @@ public static class BilingualRunPlanner
                 LineBuildResult? nextNonEmpty = i + 1 < lineResults.Count ? lineResults[i + 1] : null;
                 if (nextNonEmpty != null && tightOpticalStack)
                 {
-                    float pad = interLinePadOverride ?? 2f;
+                    float pad = MathF.Max(2f, interLinePadOverride ?? 2f);
                     float desired = MathF.Ceiling(lr.MaxInkBottom - nextNonEmpty.MinCapTop + pad);
                     float lineInkSpan = MathF.Max(8f, lr.MaxInkBottom - lr.MinCapTop);
                     advanceY = Math.Clamp(desired, MathF.Max(8f, lineInkSpan * 0.85f), lr.LineHeight);
@@ -403,7 +402,17 @@ public static class BilingualRunPlanner
             }
 
             float visualHeight = maxVisualBottom > 0f ? maxVisualBottom : currentY;
-            return new TextRunPlan(runs, new Vector2(maxLineWidth, currentY), lines.Length, visualHeight, firstNonEmptyVisualTop);
+            float shadowReserveY = composition?.ShadowReserveY ?? 0f;
+            float shiftedVisualTop = firstNonEmptyVisualTop + drawOffsetY;
+            float shiftedVisualBottom = visualHeight + drawOffsetY + shadowReserveY;
+            return new TextRunPlan(
+                runs,
+                new Vector2(maxLineWidth, currentY),
+                lines.Length,
+                visualHeight,
+                firstNonEmptyVisualTop,
+                shiftedVisualTop,
+                shiftedVisualBottom);
         }
         finally
         {

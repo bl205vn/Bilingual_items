@@ -198,16 +198,7 @@ public static class Phase2Scenarios
             LibraryMuseum museum = Game1.RequireLocation<LibraryMuseum>("ArchaeologyHouse");
             Game1.currentLocation = museum;
 
-            Item? candidate = null;
-            foreach (string id in new[] { "(O)74", "(O)96", "(O)100", "(O)101", "(O)103", "(O)538", "(O)539", "(O)540" })
-            {
-                Item item = ItemRegistry.Create(id);
-                if (museum.isItemSuitableForDonation(item))
-                {
-                    candidate = item;
-                    break;
-                }
-            }
+            Item? candidate = ctx.FindOrTemporarilyUndonateMuseumItem(museum);
             candidate ??= ItemRegistry.Create("(O)96");
 
             ctx.BackupAndSetInventorySlot(0, candidate);
@@ -218,6 +209,7 @@ public static class Phase2Scenarios
                 blackFadeAlpha = 0f,
                 state = MuseumMenu.placingInMuseumState
             };
+            ctx.Notes = $"Item={candidate.QualifiedItemId} ({candidate.DisplayName}), suitable={museum.isItemSuitableForDonation(candidate)}";
             Game1.activeClickableMenu = mm;
         }
 
@@ -579,20 +571,34 @@ public static class Phase2Scenarios
                 Type menuType = activeMenu.GetType();
                 object? searchBox = menuType.GetField("SearchBox", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(activeMenu);
                 PropertyInfo? textProp = searchBox?.GetType().GetProperty("Text", BindingFlags.Instance | BindingFlags.Public);
+                MethodInfo? resetMethod = menuType.GetMethod("ResetItemView", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
                 if (searchBox != null && textProp != null && textProp.CanWrite)
                 {
-                    textProp.SetValue(searchBox, "parsnip");
-                    MethodInfo? resetMethod = menuType.GetMethod("ResetItemView", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                    if (resetMethod != null)
+                    void ApplyCjbSearch(string query)
                     {
-                        ParameterInfo[] ps = resetMethod.GetParameters();
-                        object?[] args = ps
-                            .Select(p => p.HasDefaultValue
-                                ? p.DefaultValue
-                                : (p.ParameterType.IsValueType ? Activator.CreateInstance(p.ParameterType) : null))
-                            .ToArray();
-                        resetMethod.Invoke(activeMenu, args);
+                        textProp.SetValue(searchBox, query);
+                        if (resetMethod != null)
+                        {
+                            ParameterInfo[] ps = resetMethod.GetParameters();
+                            object?[] args = ps
+                                .Select(p => p.HasDefaultValue
+                                    ? p.DefaultValue
+                                    : (p.ParameterType.IsValueType ? Activator.CreateInstance(p.ParameterType) : null))
+                                .ToArray();
+                            resetMethod.Invoke(activeMenu, args);
+                        }
                     }
+
+                    ApplyCjbSearch("cu cai");
+                    int diacriticCount = (activeMenu as ItemGrabMenu)?.ItemsToGrabMenu?.actualInventory?.Count ?? -1;
+
+                    ApplyCjbSearch("parsnip");
+                    int parsnipCount = (activeMenu as ItemGrabMenu)?.ItemsToGrabMenu?.actualInventory?.Count ?? -1;
+
+                    if (parsnipCount == 0 && diacriticCount > 0)
+                        ApplyCjbSearch("cu cai");
+
+                    ctx.Notes = $"{ctx.Notes}; search('cu cai')={diacriticCount}, search('parsnip')={parsnipCount}";
                 }
 
                 ClickableComponent? target = null;
@@ -683,6 +689,9 @@ public static class Phase2Scenarios
     private sealed class SpecialOrdersBoardScenario : ISurfaceScenario
     {
         private readonly string _boardType;
+        private StardewValley.SpecialOrders.SpecialOrder? _rewardOrder;
+        private StardewValley.SpecialOrders.Rewards.ObjectReward? _addedReward;
+
         public string Id { get; }
         public string Phase => "P2";
         public string Description { get; }
@@ -697,7 +706,24 @@ public static class Phase2Scenarios
         public void Open(ScenarioContext ctx)
         {
             ctx.SnapshotAvailableSpecialOrders();
-            Game1.activeClickableMenu = new SpecialOrdersBoard(_boardType);
+            var sb = new SpecialOrdersBoard(_boardType);
+            if (_boardType != "Qi")
+            {
+                bool hasObjectReward =
+                    (sb.leftOrder?.rewards?.Any(r => r is StardewValley.SpecialOrders.Rewards.ObjectReward o && o.objectInstance != null) ?? false) ||
+                    (sb.rightOrder?.rewards?.Any(r => r is StardewValley.SpecialOrders.Rewards.ObjectReward o && o.objectInstance != null) ?? false);
+
+                if (!hasObjectReward && sb.leftOrder?.rewards != null)
+                {
+                    _rewardOrder = sb.leftOrder;
+                    _addedReward = new StardewValley.SpecialOrders.Rewards.ObjectReward();
+                    _addedReward.itemKey.Value = "74";
+                    _addedReward.amount.Value = 1;
+                    _rewardOrder.rewards.Add(_addedReward);
+                    ctx.Notes = "Injected temporary ObjectReward (O)74 for deterministic visual check";
+                }
+            }
+            Game1.activeClickableMenu = sb;
         }
 
         public void ApplyHover(ScenarioContext ctx, IClickableMenu? activeMenu)
@@ -706,19 +732,36 @@ public static class Phase2Scenarios
                 SyntheticCursorController.HoverComponent(activeMenu, sb.acceptLeftQuestButton ?? sb.acceptRightQuestButton);
         }
 
-        public void Teardown(ScenarioContext ctx) => ctx.RestoreAll();
+        public void Teardown(ScenarioContext ctx)
+        {
+            if (_rewardOrder?.rewards != null && _addedReward != null)
+                _rewardOrder.rewards.Remove(_addedReward);
+            _rewardOrder = null;
+            _addedReward = null;
+            ctx.RestoreAll();
+        }
     }
 
     private sealed class ShopStorageCatalogueScenario : ISurfaceScenario
     {
         public string Id => "24_shop_storage_catalogue";
         public string Phase => "P2";
-        public string Description => "ShopMenu FurnitureCatalogue (_isStorageShop == true) hover";
+        public string Description => "ShopMenu Furniture Catalogue (_isStorageShop == true) hover";
 
         public void Open(ScenarioContext ctx)
         {
-            if (!Utility.TryOpenShopMenu("FurnitureCatalogue", Game1.player.currentLocation, null, null, forceOpen: true))
-                Utility.TryOpenShopMenu("Catalogue", Game1.player.currentLocation, null, null, forceOpen: true);
+            if (Utility.TryOpenShopMenu("Furniture Catalogue", Game1.player.currentLocation, null, null, forceOpen: true))
+            {
+                ctx.Notes = "ShopId=Furniture Catalogue";
+            }
+            else if (Utility.TryOpenShopMenu("Catalogue", Game1.player.currentLocation, null, null, forceOpen: true))
+            {
+                ctx.Notes = "Fallback ShopId=Catalogue";
+            }
+            else
+            {
+                ctx.Notes = "Failed to open Furniture Catalogue or Catalogue";
+            }
         }
 
         public void ApplyHover(ScenarioContext ctx, IClickableMenu? activeMenu)

@@ -23,7 +23,7 @@ public sealed class RealAssetSmokeTests
     public void BuildAllDescriptors_ValidatesAll32Phase1To3SignaturesAgainstRealStardew1615()
     {
         IReadOnlyList<PatchTargetDescriptor> all = PatchSignatureValidator.BuildAllDescriptors();
-        Assert.Equal(32, all.Count); // 11 Phase 1 + 16 Phase 2 + 5 Phase 3
+        Assert.Equal(37, all.Count); // 11 Phase 1 + 16 Phase 2 + 5 Phase 3 + 5 Phase 4
 
         foreach (PatchTargetDescriptor desc in all)
         {

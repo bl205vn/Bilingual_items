@@ -112,25 +112,25 @@ public sealed class PipelineC_DirectDrawTests
         Assert.Equal(FontRole.Secondary, full.GetRoleAt("Wood ".Length));
         Assert.Equal(FontRole.Secondary, full.GetRoleAt(full.FullText.Length - 1));
 
-        // Clamped with "..."
-        // "Parsnip (Củ cải...)" -> length 19 => 190f
-        StructuredTextComposition? clamped = PipelineC_CraftingRecipePatch.BuildClampedCompactIngredient(
+        // Narrower width now switches to 2-line / wrapped composition without "..."
+        StructuredTextComposition? wrapped = PipelineC_CraftingRecipePatch.BuildClampedCompactIngredient(
             "Parsnip", "Củ cải trắng rất dài", maxWidth: 190f, MonospaceWidth, hideDuplicates: true);
-        Assert.NotNull(clamped);
-        Assert.EndsWith("...)", clamped!.FullText);
-        Assert.StartsWith("Parsnip (", clamped.FullText);
-        Assert.True(MonospaceWidth(clamped.FullText) <= 190f);
+        Assert.NotNull(wrapped);
+        Assert.DoesNotContain("...", wrapped!.FullText);
+        Assert.Contains("Parsnip", wrapped.FullText);
+        Assert.Contains("Củ cải trắng", wrapped.FullText);
 
-        int secStart = "Parsnip ".Length;
-        Assert.Equal(FontRole.Primary, clamped.GetRoleAt(0));
-        Assert.Equal(FontRole.Primary, clamped.GetRoleAt(secStart - 1));
-        for (int i = secStart; i < clamped.FullText.Length; i++)
-            Assert.Equal(FontRole.Secondary, clamped.GetRoleAt(i));
+        int secStart = wrapped.FullText.IndexOf('\n') + 1;
+        Assert.True(secStart > 0);
+        Assert.Equal(FontRole.Primary, wrapped.GetRoleAt(0));
+        Assert.Equal(FontRole.Secondary, wrapped.GetRoleAt(secStart));
 
-        // Too narrow even for 1 char + "..."
-        StructuredTextComposition? overflow = PipelineC_CraftingRecipePatch.BuildClampedCompactIngredient(
+        // Even at very narrow width (90f), wraps graphemes cleanly without returning null or "..."
+        StructuredTextComposition? veryNarrow = PipelineC_CraftingRecipePatch.BuildClampedCompactIngredient(
             "Parsnip", "Củ cải trắng", maxWidth: 90f, MonospaceWidth, hideDuplicates: true);
-        Assert.Null(overflow);
+        Assert.NotNull(veryNarrow);
+        Assert.DoesNotContain("...", veryNarrow!.FullText);
+        Assert.True(veryNarrow.FullText.Split('\n').Max(l => MonospaceWidth(l)) <= 90f);
 
         // Duplicate suppression and spoiler guard
         Assert.Null(PipelineC_CraftingRecipePatch.BuildClampedCompactIngredient(
@@ -165,11 +165,33 @@ public sealed class PipelineC_DirectDrawTests
         Assert.Equal(0.75f, shrunk.SecondaryScaleFactor);
         Assert.DoesNotContain("...", shrunk.FullText);
 
-        // If maxWidth is tighter (e.g. 140), even whole-row 0.78/0.68 overflows (80*0.78 + 140*0.68 = 157.6 > 140) -> ellipsis fallback kicks in cleanly.
-        StructuredTextComposition? clamped = PipelineC_CraftingRecipePatch.BuildClampedCompactComposition(
-            "Parsnip", "Sweet Potato", maxWidth: 140f, MeasureScaled, hideDuplicates: true);
-        Assert.NotNull(clamped);
-        Assert.EndsWith("...)", clamped!.FullText);
+        // If maxWidth is tighter (e.g. 140), switches to 2-line / wrapped fit with zero "..."
+        StructuredTextComposition? wrappedTight = PipelineC_CraftingRecipePatch.BuildClampedCompactComposition(
+            "Parsnip", "Sweet Potato", maxWidth: 140f,
+            c =>
+            {
+                string[] lines = c.FullText.Split('\n');
+                float maxW = 0f;
+                int offset = 0;
+                foreach (string line in lines)
+                {
+                    float lw = 0f;
+                    for (int i = 0; i < line.Length; i++)
+                    {
+                        FontRole r = c.GetRoleAt(offset + i);
+                        lw += r == FontRole.Secondary ? 10f * c.SecondaryScaleFactor : 10f * c.PrimaryScaleFactor;
+                    }
+                    if (lw > maxW) maxW = lw;
+                    offset += line.Length + 1;
+                }
+                return new Vector2(maxW, lines.Length * 24f);
+            },
+            hideDuplicates: true);
+        Assert.NotNull(wrappedTight);
+        Assert.DoesNotContain("...", wrappedTight!.FullText);
+        Assert.Contains("Parsnip", wrappedTight.FullText);
+        Assert.Contains("Sweet", wrappedTight.FullText);
+        Assert.Contains("Potato", wrappedTight.FullText);
 
         // Whole-row scaling test for CraftingRecipe 36px rows:
         // "Parsnip " (80) + "(Sweet Potato)" (140) -> at (0.78, 0.68) = 62.4 + 95.2 = 157.6 <= 165 -> fits FULL without "..."!
@@ -389,8 +411,8 @@ public sealed class PipelineC_DirectDrawTests
             measureWidth: s => s.Length * 10f);
         Assert.Null(heightOverflow);
 
-        // Both primary & secondary overflowing width on tightest height-fitting rung clamp grapheme-safely without parentheses!
-        StructuredTextComposition? bothClamped = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+        // Both primary & secondary overflowing width wrap onto multiple lines cleanly without "..." or parentheses!
+        StructuredTextComposition? bothWrapped = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Thạch anh Siêu dài Tiếng Việt",
             "VeryLongSecondaryMaterialNameHere",
             secondaryFirst: false,
@@ -403,13 +425,12 @@ public sealed class PipelineC_DirectDrawTests
             },
             maxRowHeight: 66f,
             maxWidth: 200f);
-        Assert.NotNull(bothClamped);
-        Assert.Contains("\n", bothClamped!.FullText);
-        Assert.DoesNotContain("(", bothClamped.FullText);
-        string[] clampedLines = bothClamped.FullText.Split('\n');
-        Assert.EndsWith("...", clampedLines[0]);
-        Assert.EndsWith("...", clampedLines[1]);
-        Assert.True(clampedLines.Max(l => l.Length * 12f) <= 200f);
+        Assert.NotNull(bothWrapped);
+        Assert.Contains("\n", bothWrapped!.FullText);
+        Assert.DoesNotContain("(", bothWrapped.FullText);
+        Assert.DoesNotContain("...", bothWrapped.FullText);
+        string[] wrappedLines = bothWrapped.FullText.Split('\n');
+        Assert.True(wrappedLines.Max(l => l.Length * 12f) <= 200f);
 
         // Duplicate and "???" guards
         Assert.Null(PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
@@ -417,10 +438,10 @@ public sealed class PipelineC_DirectDrawTests
         Assert.Null(PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "???", "Wood", secondaryFirst: false, hideDuplicates: true, measuredTwoLineHeight: 50f));
 
-        // 2-line with long secondary string clamps only the secondary line cleanly when primary fits
-        StructuredTextComposition? wideTwoLineClamped = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+        // 2-line with long secondary string wraps secondary cleanly while preserving all text (zero "...")
+        StructuredTextComposition? wideTwoLineWrapped = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Stone",
-            "VeryLongSecondaryMaterialName",
+            "Very Long Secondary Material Name",
             secondaryFirst: false,
             hideDuplicates: true,
             c =>
@@ -431,11 +452,12 @@ public sealed class PipelineC_DirectDrawTests
             },
             maxRowHeight: 66f,
             maxWidth: 200f);
-        Assert.NotNull(wideTwoLineClamped);
-        Assert.Contains("\n", wideTwoLineClamped!.FullText);
-        Assert.StartsWith("Stone\n", wideTwoLineClamped.FullText);
-        Assert.EndsWith("...", wideTwoLineClamped.FullText);
-        Assert.True(wideTwoLineClamped.FullText.Split('\n').Max(l => l.Length * 12f) <= 200f);
+        Assert.NotNull(wideTwoLineWrapped);
+        Assert.Contains("\n", wideTwoLineWrapped!.FullText);
+        Assert.StartsWith("Stone\n", wideTwoLineWrapped.FullText);
+        Assert.DoesNotContain("...", wideTwoLineWrapped.FullText);
+        Assert.Contains("Material", wideTwoLineWrapped.FullText);
+        Assert.True(wideTwoLineWrapped.FullText.Split('\n').Max(l => l.Length * 12f) <= 200f);
 
         Assert.Null(PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Stone",

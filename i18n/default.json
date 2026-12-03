@@ -28,8 +28,8 @@
   "gmcm.show-powers.tooltip": "Show bilingual titles for unlocked Special Items & Powers while preserving '???' spoilers.",
   "gmcm.show-quest-objective.name": "Quest Log Objectives",
   "gmcm.show-quest-objective.tooltip": "Show bilingual item names strictly on Quest Log objective progress lines.",
-  "gmcm.show-extra-surfaces.name": "Extra Item UIs (Shop Sell, Fish, Mastery, Pond)",
-  "gmcm.show-extra-surfaces.tooltip": "Show bilingual names when selling in shops, catching fish, viewing Mastery Cave rewards, and checking Fish Ponds.",
+  "gmcm.show-extra-surfaces.name": "Extra Item UIs (Shop Sell, Fish, Mastery, Summary & Recipes)",
+  "gmcm.show-extra-surfaces.tooltip": "Show bilingual names when selling in shops, catching fish, viewing Mastery Cave, Fish Ponds, end-of-day Shipping, Mine Loss List, Level-Up/Letter recipes, and Special Orders rewards.",
 
   "gmcm.section.advanced": "Advanced",
   "gmcm.custom-font.name": "Custom Secondary Font Path",

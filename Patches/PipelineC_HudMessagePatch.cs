@@ -1,35 +1,33 @@
-using System.Collections.Concurrent;
-using System.Globalization;
 using System.Text;
 using BilingualItems.Core.Fonts;
 using BilingualItems.Core.Resolution;
 using BilingualItems.Core.Sources;
+using Microsoft.Xna.Framework;
 using StardewValley;
 
 namespace BilingualItems.Patches;
 
 /// <summary>
 /// Phase 2 Pipeline C hook for <see cref="HUDMessage.draw"/>.
-/// Renders item-gained pickup toasts as vertical 2-line bilingual blocks inside vanilla's 96px ribbon,
-/// optically centered and respecting SecondaryFontSize (Small / MatchPrimary / Large) and SecondaryFirst
-/// without mutating <see cref="HUDMessage.message"/> or <see cref="HUDMessage.type"/> (LOCK-02).
+/// Renders item-gained pickup toasts as vertical bilingual blocks inside vanilla's ribbon,
+/// optically centered and wrapping cleanly without "..." truncation (LOCK-02).
 /// </summary>
 public static class PipelineC_HudMessagePatch
 {
     public const float DefaultMaxWidth = 420f;
     public const float DefaultMaxInkHeight = 60f;
     public const float TextOriginToRibbonCenterY = 14f;
-    private const int MaxMemoEntries = 128;
+    private const int MaxMemoEntries = 256;
 
     private readonly record struct ToastRung(float Scale, float InterLinePad);
 
     private static readonly ToastRung[] ToastLadder =
     {
-        new(1.00f, 2f),
+        new(1.00f, 3f),
         new(0.92f, 2f),
-        new(0.84f, 1f),
-        new(0.76f, 1f),
-        new(0.68f, 0f)
+        new(0.84f, 2f),
+        new(0.76f, 2f),
+        new(0.68f, 2f)
     };
 
     private readonly record struct HudMemoKey(
@@ -41,7 +39,7 @@ public static class PipelineC_HudMessagePatch
         int FontMode,
         int FontGeneration);
 
-    private static readonly ConcurrentDictionary<HudMemoKey, StructuredTextComposition?> ToastCache = new();
+    private static readonly BoundedLruCache<HudMemoKey, StructuredTextComposition?> ToastCache = new(MaxMemoEntries);
 
     private static IItemNameResolver? _resolver;
     private static ISourceCatalog? _catalog;
@@ -74,6 +72,9 @@ public static class PipelineC_HudMessagePatch
     {
         try
         {
+            int safeW = Utility.getSafeArea().Width;
+            if (safeW > 0)
+                return Math.Clamp(safeW - 180f, 320f, 640f);
             int vw = Game1.uiViewport.Width;
             if (vw > 0)
                 return Math.Clamp(vw - 220f, 320f, 640f);
@@ -174,22 +175,41 @@ public static class PipelineC_HudMessagePatch
             }
         }
 
-        // Pass 2: Grapheme-safe clamping for ultra-long names that still exceed maxWidth.
-        for (int i = 0; i < ToastLadder.Length; i++)
+        // Pass 2: Grapheme/UAX14-safe wrapping for ultra-long names that still exceed maxWidth (zero "...").
+        float wrappedInkBudget = Math.Max(maxInkHeight, 72f);
+        for (int i = ToastLadder.Length - 1; i >= 0; i--)
         {
-            StructuredTextComposition? clamped = TryBuildClampedVerticalToast(
+            StructuredTextComposition? wrapped = TryBuildWrappedVerticalToast(
                 primary,
                 secondary,
                 secondaryFirst,
                 ToastLadder[i],
                 measureFn,
-                maxInkHeight,
+                wrappedInkBudget,
                 maxWidth);
-            if (clamped != null)
-                return clamped;
+            if (wrapped != null)
+                return wrapped;
         }
 
-        return null;
+        ToastRung floorRung = ToastLadder[^1];
+        StructuredTextComposition floorBase = CreateVerticalToastComposition(
+            primary, secondary, secondaryFirst, floorRung.Scale, floorRung.Scale, 0f, floorRung.InterLinePad);
+        StructuredTextComposition forcedWrapped = PipelineC_CraftingRecipePatch.WrapTwoRoleCompositionToWidth(
+            floorBase,
+            maxWidth,
+            c => new Vector2(measureFn(c).Width, 24f));
+        (_, float fTop, float fBot) = measureFn(forcedWrapped);
+        float forcedOffsetY = MathF.Round(TextOriginToRibbonCenterY - ((fTop + fBot) * 0.5f));
+        return new StructuredTextComposition(forcedWrapped.FullText, forcedWrapped.Spans)
+        {
+            DrawOffsetY = forcedOffsetY,
+            InterLinePadOverride = floorRung.InterLinePad,
+            PrimaryScaleFactor = floorRung.Scale,
+            SecondaryScaleFactor = floorRung.Scale,
+            UseTightOpticalStack = true,
+            HonorSecondaryFontSizeOnSmallSurface = true,
+            SwapRoleProminence = secondaryFirst
+        };
     }
 
     private static StructuredTextComposition CreateVerticalToastComposition(
@@ -217,7 +237,7 @@ public static class PipelineC_HudMessagePatch
         };
     }
 
-    private static StructuredTextComposition? TryBuildClampedVerticalToast(
+    private static StructuredTextComposition? TryBuildWrappedVerticalToast(
         string primary,
         string secondary,
         bool secondaryFirst,
@@ -226,87 +246,28 @@ public static class PipelineC_HudMessagePatch
         float maxInkHeight,
         float maxWidth)
     {
-        StructuredTextComposition minimalProbe = CreateVerticalToastComposition(
-            ".", ".", secondaryFirst, rung.Scale, rung.Scale, 0f, rung.InterLinePad);
-        (float minW, float minTop, float minBot) = measureFn(minimalProbe);
-        if (MathF.Max(0f, minBot - minTop) > maxInkHeight || minW > maxWidth)
-            return null;
+        StructuredTextComposition baseProbe = CreateVerticalToastComposition(
+            primary, secondary, secondaryFirst, rung.Scale, rung.Scale, 0f, rung.InterLinePad);
+        StructuredTextComposition wrapped = PipelineC_CraftingRecipePatch.WrapTwoRoleCompositionToWidth(
+            baseProbe,
+            maxWidth,
+            c => new Vector2(measureFn(c).Width, 24f));
 
-        string fittedPrimary = FitToastPartGraphemeSafe(
-            primary,
-            candidate =>
-            {
-                StructuredTextComposition c = CreateVerticalToastComposition(
-                    candidate, ".", secondaryFirst, rung.Scale, rung.Scale, 0f, rung.InterLinePad);
-                (float w, float top, float bot) = measureFn(c);
-                return MathF.Max(0f, bot - top) <= maxInkHeight && w <= maxWidth;
-            }) ?? string.Empty;
-
-        if (fittedPrimary.Length == 0)
-            return null;
-
-        string fittedSecondary = FitToastPartGraphemeSafe(
-            secondary,
-            candidate =>
-            {
-                StructuredTextComposition c = CreateVerticalToastComposition(
-                    fittedPrimary, candidate, secondaryFirst, rung.Scale, rung.Scale, 0f, rung.InterLinePad);
-                (float w, float top, float bot) = measureFn(c);
-                return MathF.Max(0f, bot - top) <= maxInkHeight && w <= maxWidth;
-            }) ?? string.Empty;
-
-        if (fittedSecondary.Length == 0)
-            return null;
-
-        StructuredTextComposition probeFinal = CreateVerticalToastComposition(
-            fittedPrimary, fittedSecondary, secondaryFirst, rung.Scale, rung.Scale, 0f, rung.InterLinePad);
-        (float finalW, float finalTop, float finalBot) = measureFn(probeFinal);
+        (float finalW, float finalTop, float finalBot) = measureFn(wrapped);
         if (finalW > maxWidth || MathF.Max(0f, finalBot - finalTop) > maxInkHeight)
             return null;
 
         float centeredOffsetY = MathF.Round(TextOriginToRibbonCenterY - ((finalTop + finalBot) * 0.5f));
-        return CreateVerticalToastComposition(
-            fittedPrimary, fittedSecondary, secondaryFirst, rung.Scale, rung.Scale, centeredOffsetY, rung.InterLinePad);
-    }
-
-    private static string? FitToastPartGraphemeSafe(string value, Func<string, bool> fits)
-    {
-        if (fits(value))
-            return value;
-
-        int[] boundaries = StringInfo.ParseCombiningCharacters(value);
-        if (boundaries.Length == 0)
-            return null;
-
-        int bestBoundaryIdx = -1;
-        int lo = 1;
-        int hi = boundaries.Length - 1;
-        while (lo <= hi)
+        return new StructuredTextComposition(wrapped.FullText, wrapped.Spans)
         {
-            int mid = lo + ((hi - lo) / 2);
-            string prefix = value[..boundaries[mid]].TrimEnd();
-            if (prefix.Length == 0)
-            {
-                lo = mid + 1;
-                continue;
-            }
-
-            if (fits(prefix + "..."))
-            {
-                bestBoundaryIdx = mid;
-                lo = mid + 1;
-            }
-            else
-            {
-                hi = mid - 1;
-            }
-        }
-
-        if (bestBoundaryIdx < 1)
-            return null;
-
-        string clipped = value[..boundaries[bestBoundaryIdx]].TrimEnd();
-        return clipped.Length > 0 ? clipped + "..." : null;
+            DrawOffsetY = centeredOffsetY,
+            InterLinePadOverride = rung.InterLinePad,
+            PrimaryScaleFactor = rung.Scale,
+            SecondaryScaleFactor = rung.Scale,
+            UseTightOpticalStack = true,
+            HonorSecondaryFontSizeOnSmallSurface = true,
+            SwapRoleProminence = secondaryFirst
+        };
     }
 
     public static class HudMessageDrawPatch
@@ -363,9 +324,7 @@ public static class PipelineC_HudMessagePatch
                         DefaultMaxInkHeight,
                         maxWidth);
 
-                    if (ToastCache.Count >= MaxMemoEntries)
-                        ToastCache.Clear();
-                    ToastCache[memoKey] = comp;
+                    ToastCache.Set(memoKey, comp);
                 }
 
                 if (comp == null)

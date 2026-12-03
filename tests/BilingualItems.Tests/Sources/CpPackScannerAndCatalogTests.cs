@@ -150,4 +150,52 @@ public sealed class CpPackScannerAndCatalogTests
             Directory.Delete(tempPack, recursive: true);
         }
     }
+
+    [Fact]
+    public void CpPackScanner_AppliesTargetFieldAndContainsConditionModifiers()
+    {
+        string tempPack = Path.Combine(Path.GetTempPath(), "bi_tf_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempPack);
+        try
+        {
+            File.WriteAllText(Path.Combine(tempPack, "manifest.json"), @"{ ""Name"": ""TargetField Test"", ""UniqueID"": ""Test.TargetField"", ""Version"": ""1.0.0"" }");
+            File.WriteAllText(Path.Combine(tempPack, "content.json"), @"{
+              ""Format"": ""2.0.0"",
+              ""Changes"": [
+                {
+                  ""Action"": ""EditData"",
+                  ""Target"": ""Data/AdditionalLanguages"",
+                  ""Entries"": { ""vi"": { ""LanguageCode"": ""vi-VN"" } }
+                },
+                {
+                  ""Action"": ""EditData"",
+                  ""Target"": ""Data/Objects"",
+                  ""TargetField"": [""74"", ""DisplayName""],
+                  ""Entries"": ""Mảnh Ngũ sắc Custom"",
+                  ""When"": { ""Language |contains=vi"": ""true"" }
+                },
+                {
+                  ""Action"": ""EditData"",
+                  ""Target"": ""Strings/Objects"",
+                  ""TargetField"": [""Parsnip_Name""],
+                  ""Entries"": ""Củ cải TargetField"",
+                  ""When"": { ""Language |contains=fr"": ""true"" }
+                }
+              ]
+            }");
+
+            using var catalog = new SourceCatalog(null, string.Empty);
+            catalog.ScanPacks(new[] { tempPack });
+            SourceId pid = SourceId.Parse("pack:Test.TargetField:vi-VN");
+
+            Assert.Equal("Mảnh Ngũ sắc Custom", catalog.GetPatchedDisplayName(pid, "Data/Objects", "74"));
+
+            // Second change's When (contains=fr on "vi-VN") must evaluate false!
+            Assert.False(catalog.TryResolveString(pid, "Strings/Objects", "Parsnip_Name", out _));
+        }
+        finally
+        {
+            Directory.Delete(tempPack, recursive: true);
+        }
+    }
 }

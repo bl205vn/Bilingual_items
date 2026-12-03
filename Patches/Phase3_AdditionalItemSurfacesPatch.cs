@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -9,6 +8,7 @@ using HarmonyLib;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using StardewValley;
+using StardewValley.BellsAndWhistles;
 using StardewValley.Buildings;
 using StardewValley.GameData.Movies;
 using StardewValley.ItemTypeDefinitions;
@@ -19,15 +19,15 @@ namespace BilingualItems.Patches;
 
 /// <summary>
 /// Phase 3 Harmony patches covering the remaining high-visibility Stardew Valley 1.6.15 item UIs:
-/// ShopMenu sell-inventory hover &amp; non-Item ISalable (MovieConcession) tooltips, FishingRod fish-caught popup,
-/// MasteryTrackerMenu reward titles, and PondQueryMenu Fish Pond title &amp; fetch-request text.
+/// ShopMenu sell-inventory hover, list-row anti-ellipsis/price-overlap, non-Item ISalable (MovieConcession) tooltips,
+/// FishingRod fish-caught popup, MasteryTrackerMenu reward titles, and PondQueryMenu Fish Pond title &amp; fetch-request text.
 /// </summary>
 public static class Phase3_AdditionalItemSurfacesPatch
 {
     public const float FishPopupMaxWidth = 268f;
-    public const float FishPopupMaxInkHeight = 52f;
-    private const float FishPopupTargetCenterY = 23f;
-    private const int MaxMemoEntries = 128;
+    public const float FishPopupMaxInkHeight = 46f;
+    private const float FishPopupTargetCenterY = 21f;
+    private const int MaxMemoEntries = 256;
     private static readonly float[] MasteryShrinkSteps = { 0.84f, 0.76f, 0.68f };
     private static readonly (float PromScale, float SubScale)[] FishOneLineRungs =
     {
@@ -37,12 +37,12 @@ public static class Phase3_AdditionalItemSurfacesPatch
     };
     private static readonly (float PromScale, float SubScale, float InterLinePad)[] FishTwoLineLadder =
     {
-        (0.90f, 0.78f, 1f),
-        (0.84f, 0.74f, 1f),
-        (0.78f, 0.70f, 1f),
-        (0.72f, 0.65f, 0f),
-        (0.66f, 0.60f, 0f),
-        (0.62f, 0.56f, 0f)
+        (0.90f, 0.78f, 2f),
+        (0.84f, 0.74f, 2f),
+        (0.78f, 0.70f, 2f),
+        (0.72f, 0.65f, 2f),
+        (0.66f, 0.60f, 2f),
+        (0.62f, 0.58f, 2f)
     };
 
     private static readonly Regex LocalizedTokenRegex = new(
@@ -109,8 +109,19 @@ public static class Phase3_AdditionalItemSurfacesPatch
         string StatusKey,
         StructuredTextComposition? StatusComp);
 
-    private static readonly ConcurrentDictionary<MasteryMemoKey, List<(string VanillaKey, StructuredTextComposition Comp)>> MasteryCache = new();
-    private static readonly ConcurrentDictionary<PondMemoKey, PondCachedSubstitutions> PondCache = new();
+    private readonly record struct FishPopupMemoKey(
+        string QualifiedItemId,
+        string PrimaryName,
+        string SecondaryLang,
+        bool SecondaryFirst,
+        bool FallbackToEn,
+        bool HideDuplicates,
+        int FontMode,
+        int FontGeneration);
+
+    private static readonly BoundedLruCache<MasteryMemoKey, List<(string VanillaKey, StructuredTextComposition Comp)>> MasteryCache = new(MaxMemoEntries);
+    private static readonly BoundedLruCache<PondMemoKey, PondCachedSubstitutions> PondCache = new(MaxMemoEntries);
+    private static readonly BoundedLruCache<FishPopupMemoKey, StructuredTextComposition?> FishPopupCache = new(MaxMemoEntries);
 
     private static IItemNameResolver? _resolver;
     private static ISourceCatalog? _catalog;
@@ -141,6 +152,7 @@ public static class Phase3_AdditionalItemSurfacesPatch
     {
         MasteryCache.Clear();
         PondCache.Clear();
+        FishPopupCache.Clear();
     }
 
     public static IReadOnlyList<PatchTargetDescriptor> BuildDescriptors() => new PatchTargetDescriptor[]
@@ -342,7 +354,7 @@ public static class Phase3_AdditionalItemSurfacesPatch
             }
         }
 
-        // Stage 2: Hybrid 2-line scale-down ladder inside 268 x 52px box without "..." truncation.
+        // Stage 2: Hybrid 2-line scale-down ladder inside 268 x 46px box without "..." truncation.
         for (int i = 0; i < FishTwoLineLadder.Length; i++)
         {
             (float promScale, float subScale, float pad) = FishTwoLineLadder[i];
@@ -351,62 +363,34 @@ public static class Phase3_AdditionalItemSurfacesPatch
             float inkH = MathF.Max(0f, vBot - vTop);
             if (w <= maxWidth && inkH <= FishPopupMaxInkHeight)
             {
-                float centeredOffsetY = Math.Clamp(MathF.Round(FishPopupTargetCenterY - ((vTop + vBot) * 0.5f)), -8f, 4f);
+                float centeredOffsetY = Math.Clamp(MathF.Round(FishPopupTargetCenterY - ((vTop + vBot) * 0.5f)), -8f, 3f);
+                if (vBot + centeredOffsetY > 48f)
+                    centeredOffsetY -= (vBot + centeredOffsetY) - 48f;
                 return CreateFishTwoLine(primary, secondary, secondaryFirst, promScale, subScale, centeredOffsetY, pad);
             }
         }
 
-        // Stage 3: Extreme floor clamp with "..." on the subordinate line only when the tightest rung still overflows width.
+        // Stage 3: Anti-ellipsis UAX #14/#29 line wrapping when even the lowest scale rung overflows width.
         var floorRung = FishTwoLineLadder[^1];
-        string floorMain = secondaryFirst ? secondary : primary;
-        string floorSub = secondaryFirst ? primary : secondary;
-        int bestLen = 0;
-        int lo = 1;
-        int hi = floorSub.Length - 1;
-        while (lo <= hi)
+        StructuredTextComposition floorBase = CreateFishTwoLine(
+            primary, secondary, secondaryFirst, floorRung.PromScale, floorRung.SubScale, 0f, floorRung.InterLinePad);
+        StructuredTextComposition wrapped = PipelineC_CraftingRecipePatch.WrapTwoRoleCompositionToWidth(
+            floorBase,
+            maxWidth,
+            c => new Vector2(measureFn(c).Width, 24f));
+        (_, float wrapTop, float wrapBot) = measureFn(wrapped);
+        float wrapOffsetY = Math.Clamp(MathF.Round(FishPopupTargetCenterY - ((wrapTop + wrapBot) * 0.5f)), -16f, 2f);
+        if (wrapBot + wrapOffsetY > 48f)
+            wrapOffsetY = Math.Max(-24f, wrapOffsetY - ((wrapBot + wrapOffsetY) - 48f));
+        return new StructuredTextComposition(wrapped.FullText, wrapped.Spans)
         {
-            int mid = lo + ((hi - lo) / 2);
-            if (mid < floorSub.Length && char.IsHighSurrogate(floorSub[mid - 1]) && char.IsLowSurrogate(floorSub[mid]))
-            {
-                if (mid + 1 <= hi)
-                    mid++;
-                else if (mid - 1 >= lo)
-                    mid--;
-                else
-                    break;
-            }
-
-            string prefix = floorSub[..mid].TrimEnd();
-            if (prefix.Length == 0)
-            {
-                lo = mid + 1;
-                continue;
-            }
-
-            StructuredTextComposition cand = secondaryFirst
-                ? CreateFishTwoLine(prefix + "...", floorMain, secondaryFirst: true, floorRung.PromScale, floorRung.SubScale, -6f, floorRung.InterLinePad)
-                : CreateFishTwoLine(floorMain, prefix + "...", secondaryFirst: false, floorRung.PromScale, floorRung.SubScale, -6f, floorRung.InterLinePad);
-            if (measureFn(cand).Width <= maxWidth)
-            {
-                bestLen = mid;
-                lo = mid + 1;
-            }
-            else
-            {
-                hi = mid - 1;
-            }
-        }
-
-        if (bestLen < 1)
-            return CreateFishTwoLine(primary, secondary, secondaryFirst, floorRung.PromScale, floorRung.SubScale, -6f, floorRung.InterLinePad);
-
-        string clippedSub = floorSub[..bestLen].TrimEnd();
-        if (clippedSub.Length == 0)
-            return CreateFishTwoLine(primary, secondary, secondaryFirst, floorRung.PromScale, floorRung.SubScale, -6f, floorRung.InterLinePad);
-
-        return secondaryFirst
-            ? CreateFishTwoLine(clippedSub + "...", floorMain, secondaryFirst: true, floorRung.PromScale, floorRung.SubScale, -6f, floorRung.InterLinePad)
-            : CreateFishTwoLine(floorMain, clippedSub + "...", secondaryFirst: false, floorRung.PromScale, floorRung.SubScale, -6f, floorRung.InterLinePad);
+            DrawOffsetY = wrapOffsetY,
+            InterLinePadOverride = floorRung.InterLinePad,
+            PrimaryScaleFactor = floorBase.PrimaryScaleFactor,
+            SecondaryScaleFactor = floorBase.SecondaryScaleFactor,
+            UseTightOpticalStack = true,
+            SwapRoleProminence = secondaryFirst
+        };
     }
 
     private static StructuredTextComposition CreateFishTwoLine(
@@ -494,8 +478,9 @@ public static class Phase3_AdditionalItemSurfacesPatch
 
         (float PromScale, float SubScale, float OffsetY, float Pad)[] twoLineRungs =
         {
-            (1.00f, 0.70f, -14f, 1f),
-            (0.86f, 0.66f, -10f, 0f)
+            (1.00f, 0.70f, -14f, 2f),
+            (0.86f, 0.66f, -10f, 2f),
+            (0.76f, 0.62f, -10f, 2f)
         };
 
         for (int i = 0; i < twoLineRungs.Length; i++)
@@ -505,23 +490,28 @@ public static class Phase3_AdditionalItemSurfacesPatch
             {
                 DrawOffsetY = rung.OffsetY,
                 InterLinePadOverride = rung.Pad,
+                UseTightOpticalStack = true,
                 PrimaryScaleFactor = secondaryFirst ? rung.SubScale : rung.PromScale,
                 SecondaryScaleFactor = secondaryFirst ? rung.PromScale : rung.SubScale,
                 SwapRoleProminence = secondaryFirst
             };
             Vector2 twoLineSize = measureFn(twoLine);
-            if (twoLineSize.X <= maxWidth && twoLineSize.Y <= 58f)
+            if (twoLineSize.X <= maxWidth && twoLineSize.Y <= 60f)
                 return twoLine;
         }
 
-        // Step C: Last-resort clamped 1-line compact.
-        return PipelineC_CraftingRecipePatch.BuildClampedCompactComposition(
-            primary,
-            secondary,
-            maxWidth,
-            measureFn,
-            hideDuplicates: false,
-            secondaryFirst: secondaryFirst);
+        // Step C: Anti-ellipsis UAX #14/#29 wrapped 2+ line title cleanly centered above c.label.
+        var floorRung = twoLineRungs[^1];
+        var floorTwoLine = new StructuredTextComposition(baseTwoLine.FullText, baseTwoLine.Spans)
+        {
+            DrawOffsetY = floorRung.OffsetY,
+            InterLinePadOverride = floorRung.Pad,
+            UseTightOpticalStack = true,
+            PrimaryScaleFactor = secondaryFirst ? floorRung.SubScale : floorRung.PromScale,
+            SecondaryScaleFactor = secondaryFirst ? floorRung.PromScale : floorRung.SubScale,
+            SwapRoleProminence = secondaryFirst
+        };
+        return PipelineC_CraftingRecipePatch.WrapTwoRoleCompositionToWidth(floorTwoLine, maxWidth, measureFn);
     }
 
     public static StructuredTextComposition? BuildPondTitleComposition(
@@ -671,73 +661,267 @@ public static class Phase3_AdditionalItemSurfacesPatch
         public static void Prefix(ShopMenu __instance, out IDisposable? __state)
         {
             __state = null;
+            IDisposable? rowInterceptScope = null;
+            IDisposable? renderScope = null;
             try
             {
                 if (__instance == null || _isEnabled == null || !_isEnabled() || _resolver == null || _catalog == null)
                     return;
 
                 ModConfig? cfg = _getConfig?.Invoke();
-                if (cfg == null || !cfg.ShowSecondaryInTooltip || string.IsNullOrEmpty(__instance.hoverText))
+                if (cfg == null)
                     return;
 
-                string liveLocale = _getLiveLocale?.Invoke() ?? "en";
-                SourceId primarySource = _catalog.ResolvePrimarySource("auto", liveLocale);
-                SourceId secondarySource = SourceId.Parse(cfg.SecondaryLanguage);
+                List<SpriteTextInterceptContext.InterceptEntry>? rowEntries = BuildShopRowInterceptions(__instance);
+                if (rowEntries is { Count: > 0 })
+                    rowInterceptScope = SpriteTextInterceptContext.BeginScope(rowEntries);
 
-                // Case 1: Non-Item ISalable (e.g. MovieConcession or mod ISalable) — Pipeline A skips when actualItem == null
-                if (__instance.hoveredItem != null && __instance.hoveredItem is not Item)
+                if (cfg.ShowSecondaryInTooltip && !string.IsNullOrEmpty(__instance.hoverText))
                 {
-                    string boldTitle = __instance.boldTitleText;
-                    if (string.IsNullOrWhiteSpace(boldTitle) || boldTitle.Trim() == "???")
-                        return;
+                    string liveLocale = _getLiveLocale?.Invoke() ?? "en";
+                    SourceId primarySource = _catalog.ResolvePrimarySource("auto", liveLocale);
+                    SourceId secondarySource = SourceId.Parse(cfg.SecondaryLanguage);
 
-                    string? secondary = __instance.hoveredItem is MovieConcession concession
-                        ? ResolveMovieConcessionSecondary(concession, _resolver, _catalog, secondarySource, cfg.FallbackToVanillaEnglish)
-                        : _resolver.ResolveById(__instance.hoveredItem.QualifiedItemId, secondarySource);
-
-                    if (string.IsNullOrWhiteSpace(secondary) && cfg.FallbackToVanillaEnglish && !secondarySource.IsBaseOrEnglish)
-                        secondary = _resolver.ResolveById(__instance.hoveredItem.QualifiedItemId, SourceId.VanillaEnglish);
-
-                    if (string.IsNullOrWhiteSpace(secondary) ||
-                        (cfg.HideDuplicateNames && ItemNameResolver.AreEquivalentNames(boldTitle, secondary)))
+                    // Case 1: Non-Item ISalable (e.g. MovieConcession or mod ISalable) — Pipeline A skips when actualItem == null
+                    if (__instance.hoveredItem != null && __instance.hoveredItem is not Item)
                     {
-                        return;
+                        string boldTitle = __instance.boldTitleText;
+                        if (!string.IsNullOrWhiteSpace(boldTitle) && boldTitle.Trim() != "???")
+                        {
+                            string? secondary = __instance.hoveredItem is MovieConcession concession
+                                ? ResolveMovieConcessionSecondary(concession, _resolver, _catalog, secondarySource, cfg.FallbackToVanillaEnglish)
+                                : _resolver.ResolveById(__instance.hoveredItem.QualifiedItemId, secondarySource);
+
+                            if (string.IsNullOrWhiteSpace(secondary) && cfg.FallbackToVanillaEnglish && !secondarySource.IsBaseOrEnglish)
+                                secondary = _resolver.ResolveById(__instance.hoveredItem.QualifiedItemId, SourceId.VanillaEnglish);
+
+                            if (!string.IsNullOrWhiteSpace(secondary) &&
+                                (!cfg.HideDuplicateNames || !ItemNameResolver.AreEquivalentNames(boldTitle, secondary)))
+                            {
+                                float maxTitleW = PipelineA_TooltipPatch.ComputeMaxTooltipTitleWidth(null);
+                                StructuredTextComposition? titleComp = PipelineA_TooltipPatch.BuildTooltipComposition(
+                                    boldTitle,
+                                    secondary,
+                                    cfg.SecondaryFirst,
+                                    cfg.HideDuplicateNames,
+                                    maxTitleWidth: maxTitleW);
+
+                                if (titleComp != null)
+                                {
+                                    renderScope = BilingualRenderScope.Begin();
+                                    BilingualRenderScope.RegisterScopedSubstitution(boldTitle, titleComp);
+                                }
+                            }
+                        }
                     }
+                    else
+                    {
+                        // Case 2: Player inventory sell hover in non-storage ShopMenu (hoveredItem == null, hoverText = DisplayName + " xN")
+                        bool isStorage = ShopIsStorageRef != null && ShopIsStorageRef(__instance);
+                        if (!isStorage && __instance.hoveredItem == null &&
+                            TrackedShopSellItems.TryGetValue(__instance, out Item? sellItem))
+                        {
+                            BilingualNamePair pair = _resolver.Resolve(sellItem, primarySource, secondarySource, cfg.FallbackToVanillaEnglish, cfg.HideDuplicateNames);
+                            StructuredTextComposition? sellComp = BuildShopSellHoverComposition(
+                                __instance.hoverText,
+                                sellItem.DisplayName,
+                                pair.Secondary,
+                                cfg.SecondaryFirst,
+                                cfg.HideDuplicateNames);
 
-                    StructuredTextComposition titleComp = cfg.SecondaryFirst
-                        ? StructuredTextComposition.CreateTwoLine(secondary.Trim(), FontRole.Secondary, boldTitle.Trim(), FontRole.Primary)
-                        : StructuredTextComposition.CreateTwoLine(boldTitle.Trim(), FontRole.Primary, secondary.Trim(), FontRole.Secondary);
-
-                    __state = BilingualRenderScope.Begin();
-                    BilingualRenderScope.RegisterScopedSubstitution(boldTitle, titleComp);
-                    return;
+                            if (sellComp != null)
+                            {
+                                renderScope = BilingualRenderScope.Begin();
+                                BilingualRenderScope.RegisterScopedSubstitution(__instance.hoverText, sellComp);
+                            }
+                        }
+                    }
                 }
 
-                // Case 2: Player inventory sell hover in non-storage ShopMenu (hoveredItem == null, hoverText = DisplayName + " xN")
-                bool isStorage = ShopIsStorageRef != null && ShopIsStorageRef(__instance);
-                if (!isStorage && __instance.hoveredItem == null &&
-                    TrackedShopSellItems.TryGetValue(__instance, out Item? sellItem))
-                {
-                    BilingualNamePair pair = _resolver.Resolve(sellItem, primarySource, secondarySource, cfg.FallbackToVanillaEnglish, cfg.HideDuplicateNames);
-                    StructuredTextComposition? sellComp = BuildShopSellHoverComposition(
-                        __instance.hoverText,
-                        sellItem.DisplayName,
-                        pair.Secondary,
-                        cfg.SecondaryFirst,
-                        cfg.HideDuplicateNames);
+                if (renderScope == null && rowInterceptScope != null)
+                    renderScope = BilingualRenderScope.Begin();
 
-                    if (sellComp == null)
-                        return;
-
-                    __state = BilingualRenderScope.Begin();
-                    BilingualRenderScope.RegisterScopedSubstitution(__instance.hoverText, sellComp);
-                }
+                if (renderScope != null || rowInterceptScope != null)
+                    __state = new CombinedScope(renderScope, rowInterceptScope);
             }
             catch (Exception ex)
             {
-                __state?.Dispose();
+                rowInterceptScope?.Dispose();
+                renderScope?.Dispose();
                 __state = null;
                 WarnOnce($"Phase3 ShopMenu.draw error: {ex.Message}");
+            }
+        }
+
+        private static List<SpriteTextInterceptContext.InterceptEntry>? BuildShopRowInterceptions(ShopMenu shop)
+        {
+            if (shop.forSale == null || shop.forSaleButtons == null || shop.itemPriceAndStock == null ||
+                shop.forSale.Count == 0 || shop.forSaleButtons.Count == 0)
+            {
+                return null;
+            }
+
+            List<SpriteTextInterceptContext.InterceptEntry>? entries = null;
+
+            for (int i = 0; i < shop.forSaleButtons.Count; i++)
+            {
+                int itemIndex = shop.currentItemIndex + i;
+                if (itemIndex < 0 || itemIndex >= shop.forSale.Count)
+                    continue;
+
+                ISalable item = shop.forSale[itemIndex];
+                if (item == null || !shop.itemPriceAndStock.TryGetValue(item, out ItemStockInformation? stock) || stock == null)
+                    continue;
+
+                ClickableComponent btn = shop.forSaleButtons[i];
+                string fullDisplayName = item.Stack > 1 ? $"{item.DisplayName} x{item.Stack}" : item.DisplayName;
+                if (string.IsNullOrWhiteSpace(fullDisplayName))
+                    continue;
+
+                bool hasIcon = item.ShouldDrawIcon();
+                string formattedDisplayName = fullDisplayName;
+                if (hasIcon)
+                {
+                    bool hasPrice = stock.Price > 0;
+                    int vanillaThreshold = shop.width - (hasPrice ? (150 + SpriteText.getWidthOfString(stock.Price + " ")) : 100);
+                    int charLimit = hasPrice ? 27 : 37;
+                    if (SpriteText.getWidthOfString(formattedDisplayName) > vanillaThreshold && formattedDisplayName.Length > charLimit)
+                        formattedDisplayName = formattedDisplayName[..charLimit] + "...";
+                }
+
+                int right = btn.bounds.Right;
+                int rightLimitX = right - 24;
+                if (stock.Price > 0)
+                {
+                    int priceWidth = SpriteText.getWidthOfString(stock.Price + " ");
+                    rightLimitX = Math.Min(rightLimitX, right - priceWidth - 72);
+                    right -= priceWidth + 96;
+                }
+
+                if (stock.TradeItem != null)
+                {
+                    int requiredCount = stock.TradeItemCount ?? 5;
+                    float countWidth = SpriteText.getWidthOfString("x" + requiredCount);
+                    rightLimitX = Math.Min(rightLimitX, (int)(right - 88 - countWidth) - 10);
+                }
+
+                int textX = btn.bounds.X + (hasIcon ? 104 : 40);
+                int textY = btn.bounds.Y + 28;
+                float maxRowWidth = Math.Max(80f, rightLimitX - textX);
+
+                bool vanillaTruncated = !string.Equals(formattedDisplayName, fullDisplayName, StringComparison.Ordinal);
+                bool overflowsRightContent = SpriteText.getWidthOfString(fullDisplayName) > maxRowWidth;
+                if (!vanillaTruncated && !overflowsRightContent)
+                    continue;
+
+                entries ??= new List<SpriteTextInterceptContext.InterceptEntry>(shop.forSaleButtons.Count);
+                Rectangle capturedBounds = btn.bounds;
+                string capturedFull = fullDisplayName;
+                entries.Add(new SpriteTextInterceptContext.InterceptEntry(
+                    formattedDisplayName,
+                    PrefixMatch: false,
+                    textX,
+                    textY,
+                    IgnoreCoordinates: false,
+                    (b, _, drawX, _, alpha, layerDepth, color, _) =>
+                        DrawShopRowFullPrimaryName(b, capturedFull, drawX, capturedBounds, maxRowWidth, alpha, layerDepth, color)));
+            }
+
+            return entries;
+        }
+
+        private static bool DrawShopRowFullPrimaryName(
+            SpriteBatch b,
+            string fullName,
+            int drawX,
+            Rectangle rowBounds,
+            float maxWidth,
+            float alpha,
+            float layerDepth,
+            Color? color)
+        {
+            SpriteFont? dialogueFont = Game1.dialogueFont;
+            SpriteFont? smallFont = Game1.smallFont ?? dialogueFont;
+            if (dialogueFont == null || smallFont == null)
+                return false;
+
+            Color drawColor = SpriteTextInterceptContext.ResolveSpriteFontColor(color, alpha);
+            float[] singleScales = { 1.0f, 0.90f, 0.82f, 0.76f };
+            for (int si = 0; si < singleScales.Length; si++)
+            {
+                float sc = singleScales[si];
+                Vector2 sz = MeasureStyledText(dialogueFont, fullName) * sc;
+                if (sz.X <= maxWidth)
+                {
+                    float y = MathF.Round(rowBounds.Center.Y - (sz.Y * 0.5f));
+                    DrawStyledText(b, dialogueFont, fullName, new Vector2(drawX, y), drawColor, sc, layerDepth);
+                    return true;
+                }
+            }
+
+            // Wrap onto 2+ lines using SmallFont cleanly centered inside rowBounds without "..." or price overlap.
+            float wrapScale = 1.0f;
+            IReadOnlyList<string> lines = TextLayoutWrapHelper.WrapPlainSegment(
+                fullName,
+                maxWidth,
+                s => MeasureStyledText(smallFont, s).X * wrapScale);
+
+            if (lines.Count > 2)
+            {
+                wrapScale = 0.88f;
+                lines = TextLayoutWrapHelper.WrapPlainSegment(
+                    fullName,
+                    maxWidth,
+                    s => MeasureStyledText(smallFont, s).X * wrapScale);
+            }
+
+            float lineStep = MathF.Max(18f, (smallFont.LineSpacing - 4f) * wrapScale);
+            float totalH = lines.Count * lineStep;
+            float startY = MathF.Round(rowBounds.Center.Y - (totalH * 0.5f));
+            for (int li = 0; li < lines.Count; li++)
+            {
+                DrawStyledText(b, smallFont, lines[li], new Vector2(drawX, startY + li * lineStep), drawColor, wrapScale, layerDepth);
+            }
+
+            return true;
+        }
+
+        private static Vector2 MeasureStyledText(SpriteFont font, string text)
+        {
+            if (BilingualFontRenderer.TryMeasureString(font, text, out Vector2 measured))
+                return measured;
+            return font.MeasureString(text);
+        }
+
+        private static void DrawStyledText(
+            SpriteBatch b,
+            SpriteFont font,
+            string text,
+            Vector2 pos,
+            Color color,
+            float scale,
+            float layerDepth)
+        {
+            var scaleVec = new Vector2(scale, scale);
+            if (!BilingualFontRenderer.TryDrawString(b, font, text, pos, color, 0f, Vector2.Zero, scaleVec, SpriteEffects.None, layerDepth))
+                b.DrawString(font, text, pos, color, 0f, Vector2.Zero, scaleVec, SpriteEffects.None, layerDepth);
+        }
+
+        private sealed class CombinedScope : IDisposable
+        {
+            private IDisposable? _first;
+            private IDisposable? _second;
+
+            public CombinedScope(IDisposable? first, IDisposable? second)
+            {
+                _first = first;
+                _second = second;
+            }
+
+            public void Dispose()
+            {
+                Interlocked.Exchange(ref _second, null)?.Dispose();
+                Interlocked.Exchange(ref _first, null)?.Dispose();
             }
         }
 
@@ -772,18 +956,34 @@ public static class Phase3_AdditionalItemSurfacesPatch
                 if (data == null || data.IsErrorItem || string.IsNullOrWhiteSpace(data.DisplayName))
                     return;
 
-                SourceId secondarySource = SourceId.Parse(cfg.SecondaryLanguage);
-                string? secondary = _resolver.ResolveById(data.QualifiedItemId, secondarySource);
-                if (string.IsNullOrWhiteSpace(secondary) && cfg.FallbackToVanillaEnglish && !secondarySource.IsBaseOrEnglish)
-                    secondary = _resolver.ResolveById(data.QualifiedItemId, SourceId.VanillaEnglish);
-
-                StructuredTextComposition? comp = BuildFishPopupComposition(
+                int fontGen = BilingualFontManager.Instance?.FlushAndGetGeneration() ?? 0;
+                var memoKey = new FishPopupMemoKey(
+                    data.QualifiedItemId,
                     data.DisplayName,
-                    secondary,
+                    cfg.SecondaryLanguage ?? string.Empty,
                     cfg.SecondaryFirst,
+                    cfg.FallbackToVanillaEnglish,
                     cfg.HideDuplicateNames,
-                    FishPopupMaxWidth,
-                    static c => PipelineC_CraftingRecipePatch.MeasureCompositionInkBounds(Game1.smallFont, c, 10f));
+                    (int)cfg.SecondaryFontSize,
+                    fontGen);
+
+                if (!FishPopupCache.TryGetValue(memoKey, out StructuredTextComposition? comp))
+                {
+                    SourceId secondarySource = SourceId.Parse(cfg.SecondaryLanguage);
+                    string? secondary = _resolver.ResolveById(data.QualifiedItemId, secondarySource);
+                    if (string.IsNullOrWhiteSpace(secondary) && cfg.FallbackToVanillaEnglish && !secondarySource.IsBaseOrEnglish)
+                        secondary = _resolver.ResolveById(data.QualifiedItemId, SourceId.VanillaEnglish);
+
+                    comp = BuildFishPopupComposition(
+                        data.DisplayName,
+                        secondary,
+                        cfg.SecondaryFirst,
+                        cfg.HideDuplicateNames,
+                        FishPopupMaxWidth,
+                        static c => PipelineC_CraftingRecipePatch.MeasureCompositionInkBounds(Game1.smallFont, c, 10f));
+
+                    FishPopupCache.Set(memoKey, comp);
+                }
 
                 if (comp == null)
                     return;
@@ -842,9 +1042,7 @@ public static class Phase3_AdditionalItemSurfacesPatch
                 if (!MasteryCache.TryGetValue(memoKey, out List<(string VanillaKey, StructuredTextComposition Comp)>? entries))
                 {
                     entries = BuildMasteryEntries(rewards, maxWidthInt, cfg);
-                    if (MasteryCache.Count >= MaxMemoEntries)
-                        MasteryCache.Clear();
-                    MasteryCache[memoKey] = entries;
+                    MasteryCache.Set(memoKey, entries);
                 }
 
                 if (entries.Count == 0)
@@ -946,9 +1144,7 @@ public static class Phase3_AdditionalItemSurfacesPatch
                 if (!PondCache.TryGetValue(key, out PondCachedSubstitutions? cached))
                 {
                     cached = BuildPondSubstitutions(pond, fishItem, needed, statusText, cfg);
-                    if (PondCache.Count >= MaxMemoEntries)
-                        PondCache.Clear();
-                    PondCache[key] = cached;
+                    PondCache.Set(key, cached);
                 }
 
                 if (cached.PondNameComp == null && cached.StatusComp == null)

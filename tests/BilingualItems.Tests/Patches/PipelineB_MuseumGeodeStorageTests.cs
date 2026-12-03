@@ -349,4 +349,68 @@ public sealed class PipelineB_MuseumGeodeStorageTests
 
         Assert.True(runOriginal);
     }
+
+    [Fact]
+    public void SplitPlaqueText_MatchesLeadingAndMidCrLfWhenDialogueWidthZero_AndSlicesByGrapheme()
+    {
+        // Reproduces Game1.dialogueWidth == 0 where Game1.parseText emits "\r\n" at start and after every space (D7).
+        string zeroWidthPlaque = " \r\n- \r\nCuộn \r\ngiấy \r\nNgười \r\nlùn \r\nI \r\n- \r\n^Một \r\ncuộn giấy cổ.";
+        Assert.True(PipelineB_MuseumGeodeStoragePatch.SplitPlaqueText(
+            zeroWidthPlaque,
+            " - Cuộn giấy Người lùn I - ",
+            999,
+            out var split));
+        Assert.Equal(" \r\n- \r\nCuộn \r\ngiấy \r\nNgười \r\nlùn \r\nI \r\n- ", split.FirstLine);
+        Assert.Equal("Một \r\ncuộn giấy cổ.", split.RemainingText);
+
+        // SlicePlaqueComposition snaps cleanly to combining-character grapheme clusters.
+        var comp = new StructuredTextComposition(
+            "A\u0301BC",
+            new[] { new RoleSpan(0, 4, FontRole.Primary) });
+        StructuredTextComposition? sliced = PipelineB_MuseumGeodeStoragePatch.SlicePlaqueComposition(comp, 1);
+        Assert.NotNull(sliced);
+        Assert.Equal("A\u0301", sliced!.FullText);
+    }
+
+    [Fact]
+    public void DescriptionOnlyHover_AndSpriteTextInterceptContext_WorkEndToEnd()
+    {
+        string desc = "A glossy ancient mineral from deep underground.";
+        var titleComp = StructuredTextComposition.CreateTwoLine("Ngọc bích", FontRole.Primary, "Jade", FontRole.Secondary);
+        PipelineB_MuseumGeodeStoragePatch.SetDescriptionOnlyTitleForTest(desc, titleComp);
+
+        string? boldTitle = null;
+        string? extraIndex = null;
+        PipelineA_TooltipPatch.DrawHoverTextStringPatch.Prefix(desc, ref boldTitle, ref extraIndex, 0, out IDisposable? scope);
+        try
+        {
+            Assert.Equal("Ngọc bích\nJade", boldTitle);
+            Assert.True(BilingualStringTracker.IsTracked("Ngọc bích\nJade"));
+            Assert.NotNull(scope);
+        }
+        finally
+        {
+            scope?.Dispose();
+            PipelineB_MuseumGeodeStoragePatch.ClearDescriptionOnlyTitle();
+        }
+
+        Assert.Equal(new Microsoft.Xna.Framework.Color(86, 22, 12) * 0.5f, SpriteTextInterceptContext.ResolveSpriteFontColor(null, 0.5f));
+
+        SpriteTextInterceptContext.Reset();
+        bool nestedSawIntercept = false;
+        using (SpriteTextInterceptContext.BeginScope(new[]
+        {
+            new SpriteTextInterceptContext.InterceptEntry(
+                "ItemA", PrefixMatch: false, MatchX: 10, MatchY: 20, IgnoreCoordinates: false,
+                (_, _, _, _, _, _, _, _) =>
+                {
+                    // Simulate dot leader nested call inside ShippingMenu — re-entrancy guard must block infinite recursion.
+                    nestedSawIntercept = SpriteTextInterceptContext.TryIntercept(null, "ItemA", 10, 20, 1f, 0.88f, null);
+                    return true;
+                })
+        }))
+        {
+            Assert.False(nestedSawIntercept);
+        }
+    }
 }

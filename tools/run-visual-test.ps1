@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Builds, deploys, launches Stardew Valley 1.6.15 via SMAPI, auto-loads a test save,
     triggers BilingualItems.DebugHarness visual + telemetry tests, and prints the summary.
@@ -10,6 +10,11 @@ param(
     [string]$Suite = "all",
     [string[]]$Scenarios = @(),
     [ValidateSet("current", "false", "true", "both")][string]$SecondaryFirstMode = "current",
+    [int]$BenchmarkWarmupFrames = 0,
+    [int]$BenchmarkMeasureFrames = 0,
+    [bool]$CaptureUiLayer = $true,
+    [bool]$CaptureCompositedLayer = $true,
+    [int]$SettleFrames = 4,
     [switch]$ExitAfterRun,
     [switch]$SkipBuild,
     [int]$TimeoutSeconds = 360
@@ -59,9 +64,11 @@ $requestObj = [ordered]@{
     scenarios              = @($Scenarios)
     secondaryFirstModes    = $sfModes
     autoLoadSave           = $SaveFolder
-    captureUiLayer         = $true
-    captureCompositedLayer = $true
-    settleFrames           = 4
+    captureUiLayer         = $CaptureUiLayer
+    captureCompositedLayer = $CaptureCompositedLayer
+    settleFrames           = $SettleFrames
+    benchmarkWarmupFrames  = $BenchmarkWarmupFrames
+    benchmarkMeasureFrames = $BenchmarkMeasureFrames
     exitAfterRun           = [bool]$ExitAfterRun
 }
 
@@ -125,7 +132,10 @@ if ($resultPtr.summaryPath -and (Test-Path $resultPtr.summaryPath)) {
         $ovf = $_.telemetry.viewportOverflowCount
         $sfLabel = if ($null -eq $_.secondaryFirst) { "cfg" } elseif ($_.secondaryFirst) { "T" } else { "F" }
         $imgPath = if ($_.uiImage) { $_.uiImage } else { $_.compositedImage }
-        Write-Host ("  [{0,-7}] {1,-30} sf={2,-3} draws={3,-4} ovf={4,-2} img={5}" -f $_.status, $_.id, $sfLabel, $draws, $ovf, $imgPath)
+        $perfStr = if ($_.performance -and $_.performance.sampleFrames -gt 0) {
+            " cold=$($_.performance.coldFirstDrawMs)ms drawMean=$($_.performance.drawMs.mean)ms p95=$($_.performance.drawMs.p95)ms"
+        } else { "" }
+        Write-Host ("  [{0,-7}] {1,-30} sf={2,-3} draws={3,-4} ovf={4,-2}{5} img={6}" -f $_.status, $_.id, $sfLabel, $draws, $ovf, $perfStr, $imgPath)
         if ($_.error) {
             Write-Host "           ERROR: $($_.error)" -ForegroundColor Red
         }

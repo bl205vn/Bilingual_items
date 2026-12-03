@@ -55,6 +55,9 @@ public sealed class StructuredTextComposition
     /// <summary>When true on a SmallFont surface (e.g., HUDMessage), honors SecondaryFontSize Small/MatchPrimary/Large.</summary>
     public bool HonorSecondaryFontSizeOnSmallSurface { get; init; }
 
+    /// <summary>Optional shadow vertical reserve included in shifted ink bounds without changing TotalSize.</summary>
+    public float ShadowReserveY { get; init; }
+
     public StructuredTextComposition(string fullText, IReadOnlyList<RoleSpan> spans)
     {
         FullText = fullText ?? string.Empty;

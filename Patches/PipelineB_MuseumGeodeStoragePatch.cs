@@ -39,6 +39,9 @@ public static class PipelineB_MuseumGeodeStoragePatch
     [ThreadStatic]
     private static PlaqueBinding? _activePlaque;
 
+    [ThreadStatic]
+    private static (string ExpectedHoverText, StructuredTextComposition TitleComp)? _activeDescriptionOnlyHover;
+
     private static IItemNameResolver? _resolver;
     private static ISourceCatalog? _catalog;
     private static Func<ModConfig>? _getConfig;
@@ -288,15 +291,21 @@ public static class PipelineB_MuseumGeodeStoragePatch
         if (visibleLength >= composition.FullText.Length)
             return composition;
 
-        string sliced = composition.FullText[..visibleLength];
+        int safeLength = TextLayoutWrapHelper.SnapLengthToGraphemeBoundary(composition.FullText, visibleLength);
+        if (safeLength <= 0)
+            return null;
+        if (safeLength >= composition.FullText.Length)
+            return composition;
+
+        string sliced = composition.FullText[..safeLength];
         var spans = new List<RoleSpan>(composition.Spans.Count);
         for (int i = 0; i < composition.Spans.Count; i++)
         {
             RoleSpan span = composition.Spans[i];
-            if (span.Start >= visibleLength)
+            if (span.Start >= safeLength)
                 break;
 
-            int clippedLen = Math.Min(span.Length, visibleLength - span.Start);
+            int clippedLen = Math.Min(span.Length, safeLength - span.Start);
             if (clippedLen > 0)
                 spans.Add(new RoleSpan(span.Start, clippedLen, span.Role, span.IsSubordinate));
         }
@@ -308,7 +317,8 @@ public static class PipelineB_MuseumGeodeStoragePatch
             InterLinePadOverride = composition.InterLinePadOverride,
             PrimaryScaleFactor = composition.PrimaryScaleFactor,
             SecondaryScaleFactor = composition.SecondaryScaleFactor,
-            SwapRoleProminence = composition.SwapRoleProminence
+            SwapRoleProminence = composition.SwapRoleProminence,
+            UseTightOpticalStack = composition.UseTightOpticalStack
         };
     }
 
@@ -366,23 +376,31 @@ public static class PipelineB_MuseumGeodeStoragePatch
         int ti = 0;
         int ei = 0;
 
-        // Game1.parseText strips leading spaces from " - Name - ", so allow optional leading spaces on both sides.
-        while (ti < text.Length && text[ti] == ' ')
+        // Game1.parseText strips leading spaces or inserts leading CR/LF when dialogueWidth == 0.
+        while (ti < text.Length && text[ti] is ' ' or '\r' or '\n')
             ti++;
         while (ei < expectedHeader.Length && expectedHeader[ei] == ' ')
             ei++;
 
         while (ei < expectedHeader.Length && ti < text.Length)
         {
+            if (text[ti] is '\r' or '\n')
+            {
+                while (ti < text.Length && text[ti] is '\r' or '\n')
+                    ti++;
+                if (expectedHeader[ei] == ' ')
+                    ei++;
+                continue;
+            }
+
             if (text[ti] == expectedHeader[ei])
             {
                 ti++;
                 ei++;
             }
-            else if (expectedHeader[ei] == ' ' && (text[ti] == '\n' || text[ti] == '\r'))
+            else if (expectedHeader[ei] == ' ' && ei + 1 < expectedHeader.Length && text[ti] == expectedHeader[ei + 1])
             {
-                while (ti < text.Length && (text[ti] == '\r' || text[ti] == '\n'))
-                    ti++;
+                // DialogueBox.getCurrentString strips Environment.NewLine after parseText wrapped on a space boundary.
                 ei++;
             }
             else
@@ -618,11 +636,48 @@ public static class PipelineB_MuseumGeodeStoragePatch
         _warnOnce?.Invoke(message);
     }
 
+    internal static bool TryConsumeDescriptionOnlyTitle(string? hoverText, out StructuredTextComposition? titleComp)
+    {
+        titleComp = null;
+        if (_activeDescriptionOnlyHover is not { } pending || string.IsNullOrEmpty(hoverText))
+            return false;
+
+        if (!string.Equals(hoverText, pending.ExpectedHoverText, StringComparison.Ordinal))
+            return false;
+
+        titleComp = pending.TitleComp;
+        _activeDescriptionOnlyHover = null;
+        return true;
+    }
+
+    internal static void SetDescriptionOnlyTitleForTest(string expectedHoverText, StructuredTextComposition titleComp) =>
+        _activeDescriptionOnlyHover = (expectedHoverText, titleComp);
+
+    internal static void ClearDescriptionOnlyTitle() => _activeDescriptionOnlyHover = null;
+
+    private static StructuredTextComposition? BuildDescriptionOnlyTitle(Item item, ModConfig cfg)
+    {
+        BilingualNamePair? pair = ResolveItem(item, cfg);
+        if (pair == null || string.IsNullOrWhiteSpace(pair.Secondary))
+            return null;
+
+        float maxTitleW = PipelineA_TooltipPatch.ComputeMaxTooltipTitleWidth(null);
+        return PipelineA_TooltipPatch.BuildTooltipComposition(
+            item.DisplayName,
+            pair.Secondary,
+            cfg.SecondaryFirst,
+            cfg.HideDuplicateNames,
+            overridePrimaryName: null,
+            localizedRecipeSuffix: null,
+            maxTitleWidth: maxTitleW);
+    }
+
     public static class MuseumMenuDrawPatch
     {
         public static void Prefix(MuseumMenu __instance, out IDisposable? __state)
         {
             __state = null;
+            _activeDescriptionOnlyHover = null;
             try
             {
                 if (__instance == null || _isMuseumContainersEnabled == null || !_isMuseumContainersEnabled() ||
@@ -640,19 +695,32 @@ public static class PipelineB_MuseumGeodeStoragePatch
 
                 __state = BilingualRenderScope.Begin();
                 RegisterItemSubstitutions(__instance.hoveredItem, cfg, __instance.hoverText);
+
+                if (string.Equals(__instance.hoverText, __instance.hoveredItem.getDescription(), StringComparison.Ordinal))
+                {
+                    StructuredTextComposition? titleComp = BuildDescriptionOnlyTitle(__instance.hoveredItem, cfg);
+                    if (titleComp != null)
+                        _activeDescriptionOnlyHover = (__instance.hoverText, titleComp);
+                }
             }
             catch (Exception ex)
             {
+                _activeDescriptionOnlyHover = null;
                 __state?.Dispose();
                 __state = null;
                 WarnOnce($"PipelineB MuseumMenu.draw error: {ex.Message}");
             }
         }
 
-        public static void Postfix(IDisposable? __state) => __state?.Dispose();
+        public static void Postfix(IDisposable? __state)
+        {
+            _activeDescriptionOnlyHover = null;
+            __state?.Dispose();
+        }
 
         public static Exception? Finalizer(IDisposable? __state, Exception? __exception)
         {
+            _activeDescriptionOnlyHover = null;
             __state?.Dispose();
             return __exception;
         }
@@ -735,6 +803,7 @@ public static class PipelineB_MuseumGeodeStoragePatch
         public static void Prefix(GeodeMenu __instance, out IDisposable? __state)
         {
             __state = null;
+            _activeDescriptionOnlyHover = null;
             try
             {
                 if (__instance == null || _isMuseumContainersEnabled == null || !_isMuseumContainersEnabled() ||
@@ -753,23 +822,35 @@ public static class PipelineB_MuseumGeodeStoragePatch
                     return;
 
                 __state = BilingualRenderScope.Begin();
-                if (hovered != null)
-                    RegisterItemSubstitutions(hovered, cfg, __instance.hoverText);
-                else if (treasure != null)
-                    RegisterItemSubstitutions(treasure, cfg, __instance.hoverText);
+                Item targetItem = hovered ?? treasure!;
+                RegisterItemSubstitutions(targetItem, cfg, __instance.hoverText);
+
+                if (!string.IsNullOrEmpty(__instance.hoverText) &&
+                    string.Equals(__instance.hoverText, targetItem.getDescription(), StringComparison.Ordinal))
+                {
+                    StructuredTextComposition? titleComp = BuildDescriptionOnlyTitle(targetItem, cfg);
+                    if (titleComp != null)
+                        _activeDescriptionOnlyHover = (__instance.hoverText, titleComp);
+                }
             }
             catch (Exception ex)
             {
+                _activeDescriptionOnlyHover = null;
                 __state?.Dispose();
                 __state = null;
                 WarnOnce($"PipelineB GeodeMenu.draw error: {ex.Message}");
             }
         }
 
-        public static void Postfix(IDisposable? __state) => __state?.Dispose();
+        public static void Postfix(IDisposable? __state)
+        {
+            _activeDescriptionOnlyHover = null;
+            __state?.Dispose();
+        }
 
         public static Exception? Finalizer(IDisposable? __state, Exception? __exception)
         {
+            _activeDescriptionOnlyHover = null;
             __state?.Dispose();
             return __exception;
         }
@@ -806,7 +887,8 @@ public static class PipelineB_MuseumGeodeStoragePatch
                 if (string.IsNullOrWhiteSpace(itemId))
                     return;
 
-                ParsedItemData data = ItemRegistry.GetDataOrErrorItem("(O)" + itemId);
+                string qualifiedId = itemId.StartsWith("(", StringComparison.Ordinal) ? itemId : "(O)" + itemId;
+                ParsedItemData data = ItemRegistry.GetDataOrErrorItem(qualifiedId);
                 if (data == null || data.IsErrorItem || string.IsNullOrWhiteSpace(data.DisplayName))
                     return;
 
@@ -822,6 +904,26 @@ public static class PipelineB_MuseumGeodeStoragePatch
                 StructuredTextComposition? comp = BuildMuseumPlaqueComposition(data.DisplayName, secondary, cfg.HideDuplicateNames, cfg.SecondaryFirst);
                 if (comp == null)
                     return;
+
+                float availableWidth = Math.Max(320f, dialogueBox.width - 36f);
+                if (Game1.dialogueFont != null)
+                {
+                    float singleW = PipelineC_CraftingRecipePatch.MeasureCompositionSize(Game1.dialogueFont, comp, 12f).X;
+                    if (singleW > availableWidth)
+                        comp = PipelineC_CraftingRecipePatch.WrapTwoRoleCompositionToWidth(
+                            comp,
+                            availableWidth,
+                            c => PipelineC_CraftingRecipePatch.MeasureCompositionSize(Game1.dialogueFont, c, 12f));
+
+                    int vanillaHeaderH = SpriteText.getHeightOfString(vanillaHeader.Trim(), Math.Max(320, dialogueBox.width - 20));
+                    int bilingualHeaderH = Math.Max(Game1.dialogueFont.LineSpacing, (int)MathF.Ceiling(PipelineC_CraftingRecipePatch.MeasureCompositionSize(Game1.dialogueFont, comp, 12f).Y) + 6);
+                    int extraH = Math.Max(0, bilingualHeaderH - vanillaHeaderH);
+                    if (extraH > 0)
+                    {
+                        dialogueBox.height += extraH;
+                        dialogueBox.y = Math.Max(16, dialogueBox.y - extraH);
+                    }
+                }
 
                 PlaqueDialogues.AddOrUpdate(dialogueBox, new PlaqueBinding(vanillaHeader, comp));
             }
@@ -870,6 +972,9 @@ public static class PipelineB_MuseumGeodeStoragePatch
             Color? color,
             SpriteText.ScrollTextAlignment scroll_text_alignment)
         {
+            if (SpriteTextInterceptContext.TryIntercept(b, s, x, y, alpha, layerDepth, color))
+                return false;
+
             PlaqueBinding? binding = _activePlaque;
             if (binding == null || string.IsNullOrEmpty(s))
                 return true;
@@ -892,17 +997,19 @@ public static class PipelineB_MuseumGeodeStoragePatch
                 if (Game1.dialogueFont != null && b != null)
                 {
                     int vanillaHeaderHeight = SpriteText.getHeightOfString(split.FirstLine, effectiveWidth);
-                    reservedHeight = Math.Max(Game1.dialogueFont.LineSpacing, vanillaHeaderHeight);
-
-                    float fullWidth = PipelineC_CraftingRecipePatch.MeasureCompositionSize(
+                    Vector2 compSize = PipelineC_CraftingRecipePatch.MeasureCompositionSize(
                         Game1.dialogueFont,
                         bilingualComp,
-                        12f).X;
+                        12f);
 
                     float availableWidth = Math.Max(64f, effectiveWidth - 16f);
-                    float fitScale = fullWidth > availableWidth
-                        ? Math.Clamp(availableWidth / fullWidth, 0.55f, 1f)
+                    float fitScale = compSize.X > availableWidth
+                        ? Math.Clamp(availableWidth / compSize.X, 0.70f, 1f)
                         : 1f;
+
+                    reservedHeight = Math.Max(
+                        Math.Max(Game1.dialogueFont.LineSpacing, vanillaHeaderHeight),
+                        (int)MathF.Ceiling(compSize.Y * fitScale) + 6);
 
                     int visibleCount = characterPosition >= split.FirstLine.Length
                         ? bilingualComp.FullText.Length

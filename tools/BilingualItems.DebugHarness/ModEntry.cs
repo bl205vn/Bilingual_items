@@ -30,6 +30,7 @@ public sealed class ModEntry : Mod, IDisposable
         _harmony = new Harmony(ModManifest.UniqueID);
         FrameCaptureService.Install(_harmony, Monitor);
         SyntheticCursorController.Install(_harmony, Monitor);
+        FrameBenchmarkProfiler.Install(_harmony, Monitor);
 
         _autoLoader = new SaveAutoLoader(Monitor);
         _runner = new ScenarioRunner(Monitor, helper, () => _diagnosticsApi);
@@ -128,7 +129,7 @@ public sealed class ModEntry : Mod, IDisposable
 
         helper.ConsoleCommands.Add(
             "bdbg_suite",
-            "Run automated UI visual test suite. Usage: bdbg_suite [all|p1|p2|id1,id2] [exit]",
+            "Run automated UI visual test suite. Usage: bdbg_suite [all|p1|p2|missing|edge|bench|audit|id1,id2] [exit]",
             (_, args) =>
             {
                 if (!Context.IsWorldReady || _runner == null)
@@ -154,6 +155,43 @@ public sealed class ModEntry : Mod, IDisposable
                     CaptureComposited = _config.CaptureCompositedLayer,
                     CaptureUi = _config.CaptureUiLayer,
                     SettleFrames = _config.DefaultSettleFrames,
+                    FreezeTime = _config.FreezeTimeDuringSuite,
+                    ExitAfterRun = exitAfter
+                });
+            });
+
+        helper.ConsoleCommands.Add(
+            "bdbg_bench",
+            "Run automated performance benchmark suite without PNG capture. Usage: bdbg_bench [suite=bench] [warmup=5] [frames=30] [exit]",
+            (_, args) =>
+            {
+                if (!Context.IsWorldReady || _runner == null)
+                {
+                    Monitor.Log("Load a save before running bdbg_bench.", LogLevel.Warn);
+                    return;
+                }
+
+                string suiteArg = args.Length > 0 ? args[0] : "bench";
+                int warmup = args.Length > 1 && int.TryParse(args[1], out int w) ? Math.Max(0, w) : 5;
+                int frames = args.Length > 2 && int.TryParse(args[2], out int f) ? Math.Max(1, f) : 30;
+                bool exitAfter = args.Any(a => string.Equals(a, "exit", StringComparison.OrdinalIgnoreCase));
+                List<ISurfaceScenario> selection = suiteArg.Contains(',')
+                    ? _registry.ResolveSelection(null, suiteArg.Split(','))
+                    : _registry.GetById(suiteArg) != null
+                        ? _registry.ResolveSelection(null, new[] { suiteArg })
+                        : _registry.ResolveSelection(suiteArg, null);
+
+                string runId = "bench_" + DateTime.Now.ToString("yyyyMMdd_HHmmss");
+                _runner.StartRun(new ScenarioRunOptions
+                {
+                    RunId = runId,
+                    OutputDirectory = Path.Combine(Helper.DirectoryPath, "test-runs", runId),
+                    Scenarios = selection,
+                    CaptureComposited = false,
+                    CaptureUi = false,
+                    SettleFrames = _config.DefaultSettleFrames,
+                    BenchmarkWarmupFrames = warmup,
+                    BenchmarkMeasureFrames = frames,
                     FreezeTime = _config.FreezeTimeDuringSuite,
                     ExitAfterRun = exitAfter
                 });

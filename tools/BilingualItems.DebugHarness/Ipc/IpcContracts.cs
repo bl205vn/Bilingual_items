@@ -11,6 +11,8 @@ public sealed class IpcSuiteRequest
     public bool? CaptureUiLayer { get; set; }
     public bool? CaptureCompositedLayer { get; set; }
     public int? SettleFrames { get; set; }
+    public int BenchmarkWarmupFrames { get; set; }
+    public int BenchmarkMeasureFrames { get; set; }
     public bool ExitAfterRun { get; set; }
 }
 
