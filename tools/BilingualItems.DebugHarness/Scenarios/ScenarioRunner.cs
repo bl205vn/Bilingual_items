@@ -231,7 +231,11 @@ public sealed class ScenarioRunner
         {
             Game1.exitActiveMenu();
             SyntheticCursorController.ClearOverride();
-            _currentContext = new ScenarioContext(_monitor, _helper);
+            _currentContext = new ScenarioContext(_monitor, _helper)
+            {
+                OutputDirectory = _options?.OutputDirectory,
+                SecondaryFirstMode = _currentWork.SecondaryFirstMode
+            };
             _currentTelemetry = new TelemetryCollector(_getDiagnosticsApi());
 
             _currentWork.Scenario.Open(_currentContext);

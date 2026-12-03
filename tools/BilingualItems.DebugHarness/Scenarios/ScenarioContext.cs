@@ -24,6 +24,10 @@ public sealed class ScenarioContext
     public bool? BackupCanUnderstandDwarves { get; set; }
     public Dictionary<string, uint> BackupStatValues { get; } = new();
     public List<SpecialOrder>? BackupAvailableSpecialOrders { get; set; }
+    public List<Quest>? BackupQuestLog { get; set; }
+    public List<SpecialOrder>? BackupActiveSpecialOrders { get; set; }
+    public string? OutputDirectory { get; set; }
+    public bool? SecondaryFirstMode { get; set; }
     public string? Notes { get; set; }
     public bool SkipCapture { get; set; }
     public string? SkipReason { get; set; }
@@ -88,6 +92,22 @@ public sealed class ScenarioContext
         BackupAvailableSpecialOrders = Game1.player.team.availableSpecialOrders.ToList();
     }
 
+    public void SnapshotQuestLog()
+    {
+        if (Game1.player?.questLog == null || BackupQuestLog != null)
+            return;
+
+        BackupQuestLog = Game1.player.questLog.ToList();
+    }
+
+    public void SnapshotActiveSpecialOrders()
+    {
+        if (Game1.player?.team?.specialOrders == null || BackupActiveSpecialOrders != null)
+            return;
+
+        BackupActiveSpecialOrders = Game1.player.team.specialOrders.ToList();
+    }
+
     public void EnsureTemporaryMuseumDonation(string itemId)
     {
         if (StardewValley.Locations.LibraryMuseum.HasDonatedArtifact(itemId))
@@ -125,6 +145,12 @@ public sealed class ScenarioContext
                 {
                     Game1.player.CurrentToolIndex = BackupToolIndex.Value;
                     BackupToolIndex = null;
+                }
+
+                if (BackupQuestLog != null)
+                {
+                    Game1.player.questLog.Set(BackupQuestLog);
+                    BackupQuestLog = null;
                 }
 
                 foreach (Quest q in AddedQuests)
@@ -171,6 +197,12 @@ public sealed class ScenarioContext
                 {
                     Game1.player.team.availableSpecialOrders.Set(BackupAvailableSpecialOrders);
                     BackupAvailableSpecialOrders = null;
+                }
+
+                if (BackupActiveSpecialOrders != null && Game1.player.team != null)
+                {
+                    Game1.player.team.specialOrders.Set(BackupActiveSpecialOrders);
+                    BackupActiveSpecialOrders = null;
                 }
             }
 

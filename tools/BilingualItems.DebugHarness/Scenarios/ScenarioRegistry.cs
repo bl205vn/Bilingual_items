@@ -7,7 +7,9 @@ public sealed class ScenarioRegistry
 
     public ScenarioRegistry()
     {
-        foreach (ISurfaceScenario s in Phase1Scenarios.CreateAll().Concat(Phase2Scenarios.CreateAll()))
+        foreach (ISurfaceScenario s in Phase1Scenarios.CreateAll()
+                     .Concat(Phase2Scenarios.CreateAll())
+                     .Concat(QuestAuditScenarios.CreateAll()))
         {
             _scenarios.Add(s);
             _byId[s.Id] = s;
@@ -36,7 +38,8 @@ public sealed class ScenarioRegistry
         {
             "p1" or "phase1" => _scenarios.Where(s => s.Phase == "P1").ToList(),
             "p2" or "phase2" => _scenarios.Where(s => s.Phase == "P2").ToList(),
-            _ => _scenarios.ToList()
+            "audit" => _scenarios.Where(s => s.Phase == "Audit").ToList(),
+            _ => _scenarios.Where(s => s.Phase != "Audit").ToList()
         };
     }
 }
