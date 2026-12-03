@@ -185,7 +185,9 @@ public static class BilingualRunPlanner
         float MaxRubyBottom = 0f,
         float MaxRubyInkBottom = 0f,
         float MinCapTop = 0f,
-        bool HasSubordinatePrimaryRun = false);
+        bool HasSubordinatePrimaryRun = false,
+        float TightMinTop = 0f,
+        float TightMaxBottom = 0f);
 
     public static void ClearCache() => Cache.Clear();
 
@@ -365,8 +367,10 @@ public static class BilingualRunPlanner
                 if (nextNonEmpty != null && tightOpticalStack)
                 {
                     float pad = MathF.Max(2f, interLinePadOverride ?? 2f);
-                    float desired = MathF.Ceiling(lr.MaxInkBottom - nextNonEmpty.MinCapTop + pad);
-                    float lineInkSpan = MathF.Max(8f, lr.MaxInkBottom - lr.MinCapTop);
+                    float effBottom = MathF.Max(lr.MaxInkBottom, lr.TightMaxBottom);
+                    float effNextTop = nextNonEmpty.TightMinTop < nextNonEmpty.MinCapTop ? nextNonEmpty.TightMinTop : nextNonEmpty.MinCapTop;
+                    float desired = MathF.Ceiling(effBottom - effNextTop + pad);
+                    float lineInkSpan = MathF.Max(8f, effBottom - MathF.Min(lr.MinCapTop, lr.TightMinTop));
                     advanceY = Math.Clamp(desired, MathF.Max(8f, lineInkSpan * 0.85f), lr.LineHeight);
                 }
                 else if (nextNonEmpty != null && (HasDifferentLineHandles(lr, nextNonEmpty) || interLinePadOverride.HasValue))
@@ -445,6 +449,8 @@ public static class BilingualRunPlanner
         float lineHeight = 0f;
         float maxInkBottom = 0f;
         float minCapTop = float.MaxValue;
+        float tightMinTop = float.MaxValue;
+        float tightMaxBottom = 0f;
         bool hasSecondary = false;
         bool hasSubordinatePrimary = false;
 
@@ -474,13 +480,24 @@ public static class BilingualRunPlanner
             float capT = r.Offset.Y + (r.Handle.OpticalMetrics.CapTop * r.ScaleMultiplier);
             if (capT < minCapTop) minCapTop = capT;
 
+            float runTightBottom = ContainsThaiBelowVowel(r.Text)
+                ? MathF.Max(inkB, r.Offset.Y + (r.Handle.LineSpacing * 0.92f * r.ScaleMultiplier))
+                : inkB;
+            if (runTightBottom > tightMaxBottom) tightMaxBottom = runTightBottom;
+
+            float runTightTop = ContainsThaiAboveMark(r.Text)
+                ? MathF.Min(capT, r.Offset.Y + (r.Handle.LineSpacing * 0.04f * r.ScaleMultiplier))
+                : capT;
+            if (runTightTop < tightMinTop) tightMinTop = runTightTop;
+
             if (secondaryHandle != null && ReferenceEquals(r.Handle, secondaryHandle))
                 hasSecondary = true;
         }
 
         if (lineHeight <= 0f) lineHeight = primaryHandle.LineSpacing * effectivePrimaryScale;
         if (minCapTop == float.MaxValue) minCapTop = primaryHandle.OpticalMetrics.CapTop * effectivePrimaryScale;
-        return new LineBuildResult(lineRuns, lineWidth, lineHeight, maxInkBottom, hasSecondary, MinCapTop: minCapTop, HasSubordinatePrimaryRun: hasSubordinatePrimary);
+        if (tightMinTop == float.MaxValue) tightMinTop = minCapTop;
+        return new LineBuildResult(lineRuns, lineWidth, lineHeight, maxInkBottom, hasSecondary, MinCapTop: minCapTop, HasSubordinatePrimaryRun: hasSubordinatePrimary, TightMinTop: tightMinTop, TightMaxBottom: tightMaxBottom);
     }
 
     private sealed class PlacedRubyItem
@@ -724,7 +741,28 @@ public static class BilingualRunPlanner
             }
         }
 
-        return new LineBuildResult(baseRuns, lineWidth, lineHeight, maxInkBottom, hasSecondary, maxRubyBottom, maxRubyInkBottom, minCapTop);
+        return new LineBuildResult(baseRuns, lineWidth, lineHeight, maxInkBottom, hasSecondary, maxRubyBottom, maxRubyInkBottom, minCapTop, TightMinTop: minCapTop, TightMaxBottom: maxInkBottom);
+    }
+
+    private static bool ContainsThaiBelowVowel(string text)
+    {
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] is '\u0E38' or '\u0E39' or '\u0E3A')
+                return true;
+        }
+        return false;
+    }
+
+    private static bool ContainsThaiAboveMark(string text)
+    {
+        for (int i = 0; i < text.Length; i++)
+        {
+            char ch = text[i];
+            if (ch is '\u0E31' or (>= '\u0E34' and <= '\u0E37') or (>= '\u0E47' and <= '\u0E4E'))
+                return true;
+        }
+        return false;
     }
 
     private static float SumRunWidths(List<FontTextRun> runs)

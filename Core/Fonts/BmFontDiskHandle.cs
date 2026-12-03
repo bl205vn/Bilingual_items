@@ -13,6 +13,8 @@ namespace BilingualItems.Core.Fonts;
 public sealed class BmFontDiskHandle : IBilingualFontHandle
 {
     private const string ReferenceSamples = "AHMT0EgpyÁệあ한ก";
+    private const string NonThaiReferenceSamples = "AHMT0EgpyÁệあ한";
+    private const string ThaiDiacriticSamples = "\u0E34\u0E49\u0E38\u0E39";
     private const string CapSamples = "AHMT0E";
     private const string LowercaseSamples = "acemnosux";
     private const string ThaiBodySamples = "กขคงจชซดตทนบปผพฟมยรลวสอ";
@@ -192,6 +194,7 @@ public sealed class BmFontDiskHandle : IBilingualFontHandle
     {
         var tops = new List<float>();
         var bottoms = new List<float>();
+        bool hasNonThaiReference = false;
 
         foreach (char ch in ReferenceSamples)
         {
@@ -199,6 +202,8 @@ public sealed class BmFontDiskHandle : IBilingualFontHandle
             {
                 tops.Add(MathF.Max(0f, g.YOffset * scale));
                 bottoms.Add(MathF.Min(lineSpacing, (g.YOffset + g.SourceRect.Height) * scale));
+                if (NonThaiReferenceSamples.IndexOf(ch) >= 0)
+                    hasNonThaiReference = true;
             }
         }
 
@@ -218,6 +223,23 @@ public sealed class BmFontDiskHandle : IBilingualFontHandle
             bottoms.Sort();
             float capTop = tops[tops.Count / 4];
             float inkBottom = MathF.Max(capTop + 1f, bottoms[(bottoms.Count * 3) / 4]);
+
+            // Thai-only BMFonts lack Latin ascenders/descenders, so expand CapTop/InkBottom
+            // to cover Thai above-tone marks and below-vowels for collision-free stacking.
+            if (!hasNonThaiReference)
+            {
+                foreach (char ch in ThaiDiacriticSamples)
+                {
+                    if (data.Glyphs.TryGetValue(ch, out BmFontGlyph g) && g.SourceRect.Height > 0)
+                    {
+                        float t = MathF.Max(0f, g.YOffset * scale);
+                        float b = MathF.Min(lineSpacing, (g.YOffset + g.SourceRect.Height) * scale);
+                        if (t < capTop) capTop = t;
+                        if (b > inkBottom) inkBottom = b;
+                    }
+                }
+            }
+
             float bodyHeight = ComputeOpticalBodyHeight(data, scale, inkBottom - capTop);
             return new FontOpticalMetrics(capTop, inkBottom, bodyHeight);
         }

@@ -798,5 +798,80 @@ public sealed class RunPlannerAndScopeTests
         Assert.NotNull(boundedPlan);
         Assert.True(boundedPlan!.ShiftedVisualBottom - boundedPlan.ShiftedVisualTop <= 68f,
             $"Expected stacked Thai/English row height <= 68px, got {boundedPlan.ShiftedVisualBottom - boundedPlan.ShiftedVisualTop:F2}");
+
+        // 5. Tight optical stacking on Thai BMFont (both Thai-only without Latin and real Thai.fnt / tahoma.ttf)
+        // must never collide line 1 below-vowels (\u0E38 at y=44) with line 2 above-tone marks (\u0E49 at y=2..4).
+        string tempDir = Path.Combine(Path.GetTempPath(), "bi_thai_tight_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(tempDir, "thai_0.png"), new byte[] { 137, 80, 78, 71 });
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine(@"info face=""ThaiOnly"" size=48");
+            sb.AppendLine(@"common lineHeight=48 base=35 scaleW=512 scaleH=512 pages=1");
+            sb.AppendLine(@"page id=0 file=""thai_0""");
+            char[] baseChars = "กงจตทนบปผพฟมยรลวสอา".ToCharArray();
+            char[] combining = { '\u0E31', '\u0E33', '\u0E34', '\u0E36', '\u0E38', '\u0E48', '\u0E49' };
+            sb.AppendLine($"chars count={baseChars.Length + combining.Length + 1}");
+            sb.AppendLine(@"char id=32 x=0 y=0 width=1 height=1 xoffset=0 yoffset=0 xadvance=10 page=0 chnl=15");
+            foreach (char ch in baseChars)
+                sb.AppendLine($@"char id={(int)ch} x=0 y=0 width=15 height=18 xoffset=2 yoffset=18 xadvance=19 page=0 chnl=15");
+            foreach (char ch in combining)
+            {
+                int yOff = ch == '\u0E38' ? 37 : 4;
+                sb.AppendLine($@"char id={(int)ch} x=0 y=0 width=10 height=7 xoffset=-10 yoffset={yOff} xadvance=0 page=0 chnl=15");
+            }
+            string fntPath = Path.Combine(tempDir, "thai_only.fnt");
+            File.WriteAllText(fntPath, sb.ToString());
+
+            using var thaiOnly = BmFontDiskHandle.LoadFromFile(fntPath, tempDir);
+            var tightThaiComp = StructuredTextComposition.CreateTwoLine("กุ้งมังกร", FontRole.Primary, "น้ำผึ้งป่า", FontRole.Secondary);
+            var tightThaiHinted = new StructuredTextComposition(tightThaiComp.FullText, tightThaiComp.Spans)
+            {
+                UseTightOpticalStack = true,
+                InterLinePadOverride = 2f
+            };
+            TextRunPlan? tightThaiPlan = BilingualRunPlanner.PlanComposition(tightThaiHinted, thaiOnly, thaiOnly, 1f);
+            Assert.NotNull(tightThaiPlan);
+            Assert.Equal(2, tightThaiPlan!.Runs.Count);
+            Assert.DoesNotContain(tightThaiPlan.Runs, r => r.Text.Contains('?'));
+            float line1BelowVowelBottom = tightThaiPlan.Runs[0].Offset.Y + 44f;
+            float line2AboveToneTop = tightThaiPlan.Runs[1].Offset.Y + 4f;
+            Assert.True(line2AboveToneTop >= line1BelowVowelBottom,
+                $"Thai-only tight stack overlap: line1 below-vowel bottom {line1BelowVowelBottom:F1} > line2 above-tone top {line2AboveToneTop:F1}");
+
+            string realThaiFnt = @"E:\SteamLibrary\steamapps\common\Stardew Valley phiên bản - 1.6.15\Mods\Stardew Valley - THAI\assets\Content\Fonts\Thai.fnt";
+            string realThaiRoot = @"E:\SteamLibrary\steamapps\common\Stardew Valley phiên bản - 1.6.15\Mods\Stardew Valley - THAI\assets\Content";
+            if (File.Exists(realThaiFnt))
+            {
+                using var realThai = BmFontDiskHandle.LoadFromFile(realThaiFnt, realThaiRoot);
+                TextRunPlan? realTightPlan = BilingualRunPlanner.PlanComposition(tightThaiHinted, realThai, realThai, 1f);
+                Assert.NotNull(realTightPlan);
+                float realLine1Bottom = realTightPlan!.Runs[0].Offset.Y + 44f;
+                float realLine2Top = realTightPlan.Runs[1].Offset.Y + 2f;
+                Assert.True(realLine2Top >= realLine1Bottom,
+                    $"Real Thai.fnt tight stack overlap: line1 bottom {realLine1Bottom:F1} > line2 top {realLine2Top:F1}");
+            }
+
+            string tahomaPath = @"C:\Windows\Fonts\tahoma.ttf";
+            if (File.Exists(tahomaPath))
+            {
+                using var tahoma = new TrueTypeFontHandle(tahomaPath, 24f, getGraphicsDevice: () => null);
+                float ttfSmall = BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Small, viDlg, tahoma, isDialogue: true);
+                float ttfMatch = BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.MatchPrimary, viDlg, tahoma, isDialogue: true);
+                float ttfLarge = BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Large, viDlg, tahoma, isDialogue: true);
+                Assert.True(ttfSmall < ttfMatch && ttfMatch < ttfLarge);
+
+                var viThTtf = StructuredTextComposition.CreateTwoLine("Tôm hùm", FontRole.Primary, "กุ้งมังกร", FontRole.Secondary);
+                TextRunPlan? ttfPlan = BilingualRunPlanner.PlanComposition(viThTtf, viDlg, tahoma, ttfMatch);
+                Assert.NotNull(ttfPlan);
+                Assert.Same(tahoma, ttfPlan!.Runs[1].Handle);
+                Assert.DoesNotContain(ttfPlan.Runs, r => r.Text.Contains('?'));
+            }
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
     }
 }

@@ -10,6 +10,8 @@ namespace BilingualItems.Core.Fonts;
 public sealed class XnbSpriteFontHandle : IBilingualFontHandle
 {
     private const string ReferenceSamples = "AHMT0EgpyÁệあ한ก";
+    private const string NonThaiReferenceSamples = "AHMT0EgpyÁệあ한";
+    private const string ThaiDiacriticSamples = "\u0E34\u0E49\u0E38\u0E39";
     private const string CapSamples = "AHMT0E";
     private const string LowercaseSamples = "acemnosux";
     private const string ThaiBodySamples = "กขคงจชซดตทนบปผพฟมยรลวสอ";
@@ -61,6 +63,7 @@ public sealed class XnbSpriteFontHandle : IBilingualFontHandle
             bool canReadAlpha = CanReadRgbaTexture(font.Texture);
             var tops = new List<float>();
             var bottoms = new List<float>();
+            bool hasNonThaiReference = false;
 
             foreach (char ch in ReferenceSamples)
             {
@@ -68,6 +71,8 @@ public sealed class XnbSpriteFontHandle : IBilingualFontHandle
                 {
                     tops.Add(top);
                     bottoms.Add(bottom);
+                    if (NonThaiReferenceSamples.IndexOf(ch) >= 0)
+                        hasNonThaiReference = true;
                 }
             }
 
@@ -77,6 +82,17 @@ public sealed class XnbSpriteFontHandle : IBilingualFontHandle
                 bottoms.Sort();
                 float capTop = tops[tops.Count / 4];
                 float inkBottom = MathF.Max(capTop + 1f, bottoms[(bottoms.Count * 3) / 4]);
+                if (!hasNonThaiReference)
+                {
+                    foreach (char ch in ThaiDiacriticSamples)
+                    {
+                        if (TryGetGlyphBounds(font, glyphs, ch, canReadAlpha, out float top, out float bottom))
+                        {
+                            if (top < capTop) capTop = top;
+                            if (bottom > inkBottom) inkBottom = bottom;
+                        }
+                    }
+                }
                 float bodyHeight = ComputeOpticalBodyHeight(font, glyphs, canReadAlpha, inkBottom - capTop);
                 return new FontOpticalMetrics(capTop, inkBottom, bodyHeight);
             }

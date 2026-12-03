@@ -47,6 +47,8 @@ public sealed class TrueTypeFontHandle : IBilingualFontHandle
         const string thaiBodySamples = "กขคงจชซดตทนบปผพฟมยรลวสอ";
         const string cjkSamples = "あかさたなはまやらわ한글漢語";
         const string referenceSamples = "AHMT0EgpyÁệあ한ก";
+        const string nonThaiReferenceSamples = "AHMT0EgpyÁệあ한";
+        const string thaiDiacriticSamples = "\u0E34\u0E49\u0E38\u0E39";
 
         fontSource.GetMetricsForSize(resolvedSize, out int ascent, out int descent, out _);
         float fallbackCapTop = MathF.Max(0f, ascent * 0.15f);
@@ -57,12 +59,15 @@ public sealed class TrueTypeFontHandle : IBilingualFontHandle
         {
             var tops = new List<float>();
             var bottoms = new List<float>();
+            bool hasNonThaiReference = false;
             foreach (char ch in referenceSamples)
             {
                 if (TryMeasureGlyphBounds(fontSource, ch, resolvedSize, ascent, lineSpacing, out float top, out float bottom))
                 {
                     tops.Add(top);
                     bottoms.Add(bottom);
+                    if (nonThaiReferenceSamples.IndexOf(ch) >= 0)
+                        hasNonThaiReference = true;
                 }
             }
 
@@ -72,6 +77,17 @@ public sealed class TrueTypeFontHandle : IBilingualFontHandle
                 bottoms.Sort();
                 float capTop = tops[tops.Count / 4];
                 float inkBottom = MathF.Max(capTop + 1f, bottoms[(bottoms.Count * 3) / 4]);
+                if (!hasNonThaiReference)
+                {
+                    foreach (char ch in thaiDiacriticSamples)
+                    {
+                        if (TryMeasureGlyphBounds(fontSource, ch, resolvedSize, ascent, lineSpacing, out float top, out float bottom))
+                        {
+                            if (top < capTop) capTop = top;
+                            if (bottom > inkBottom) inkBottom = bottom;
+                        }
+                    }
+                }
 
                 float capH = MeasureMedianGlyphHeight(fontSource, capSamples, resolvedSize, ascent, lineSpacing);
                 float lowerH = MeasureMedianGlyphHeight(fontSource, lowerSamples, resolvedSize, ascent, lineSpacing);

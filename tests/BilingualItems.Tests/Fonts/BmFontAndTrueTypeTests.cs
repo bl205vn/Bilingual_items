@@ -123,8 +123,11 @@ page id=0 file=""../../escape.png""");
             BmFontData data = BmFontParser.ParseFromFile(fntPath, tempDir);
             using var thaiOnly = new BmFontDiskHandle(data);
 
-            // ThaiBodySamples fallback must compute a sane body height even with zero Latin glyphs
-            Assert.True(thaiOnly.OpticalMetrics.VisualHeight >= 15f);
+            // ThaiBodySamples fallback must compute a sane body height even with zero Latin glyphs,
+            // while CapTop/InkBottom cover Thai above-tones (y=4) and below-vowels (bottom=44).
+            Assert.True(thaiOnly.OpticalMetrics.VisualHeight >= 35f);
+            Assert.Equal(4f, thaiOnly.OpticalMetrics.CapTop, precision: 2);
+            Assert.Equal(44f, thaiOnly.OpticalMetrics.InkBottom, precision: 2);
             Assert.Equal(18f * 0.84f, thaiOnly.OpticalMetrics.EffectiveBodyHeight, precision: 2);
             Assert.True(thaiOnly.SupportsChar('ก'));
             Assert.True(thaiOnly.SupportsChar('\u0E38'));
