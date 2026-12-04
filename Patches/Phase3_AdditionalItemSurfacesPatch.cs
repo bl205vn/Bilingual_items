@@ -1211,7 +1211,7 @@ public static class Phase3_AdditionalItemSurfacesPatch
                     int wrapWidth = Math.Max(1, PondQueryMenu.width - IClickableMenu.spaceToClearSideBorder * 2 - 64);
                     statusKey = Game1.parseText(statusText, Game1.smallFont, wrapWidth);
                     statusComp = BuildPondStatusComposition(
-                        statusKey,
+                        statusText,
                         candidates,
                         cfg.HideDuplicateNames,
                         Math.Max(1f, wrapWidth - 4f),

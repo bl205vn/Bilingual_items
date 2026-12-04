@@ -73,10 +73,10 @@ public sealed class PipelineATests
             "Yêu cầu 1\nCà-rốt Hang", "Cà-rốt Hang", "Cave Carrot");
         Assert.NotNull(vi);
         Assert.Equal("Yêu cầu 1\nCà-rốt Hang\nCave Carrot", vi!.FullText);
-        Assert.Equal(-4f, vi.DrawOffsetY);
+        Assert.Equal(-6f, vi.DrawOffsetY);
         Assert.Equal(2f, vi.InterLinePadOverride);
         Assert.Equal(0.88f, vi.SecondaryScaleFactor, precision: 3);
-        Assert.Equal(18f, vi.ExtraBottomPadding);
+        Assert.Equal(22f, vi.ExtraBottomPadding);
 
         // SecondaryFirst=true puts Cave Carrot as prominent on line 1 after prose prefix and keeps Cà-rốt Hang subordinate on line 2.
         StructuredTextComposition? viSwapped = PipelineA_TooltipPatch.BuildBarterComposition(
@@ -87,9 +87,9 @@ public sealed class PipelineATests
         Assert.Equal((FontRole.Primary, false), viSwapped.GetSpanAt(0));
         Assert.Equal((FontRole.Secondary, false), viSwapped.GetSpanAt("Yêu cầu 1\n".Length));
         Assert.Equal((FontRole.Primary, true), viSwapped.GetSpanAt("Yêu cầu 1\nCave Carrot\n".Length));
-        Assert.Equal(-4f, viSwapped.DrawOffsetY);
+        Assert.Equal(-6f, viSwapped.DrawOffsetY);
         Assert.Equal(2f, viSwapped.InterLinePadOverride);
-        Assert.Equal(18f, viSwapped.ExtraBottomPadding);
+        Assert.Equal(22f, viSwapped.ExtraBottomPadding);
         Assert.Equal(0.88f, viSwapped.PrimaryScaleFactor, precision: 3);
 
         // NFD decomposed inputs normalize cleanly to NFC before computing role spans

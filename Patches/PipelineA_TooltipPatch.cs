@@ -331,7 +331,7 @@ public static class PipelineA_TooltipPatch
         {
             if (string.IsNullOrWhiteSpace(suffix))
             {
-                // Shift upward 4px inside y+20..y+minimum_box_height and reserve +18px bottom padding so inner bottom border stays >= 9px clear (D2).
+                // Shift upward 6px inside y+20..y+minimum_box_height and reserve +22px bottom padding so inner bottom border stays balanced (~8-9px clear).
                 string firstChunk = prefix + normPrimary;
                 return new StructuredTextComposition(
                     firstChunk + "\n" + normSecondary,
@@ -341,10 +341,10 @@ public static class PipelineA_TooltipPatch
                         new(firstChunk.Length + 1, normSecondary.Length, FontRole.Secondary, IsSubordinate: true)
                     })
                 {
-                    DrawOffsetY = -4f,
+                    DrawOffsetY = -6f,
                     InterLinePadOverride = 2f,
                     SecondaryScaleFactor = 0.88f,
-                    ExtraBottomPadding = 18f
+                    ExtraBottomPadding = 22f
                 };
             }
 
@@ -372,10 +372,10 @@ public static class PipelineA_TooltipPatch
             spansWrap.Add(new(prefix.Length + normSecondary.Length + 1, normPrimary.Length, FontRole.Primary, IsSubordinate: true));
             return new StructuredTextComposition(fullWrap, spansWrap)
             {
-                DrawOffsetY = -4f,
+                DrawOffsetY = -6f,
                 InterLinePadOverride = 2f,
                 PrimaryScaleFactor = 0.88f,
-                ExtraBottomPadding = 18f,
+                ExtraBottomPadding = 22f,
                 SwapRoleProminence = true
             };
         }

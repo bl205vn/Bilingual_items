@@ -329,6 +329,21 @@ public sealed class Phase3_AdditionalItemSurfacesTests
         Assert.True(swappedPondTitle.SwapRoleProminence);
         Assert.Equal((FontRole.Secondary, false), swappedPondTitle.GetSpanAt("Ao ".Length));
         Assert.Equal((FontRole.Primary, true), swappedPondTitle.GetSpanAt("Ao Sturgeon ".Length));
+
+        // Unwrapped status text (before Game1.parseText inserts stale pre-bilingual newlines) wraps cleanly without orphan tail splits.
+        StructuredTextComposition? longStatus = Phase3_AdditionalItemSurfacesPatch.BuildPondStatusComposition(
+            "Cá Tầm trong ao này sẽ thấy hạnh phúc nếu bạn mang cho chúng Hoàng ngọc được không?",
+            new[] { ("Hoàng ngọc", "Topaz"), ("Cá Tầm", "Sturgeon") },
+            hideDuplicates: true,
+            maxWidth: 420f,
+            static c => c.FullText.Length * 10f);
+        Assert.NotNull(longStatus);
+        foreach (string line in longStatus!.FullText.Split('\n'))
+        {
+            Assert.False(string.IsNullOrWhiteSpace(line));
+            Assert.Equal(line.TrimEnd(), line);
+        }
+        Assert.Contains("Hoàng ngọc (Topaz)", longStatus.FullText);
     }
 
     [Fact]
