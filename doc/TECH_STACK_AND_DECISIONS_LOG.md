@@ -127,3 +127,19 @@ decisions_snapshot:
     - "doc/UntranslatedItems-neoforge-26.2-1.22"
     - "doc/ModNameTooltip-main"
 ```
+
+## 2026-12-04 — Cỡ chữ theo thứ tự hiển thị
+
+Commit `352bb6e` đưa ngôn ngữ phụ lên vị trí nổi bật khi bật `SecondaryFirst`. Ở bản `6421f3b`, renderer vẫn ép `Large` về `MatchPrimary` cho tên chính khi tên này đứng thứ hai. Trong lượt DebugHarness `20261204_085446`, hai ảnh bảng Pháp sư ở các mức đó và thứ tự đảo có cùng SHA-256.
+
+| Giao diện | Quyết định |
+| --- | --- |
+| Tooltip và thông báo nhặt đồ | Tên đứng đầu dùng cỡ chuẩn của giao diện. Cả hai thứ tự dùng cùng quy tắc chọn cỡ cho tên thứ hai. |
+| Nguyên liệu Robin và Pháp sư | Game vẽ bằng `dialogueFont`, khoảng cách giữa hai hàng là 68 px. Dành trước chỗ cho mức Lớn khi có thể, rồi căn giữa theo phần chữ thực vẽ ở mức đang chọn. |
+| Ô yêu cầu đổi hàng | Bố cục xếp dòng đo lại hộp theo `smallFont` ở cỡ đã chọn. Ngôn ngữ có hậu tố sau tên vật phẩm vẫn giữ bố cục trong câu. |
+| Popup cá, tổng kết bán hàng và phần thưởng Tinh thông | Đo cỡ thực trước khi chấp nhận bố cục. Cho phép ngắt dòng khi cần. Nếu tên song ngữ dài quá cả chiều cao sau khi ngắt, dùng cách vẽ gốc của game cho mục đó. |
+| GMCM | Nhãn cỡ chữ mô tả tên đứng thứ hai. Nhãn tùy chọn giao diện được rút ngắn, danh sách giao diện nằm trong chú giải. Tên các ngôn ngữ tích hợp được dịch trong cả hai tệp i18n. |
+
+Lượt `20261204_103752` trên Stardew Valley 1.6.15 dùng tiếng Việt và tiếng Anh gốc, ba cỡ chữ, hai thứ tự. Cả 90 lượt đều hoàn thành, gồm năm trang phần thưởng Tinh thông và hai vị trí cuộn của GMCM. SMAPI không ghi lỗi hoặc cảnh báo mới trong lượt thử. Telemetry không ghi nhận chữ vượt mép màn hình.
+
+Ở ảnh nguyên liệu đầu tiên trong bảng Pháp sư, phần nét đỏ của `Stone` đứng đầu rộng 57 px ở cả ba mức. Tên `Đá` bên dưới rộng lần lượt 16, 26 và 30 px. Đảo lại, `Đá` đứng đầu rộng 26 px ở cả ba mức, còn `Stone` bên dưới rộng 45, 57 và 65 px. Các số đo là của bộ font Việt–Anh trong lượt thử này.

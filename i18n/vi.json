@@ -4,10 +4,10 @@
   "gmcm.secondary-language.tooltip": "Chọn ngôn ngữ thứ hai cho tên vật phẩm (mặc định tiếng Anh gốc, ngôn ngữ có sẵn hoặc gói Content Patcher).",
   "gmcm.show-tooltip.name": "Hiện tên song ngữ",
   "gmcm.show-tooltip.tooltip": "Hiển thị tên vật phẩm song ngữ trong tooltip và giao diện vật phẩm.",
-  "gmcm.secondary-first.name": "Đặt tên phụ lên trên",
-  "gmcm.secondary-first.tooltip": "Hiển thị tên phụ ở dòng trên, tên chính ở dòng dưới.",
-  "gmcm.secondary-size.name": "Cỡ chữ dòng phụ",
-  "gmcm.secondary-size.tooltip": "Chọn cỡ chữ dòng phụ so với ngôn ngữ chính (Nhỏ, Bằng ngôn ngữ chính hoặc Lớn).",
+  "gmcm.secondary-first.name": "Ưu tiên ngôn ngữ phụ",
+  "gmcm.secondary-first.tooltip": "Đưa tên bằng ngôn ngữ phụ lên trước. Tên bằng ngôn ngữ của trò chơi sẽ dùng cỡ chữ của tên thứ hai.",
+  "gmcm.secondary-size.name": "Cỡ chữ tên thứ hai",
+  "gmcm.secondary-size.tooltip": "Chỉnh cỡ chữ của tên đứng sau hoặc nằm ở dòng dưới. Trong khung hẹp, tên có thể được thu nhỏ để vừa chỗ.",
   "gmcm.diacritic-search.name": "Tìm kiếm không phân biệt dấu",
   "gmcm.diacritic-search.tooltip": "Bỏ qua dấu tiếng Việt và nhận diện 'đ'/'Đ' như 'd'/'D' khi lọc vật phẩm.",
 
@@ -28,7 +28,7 @@
   "gmcm.show-powers.tooltip": "Hiện tên song ngữ cho Sức mạnh đã mở khóa và giữ nguyên '???' với mục chưa mở.",
   "gmcm.show-quest-objective.name": "Dòng mục tiêu Nhật ký",
   "gmcm.show-quest-objective.tooltip": "Chỉ hiện tên phụ ở dòng mục tiêu nhiệm vụ trong Nhật ký, giữ nguyên cốt truyện.",
-  "gmcm.show-extra-surfaces.name": "Giao diện mở rộng (Bán đồ, Câu cá, Tinh thông, Tổng kết & Công thức)",
+  "gmcm.show-extra-surfaces.name": "Các giao diện khác",
   "gmcm.show-extra-surfaces.tooltip": "Hiện tên song ngữ khi bán đồ ở tiệm, câu cá, Hang Tinh thông, Ao cá, Tổng kết cuối ngày, Đồ rơi trong mỏ, Công thức Lên cấp/Thư và Thưởng Nhiệm vụ đặc biệt.",
 
   "gmcm.section.advanced": "Nâng cao",
@@ -36,6 +36,20 @@
   "gmcm.custom-font.tooltip": "Đường dẫn tùy chọn tới tệp .ttf, .otf hoặc .fnt cho ngôn ngữ phụ.",
 
   "gmcm.size.small": "Nhỏ",
-  "gmcm.size.match-primary": "Bằng ngôn ngữ chính",
-  "gmcm.size.large": "Lớn"
+  "gmcm.size.match-primary": "Bằng tên thứ nhất",
+  "gmcm.size.large": "Lớn",
+
+  "gmcm.language.default": "Mặc định (tiếng Anh gốc)",
+  "gmcm.language.en": "Tiếng Anh",
+  "gmcm.language.ja": "Tiếng Nhật",
+  "gmcm.language.ru": "Tiếng Nga",
+  "gmcm.language.zh": "Tiếng Trung",
+  "gmcm.language.pt": "Tiếng Bồ Đào Nha",
+  "gmcm.language.es": "Tiếng Tây Ban Nha",
+  "gmcm.language.de": "Tiếng Đức",
+  "gmcm.language.fr": "Tiếng Pháp",
+  "gmcm.language.ko": "Tiếng Hàn",
+  "gmcm.language.it": "Tiếng Ý",
+  "gmcm.language.tr": "Tiếng Thổ Nhĩ Kỳ",
+  "gmcm.language.hu": "Tiếng Hungary"
 }

@@ -402,7 +402,8 @@ public static class PipelineC_CraftingRecipePatch
     internal static (float Width, float VisualTop, float VisualBottom) MeasureCompositionInkBounds(
         SpriteFont? font,
         StructuredTextComposition composition,
-        float fallbackCharWidth)
+        float fallbackCharWidth,
+        SecondaryFontSizeMode? sizeOverride = null)
     {
         BilingualFontManager? manager = BilingualFontManager.Instance;
         manager?.FlushPendingInvalidationIfSafe();
@@ -424,7 +425,8 @@ public static class PipelineC_CraftingRecipePatch
                     out float primarySubordinateScale,
                     out IBilingualFontHandle? rubyPrimary,
                     out IBilingualFontHandle? rubySecondary,
-                    out SecondaryFontSizeMode rubySizeMode);
+                    out SecondaryFontSizeMode rubySizeMode,
+                    sizeOverride);
                 TextRunPlan? plan = BilingualRunPlanner.PlanComposition(
                     composition,
                     primaryHandle,

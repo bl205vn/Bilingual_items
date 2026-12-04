@@ -28,7 +28,7 @@ public static class Phase3_AdditionalItemSurfacesPatch
     public const float FishPopupMaxInkHeight = 46f;
     private const float FishPopupTargetCenterY = 21f;
     private const int MaxMemoEntries = 256;
-    private static readonly float[] MasteryShrinkSteps = { 0.84f, 0.76f, 0.68f };
+    private static readonly float[] MasteryShrinkSteps = { 1f, 0.84f, 0.76f, 0.68f };
     private static readonly (float PromScale, float SubScale)[] FishOneLineRungs =
     {
         (1.00f, 1.00f),
@@ -340,6 +340,9 @@ public static class Phase3_AdditionalItemSurfacesPatch
             {
                 PrimaryScaleFactor = pScale,
                 SecondaryScaleFactor = sScale,
+                IsInlineSubordinate = true,
+                HonorSecondaryFontSizeOnSmallSurface = true,
+                MaxSubordinateScaleMultiplier = StructuredTextComposition.FixedRowLargeMultiplier,
                 SwapRoleProminence = secondaryFirst
             };
             (float w, float vTop, float vBot) = measureFn(candidate);
@@ -354,7 +357,8 @@ public static class Phase3_AdditionalItemSurfacesPatch
                     DrawOffsetY = centeredOffsetY,
                     SwapRoleProminence = secondaryFirst,
                     IsInlineSubordinate = true,
-                    MaxSubordinateScaleMultiplier = 1.0f
+                    HonorSecondaryFontSizeOnSmallSurface = true,
+                    MaxSubordinateScaleMultiplier = StructuredTextComposition.FixedRowLargeMultiplier
                 };
             }
         }
@@ -383,7 +387,9 @@ public static class Phase3_AdditionalItemSurfacesPatch
             floorBase,
             maxWidth,
             c => new Vector2(measureFn(c).Width, 24f));
-        (_, float wrapTop, float wrapBot) = measureFn(wrapped);
+        (float wrapWidth, float wrapTop, float wrapBot) = measureFn(wrapped);
+        if (wrapWidth > maxWidth || wrapBot - wrapTop > FishPopupMaxInkHeight)
+            return null;
         float wrapOffsetY = Math.Clamp(MathF.Round(FishPopupTargetCenterY - ((wrapTop + wrapBot) * 0.5f)), -16f, 2f);
         if (wrapBot + wrapOffsetY > 48f)
             wrapOffsetY = Math.Max(-24f, wrapOffsetY - ((wrapBot + wrapOffsetY) - 48f));
@@ -395,7 +401,8 @@ public static class Phase3_AdditionalItemSurfacesPatch
             SecondaryScaleFactor = floorBase.SecondaryScaleFactor,
             UseTightOpticalStack = true,
             SwapRoleProminence = secondaryFirst,
-            MaxSubordinateScaleMultiplier = 1.0f
+            HonorSecondaryFontSizeOnSmallSurface = true,
+            MaxSubordinateScaleMultiplier = StructuredTextComposition.FixedRowLargeMultiplier
         };
     }
 
@@ -420,7 +427,8 @@ public static class Phase3_AdditionalItemSurfacesPatch
             SecondaryScaleFactor = secondaryFirst ? prominentScale : subordinateScale,
             UseTightOpticalStack = true,
             SwapRoleProminence = secondaryFirst,
-            MaxSubordinateScaleMultiplier = 1.0f
+            HonorSecondaryFontSizeOnSmallSurface = true,
+            MaxSubordinateScaleMultiplier = StructuredTextComposition.FixedRowLargeMultiplier
         };
     }
 
@@ -463,9 +471,12 @@ public static class Phase3_AdditionalItemSurfacesPatch
 
         // Step A: Full 1-line compact "Main (Sub)", trying gentle subordinate scale-to-fit before wrapping/truncation.
         StructuredTextComposition fullCompact = StructuredTextComposition.CreateCompact(string.Empty, primary, secondary, secondaryFirst);
-        if (measureFn(fullCompact).X <= maxWidth)
-            return fullCompact;
-
+        // Vanilla draws the reward description 48px below the title origin.
+        bool Fits(StructuredTextComposition title)
+        {
+            Vector2 size = measureFn(title);
+            return size.X <= maxWidth && size.Y + title.DrawOffsetY <= 48f;
+        }
         for (int i = 0; i < MasteryShrinkSteps.Length; i++)
         {
             var shrunk = new StructuredTextComposition(fullCompact.FullText, fullCompact.Spans)
@@ -473,9 +484,10 @@ public static class Phase3_AdditionalItemSurfacesPatch
                 PrimaryScaleFactor = secondaryFirst ? MasteryShrinkSteps[i] : 1f,
                 SecondaryScaleFactor = secondaryFirst ? 1f : MasteryShrinkSteps[i],
                 SwapRoleProminence = secondaryFirst,
-                IsInlineSubordinate = true
+                IsInlineSubordinate = true,
+                MaxSubordinateScaleMultiplier = StructuredTextComposition.FixedRowLargeMultiplier
             };
-            if (measureFn(shrunk).X <= maxWidth)
+            if (Fits(shrunk))
                 return shrunk;
         }
 
@@ -503,8 +515,7 @@ public static class Phase3_AdditionalItemSurfacesPatch
                 SecondaryScaleFactor = secondaryFirst ? rung.PromScale : rung.SubScale,
                 SwapRoleProminence = secondaryFirst
             };
-            Vector2 twoLineSize = measureFn(twoLine);
-            if (twoLineSize.X <= maxWidth && twoLineSize.Y <= 60f)
+            if (Fits(twoLine))
                 return twoLine;
         }
 
@@ -519,7 +530,8 @@ public static class Phase3_AdditionalItemSurfacesPatch
             SecondaryScaleFactor = secondaryFirst ? floorRung.PromScale : floorRung.SubScale,
             SwapRoleProminence = secondaryFirst
         };
-        return PipelineC_CraftingRecipePatch.WrapTwoRoleCompositionToWidth(floorTwoLine, maxWidth, measureFn);
+        StructuredTextComposition wrapped = PipelineC_CraftingRecipePatch.WrapTwoRoleCompositionToWidth(floorTwoLine, maxWidth, measureFn);
+        return Fits(wrapped) ? wrapped : null;
     }
 
     public static StructuredTextComposition? BuildPondTitleComposition(

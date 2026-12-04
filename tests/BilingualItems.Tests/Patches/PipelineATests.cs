@@ -77,7 +77,8 @@ public sealed class PipelineATests
         Assert.Equal("Yêu cầu 1\nCà-rốt Hang\nCave Carrot", vi!.FullText);
         Assert.Equal(-6f, vi.DrawOffsetY);
         Assert.Equal(2f, vi.InterLinePadOverride);
-        Assert.Equal(0.88f, vi.SecondaryScaleFactor, precision: 3);
+        Assert.True(vi.HonorSecondaryFontSizeOnSmallSurface);
+        Assert.Equal(1f, vi.SecondaryScaleFactor);
         Assert.Equal(22f, vi.ExtraBottomPadding);
 
         // SecondaryFirst=true puts Cave Carrot as prominent on line 1 after prose prefix and keeps Cà-rốt Hang subordinate on line 2.
@@ -92,7 +93,8 @@ public sealed class PipelineATests
         Assert.Equal(-6f, viSwapped.DrawOffsetY);
         Assert.Equal(2f, viSwapped.InterLinePadOverride);
         Assert.Equal(22f, viSwapped.ExtraBottomPadding);
-        Assert.Equal(0.88f, viSwapped.PrimaryScaleFactor, precision: 3);
+        Assert.True(viSwapped.HonorSecondaryFontSizeOnSmallSurface);
+        Assert.Equal(1f, viSwapped.PrimaryScaleFactor);
 
         // NFD decomposed inputs normalize cleanly to NFC before computing role spans
         StructuredTextComposition? nfd = PipelineA_TooltipPatch.BuildBarterComposition(

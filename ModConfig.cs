@@ -31,12 +31,12 @@ public sealed class ModConfig
     public bool ShowSecondaryInTooltip { get; set; } = true;
 
     /// <summary>
-    /// Display secondary line above the primary line when true.
+    /// Display the secondary language first, using the prominent font size.
     /// </summary>
     public bool SecondaryFirst { get; set; } = false;
 
     /// <summary>
-    /// Font size role for the secondary name line.
+    /// Size of the second name in display order, subject to the available space.
     /// </summary>
     public SecondaryFontSizeMode SecondaryFontSize { get; set; } = SecondaryFontSizeMode.MatchPrimary;
 

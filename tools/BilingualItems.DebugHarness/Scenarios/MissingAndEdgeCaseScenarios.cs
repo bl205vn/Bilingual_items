@@ -1,6 +1,7 @@
 using System.Reflection;
 using BilingualItems.DebugHarness.Input;
 using Microsoft.Xna.Framework;
+using StardewModdingAPI;
 using StardewValley;
 using StardewValley.Buildings;
 using StardewValley.GameData.Characters;
@@ -13,10 +14,17 @@ using Object = StardewValley.Object;
 
 namespace BilingualItems.DebugHarness.Scenarios;
 
+public interface IConfigMenuApi
+{
+    void OpenModMenu(IManifest mod);
+}
+
 public static class MissingAndEdgeCaseScenarios
 {
     public static IEnumerable<ISurfaceScenario> CreateMissingScenarios()
     {
+        yield return new ConfigMenuScenario(false);
+        yield return new ConfigMenuScenario(true);
         // Fixed / expanded coverage for existing partial surfaces
         yield return new JunimoNotePresentScenario();
         yield return new JunimoNoteRewardsMenuScenario();
@@ -43,6 +51,40 @@ public static class MissingAndEdgeCaseScenarios
         yield return new FieldOfficeMenuScenario();
         yield return new DialogueReceiveItemScenario("34a_dialogue_item_received", "(O)74", "DialogueBox Farmer.showReceiveNewItemMessage (Prismatic Shard)");
         yield return new DialogueReceiveItemScenario("34b_dialogue_book_found", "(O)Book_Defense", "DialogueBox Farmer.showReceiveNewItemMessage (FoundABook long name)");
+    }
+
+    private sealed class ConfigMenuScenario : ISurfaceScenario
+    {
+        private readonly bool _scrollToBottom;
+        public ConfigMenuScenario(bool scrollToBottom) => _scrollToBottom = scrollToBottom;
+        public string Id => _scrollToBottom ? "gmcm_bottom" : "gmcm_top";
+        public string Phase => "Audit";
+        public string Description => "Bilingual Items settings and localized labels";
+
+        public void Open(ScenarioContext ctx)
+        {
+            var registry = ctx.Helper.ModRegistry;
+            var mod = registry.Get("GiaHung.BilingualItems");
+            if (!registry.IsLoaded("spacechase0.GenericModConfigMenu") || mod == null)
+            {
+                ctx.SkipCapture = true;
+                ctx.SkipReason = "Generic Mod Config Menu and Bilingual Items must both be loaded.";
+                return;
+            }
+            var api = registry.GetApi<IConfigMenuApi>("spacechase0.GenericModConfigMenu")
+                ?? throw new InvalidOperationException("Could not bind the Generic Mod Config Menu API.");
+            api.OpenModMenu(mod.Manifest);
+            if (Game1.activeClickableMenu == null)
+                throw new InvalidOperationException("Generic Mod Config Menu did not open.");
+        }
+
+        public void ApplyHover(ScenarioContext ctx, IClickableMenu? activeMenu)
+        {
+            if (_scrollToBottom)
+                activeMenu?.receiveScrollWheelAction(-12000);
+        }
+
+        public void Teardown(ScenarioContext ctx) => ctx.RestoreAll();
     }
 
     public static IEnumerable<ISurfaceScenario> CreateEdgeCaseScenarios()

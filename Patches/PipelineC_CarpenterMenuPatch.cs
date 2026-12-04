@@ -172,7 +172,15 @@ public static class PipelineC_CarpenterMenuPatch
         Func<StructuredTextComposition, (float Width, float VisualTop, float VisualBottom)> measureInkBounds,
         float maxRowHeight = DefaultMaxRowHeight,
         float maxWidth = DefaultMaxRowWidth,
-        bool isMagical = false)
+        bool isMagical = false) =>
+        BuildCarpenterIngredientComposition(primaryName, secondaryName, secondaryFirst, hideDuplicates,
+            measureInkBounds, maxRowHeight, maxWidth, isMagical, null);
+
+    internal static StructuredTextComposition? BuildCarpenterIngredientComposition(
+        string primaryName, string? secondaryName, bool secondaryFirst, bool hideDuplicates,
+        Func<StructuredTextComposition, (float Width, float VisualTop, float VisualBottom)> measureInkBounds,
+        float maxRowHeight, float maxWidth, bool isMagical,
+        Func<StructuredTextComposition, (float Width, float VisualTop, float VisualBottom)>? measureLarge)
     {
         if (string.IsNullOrWhiteSpace(primaryName) || string.IsNullOrWhiteSpace(secondaryName))
             return null;
@@ -194,8 +202,26 @@ public static class PipelineC_CarpenterMenuPatch
         float shadowReserve = isMagical ? 4f : 0f;
         float heightBudget = Math.Max(1f, maxRowHeight - shadowReserve);
 
-        // Pass 1: Uniform 2-line proportional ladder preserving Small/MatchPrimary/Large ratio with tight optical ink stacking.
-        for (int i = 0; i < TwoLineLadder.Length; i++)
+        // Reserve room for Large so changing the second name's size doesn't resize the first.
+        // If Large cannot fit at all, smaller modes can still use the full ladder.
+        int firstRung = 0;
+        if (measureLarge != null)
+        {
+            for (int i = 0; i < TwoLineLadder.Length; i++)
+            {
+                var rung = TwoLineLadder[i];
+                var probe = CreateCompactTwoLineComposition(primary, secondary, secondaryFirst,
+                    rung.PrimaryScale, rung.SecondaryScale, 0f, rung.InterLinePad);
+                var bounds = measureLarge(probe);
+                if (bounds.Width <= maxWidth && bounds.VisualBottom - bounds.VisualTop <= heightBudget)
+                {
+                    firstRung = i;
+                    break;
+                }
+            }
+        }
+
+        for (int i = firstRung; i < TwoLineLadder.Length; i++)
         {
             TwoLineRung rung = TwoLineLadder[i];
             StructuredTextComposition probe = CreateCompactTwoLineComposition(
@@ -266,7 +292,7 @@ public static class PipelineC_CarpenterMenuPatch
             UseTightOpticalStack = true,
             SwapRoleProminence = secondaryFirst,
             ShadowReserveY = shadowReserve,
-            MaxSubordinateScaleMultiplier = 1.0f
+            MaxSubordinateScaleMultiplier = StructuredTextComposition.FixedRowLargeMultiplier
         };
     }
 
@@ -307,7 +333,7 @@ public static class PipelineC_CarpenterMenuPatch
             UseTightOpticalStack = true,
             SwapRoleProminence = secondaryFirst,
             ShadowReserveY = shadowReserve,
-            MaxSubordinateScaleMultiplier = 1.0f
+            MaxSubordinateScaleMultiplier = StructuredTextComposition.FixedRowLargeMultiplier
         };
     }
 
@@ -374,7 +400,10 @@ public static class PipelineC_CarpenterMenuPatch
                                 static c => PipelineC_CraftingRecipePatch.MeasureCompositionInkBounds(Game1.dialogueFont, c, 12f),
                                 rowHeightBudget,
                                 maxWidth,
-                                isMagical);
+                                isMagical,
+                                cfg.SecondaryFontSize == SecondaryFontSizeMode.Large ? null :
+                                    static c => PipelineC_CraftingRecipePatch.MeasureCompositionInkBounds(
+                                        Game1.dialogueFont, c, 12f, SecondaryFontSizeMode.Large));
 
                             IngredientCache.Set(memoKey, comp);
                         }

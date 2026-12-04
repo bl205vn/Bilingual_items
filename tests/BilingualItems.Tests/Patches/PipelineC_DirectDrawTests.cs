@@ -368,6 +368,16 @@ public sealed class PipelineC_DirectDrawTests
         Assert.Equal(FontRole.Primary, shortStacked.GetRoleAt(0));
         Assert.Equal(FontRole.Secondary, shortStacked.GetRoleAt("Đá\n".Length));
 
+        static (float, float, float) LargeBounds(StructuredTextComposition c) => (100f, 0f, 72f * c.PrimaryScaleFactor);
+        var large = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+            "Đá", "Stone", true, true, LargeBounds, 60f, 340f, false);
+        var small = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+            "Đá", "Stone", true, true, c => (100f, 0f, 50f * c.PrimaryScaleFactor), 60f, 340f, false, LargeBounds);
+        Assert.NotNull(large);
+        Assert.NotNull(small);
+        Assert.True(large!.SecondaryScaleFactor < 1f);
+        Assert.Equal(large.SecondaryScaleFactor, small!.SecondaryScaleFactor);
+
         // Long 1-line name ("Thạch anh Tinh luyện (Refined Quartz)") exceeds maxWidth -> proportional 2-line within 66px
         StructuredTextComposition? twoLinePrimaryFirst = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Thạch anh Tinh luyện",

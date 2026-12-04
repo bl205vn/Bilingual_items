@@ -155,6 +155,7 @@ public static class Phase4_DirectItemSurfacesPatch
                 PrimaryScaleFactor = sc,
                 SecondaryScaleFactor = sc,
                 SwapRoleProminence = secondaryFirst,
+                MaxSubordinateScaleMultiplier = StructuredTextComposition.FixedRowLargeMultiplier,
                 IsInlineSubordinate = true
             };
             Vector2 sz = measureFn(cand);
@@ -183,7 +184,7 @@ public static class Phase4_DirectItemSurfacesPatch
                 PrimaryScaleFactor = secondaryFirst ? sub : prom,
                 SecondaryScaleFactor = secondaryFirst ? prom : sub,
                 SwapRoleProminence = secondaryFirst,
-                MaxSubordinateScaleMultiplier = 1.0f
+                MaxSubordinateScaleMultiplier = StructuredTextComposition.FixedRowLargeMultiplier
             };
             Vector2 sz = measureFn(cand);
             if (sz.X <= maxWidth && sz.Y <= maxHeight)
@@ -198,10 +199,12 @@ public static class Phase4_DirectItemSurfacesPatch
             PrimaryScaleFactor = secondaryFirst ? fSub : fProm,
             SecondaryScaleFactor = secondaryFirst ? fProm : fSub,
             SwapRoleProminence = secondaryFirst,
-            MaxSubordinateScaleMultiplier = 1.0f
+            MaxSubordinateScaleMultiplier = StructuredTextComposition.FixedRowLargeMultiplier
         };
 
-        return PipelineC_CraftingRecipePatch.WrapTwoRoleCompositionToWidth(floorTwoLine, maxWidth, measureFn);
+        StructuredTextComposition wrapped = PipelineC_CraftingRecipePatch.WrapTwoRoleCompositionToWidth(floorTwoLine, maxWidth, measureFn);
+        Vector2 wrappedSize = measureFn(wrapped);
+        return wrappedSize.X <= maxWidth && wrappedSize.Y <= maxHeight ? wrapped : null;
     }
 
     public static StructuredTextComposition? BuildInlineRecipeSentenceComposition(

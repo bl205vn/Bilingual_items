@@ -5,9 +5,9 @@
   "gmcm.show-tooltip.name": "Show in Item Tooltips",
   "gmcm.show-tooltip.tooltip": "Show bilingual item titles in item tooltips and HUDs.",
   "gmcm.secondary-first.name": "Secondary Name First",
-  "gmcm.secondary-first.tooltip": "Place the secondary name above the primary name.",
-  "gmcm.secondary-size.name": "Secondary Font Size",
-  "gmcm.secondary-size.tooltip": "Choose the secondary line size relative to the primary font (Small, Match Primary, or Large).",
+  "gmcm.secondary-first.tooltip": "Show the secondary language first. The name in the game's language will use the second name's font size.",
+  "gmcm.secondary-size.name": "Second Name Size",
+  "gmcm.secondary-size.tooltip": "Set the size of the name shown second or on the lower line. Names may shrink to fit narrow spaces.",
   "gmcm.diacritic-search.name": "Diacritic-Insensitive Search",
   "gmcm.diacritic-search.tooltip": "Ignore accents and match Vietnamese 'đ'/'Đ' as 'd'/'D' when filtering.",
 
@@ -28,7 +28,7 @@
   "gmcm.show-powers.tooltip": "Show bilingual titles for unlocked Special Items & Powers while preserving '???' spoilers.",
   "gmcm.show-quest-objective.name": "Quest Log Objectives",
   "gmcm.show-quest-objective.tooltip": "Show bilingual item names strictly on Quest Log objective progress lines.",
-  "gmcm.show-extra-surfaces.name": "Extra Item UIs (Shop Sell, Fish, Mastery, Summary & Recipes)",
+  "gmcm.show-extra-surfaces.name": "Other Item Screens",
   "gmcm.show-extra-surfaces.tooltip": "Show bilingual names when selling in shops, catching fish, viewing Mastery Cave, Fish Ponds, end-of-day Shipping, Mine Loss List, Level-Up/Letter recipes, and Special Orders rewards.",
 
   "gmcm.section.advanced": "Advanced",
@@ -36,6 +36,20 @@
   "gmcm.custom-font.tooltip": "Optional .ttf, .otf, or .fnt font file path for the secondary language.",
 
   "gmcm.size.small": "Small",
-  "gmcm.size.match-primary": "Match Primary",
-  "gmcm.size.large": "Large"
+  "gmcm.size.match-primary": "Match First Name",
+  "gmcm.size.large": "Large",
+
+  "gmcm.language.default": "Default (Base English)",
+  "gmcm.language.en": "English",
+  "gmcm.language.ja": "Japanese",
+  "gmcm.language.ru": "Russian",
+  "gmcm.language.zh": "Chinese",
+  "gmcm.language.pt": "Portuguese",
+  "gmcm.language.es": "Spanish",
+  "gmcm.language.de": "German",
+  "gmcm.language.fr": "French",
+  "gmcm.language.ko": "Korean",
+  "gmcm.language.it": "Italian",
+  "gmcm.language.tr": "Turkish",
+  "gmcm.language.hu": "Hungarian"
 }

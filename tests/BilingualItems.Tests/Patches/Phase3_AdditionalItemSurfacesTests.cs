@@ -145,19 +145,26 @@ public sealed class Phase3_AdditionalItemSurfacesTests
         Assert.True(bounds.Width <= 268f);
         Assert.True(bounds.VisualBottom - bounds.VisualTop <= Phase3_AdditionalItemSurfacesPatch.FishPopupMaxInkHeight);
 
-        // Stage 3: Extreme name that overflows even the smallest floor rung wraps via UAX #14/#29 without "..."
+        // With a short ink body the wrapped name fits. A taller font must defer to vanilla.
+        const string longName = "Extraordinarily Long Fish Secondary Name Beyond Everything";
         StructuredTextComposition? wrapped = Phase3_AdditionalItemSurfacesPatch.BuildFishPopupComposition(
             "Cá Hồi",
-            "Extraordinarily Long Fish Secondary Name Beyond Everything",
+            longName,
             secondaryFirst: false,
             hideDuplicates: true,
             maxWidth: 160f,
-            MeasureScaledFish);
+            c =>
+            {
+                var bounds = MeasureScaledFish(c);
+                return (bounds.Width, 0f, (bounds.VisualBottom - bounds.VisualTop) * 0.6f);
+            });
         Assert.NotNull(wrapped);
         Assert.DoesNotContain("...", wrapped!.FullText);
         Assert.Contains("Cá Hồi", wrapped.FullText);
         Assert.Contains("Everything", wrapped.FullText);
         Assert.True(MeasureScaledFish(wrapped).Width <= 160f);
+        Assert.Null(Phase3_AdditionalItemSurfacesPatch.BuildFishPopupComposition(
+            "Cá Hồi", longName, false, true, 160f, MeasureScaledFish));
 
         // "???" spoiler lock & duplicates
         Assert.Null(Phase3_AdditionalItemSurfacesPatch.BuildFishPopupComposition("???", "Carp", false, true, 268f));
@@ -206,7 +213,7 @@ public sealed class Phase3_AdditionalItemSurfacesTests
             {
                 string[] lines = c.FullText.Split('\n');
                 float maxW = lines.Max(l => l.Length * 12f);
-                return new Vector2(maxW, lines.Length * 24f);
+                return new Vector2(maxW, lines.Length * 18f);
             });
         Assert.NotNull(wrapped);
         Assert.DoesNotContain("...", wrapped!.FullText);
@@ -214,6 +221,9 @@ public sealed class Phase3_AdditionalItemSurfacesTests
         Assert.Contains("Tượng Ban Phước", wrapped.FullText);
         Assert.Contains("Blessings Name", wrapped.FullText);
         Assert.True(wrapped.FullText.Split('\n').Max(l => l.Length * 12f) <= 320f);
+        Assert.Null(Phase3_AdditionalItemSurfacesPatch.BuildMasteryRewardTitleComposition(
+            "Tượng Ban Phước", "Very Long Statue Of Blessings Name", true, 320f,
+            c => new Vector2(c.FullText.Split('\n').Max(l => l.Length * 12f), c.FullText.Split('\n').Length * 24f)));
 
         // Scale-to-fit avoids "..." when secondary fits at downscaled width
         static Vector2 MeasureScaledMastery(StructuredTextComposition c)

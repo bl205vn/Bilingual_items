@@ -348,7 +348,7 @@ public static class PipelineA_TooltipPatch
                 {
                     DrawOffsetY = -6f,
                     InterLinePadOverride = 2f,
-                    SecondaryScaleFactor = 0.88f,
+                    HonorSecondaryFontSizeOnSmallSurface = true,
                     ExtraBottomPadding = 22f
                 };
             }
@@ -379,7 +379,7 @@ public static class PipelineA_TooltipPatch
             {
                 DrawOffsetY = -6f,
                 InterLinePadOverride = 2f,
-                PrimaryScaleFactor = 0.88f,
+                HonorSecondaryFontSizeOnSmallSurface = true,
                 ExtraBottomPadding = 22f,
                 SwapRoleProminence = true
             };

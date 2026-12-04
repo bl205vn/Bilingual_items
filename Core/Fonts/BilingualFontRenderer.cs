@@ -319,7 +319,8 @@ public static class BilingualFontRenderer
         out float primarySubordinateScale,
         out IBilingualFontHandle? rubyPrimary,
         out IBilingualFontHandle? rubySecondary,
-        out SecondaryFontSizeMode rubySizeMode)
+        out SecondaryFontSizeMode rubySizeMode,
+        SecondaryFontSizeMode? sizeOverride = null)
     {
         primary = manager.GetPrimaryHandle(font);
         bool forceDialogue = comp?.UseExplicitDialogueSecondary == true;
@@ -327,21 +328,12 @@ public static class BilingualFontRenderer
         bool isDialogue = forceDialogue || BilingualFontManager.IsDialogueFont(font);
         SecondaryFontSizeMode effectiveSecondaryMode = forceDialogue
             ? SecondaryFontSizeMode.MatchPrimary
-            : manager.SecondaryFontSize;
-
-        bool capSubordinateToMatchPrimary =
-            comp?.IsInlineSubordinate == true ||
-            (comp?.MaxSubordinateScaleMultiplier is > 0f and <= 1.02f);
-
-        SecondaryFontSizeMode subordinateSizeMode =
-            capSubordinateToMatchPrimary && effectiveSecondaryMode == SecondaryFontSizeMode.Large
-                ? SecondaryFontSizeMode.MatchPrimary
-                : effectiveSecondaryMode;
+            : sizeOverride ?? manager.SecondaryFontSize;
 
         if (comp?.SwapRoleProminence == true)
         {
             // Swapped prominence: secondary language is promoted to Main size tier,
-            // while subordinate primary spans take the configured SecondaryFontSize tier (capped at MatchPrimary).
+            // while subordinate primary spans take the configured size tier.
             // Font handles stay strictly anchored to their respective languages.
             Core.Sources.FontRoleKind prominentSecRole = isDialogue
                 ? Core.Sources.FontRoleKind.DialogueFont
@@ -357,23 +349,12 @@ public static class BilingualFontRenderer
                     allowTtfOpticalMatch: true)
                 : ResolveSmallSurfaceOpticalScale(SecondaryFontSizeMode.MatchPrimary, primary, secondary, allowLarge: false);
 
-            SecondaryFontSizeMode swappedSubMode = subordinateSizeMode == SecondaryFontSizeMode.Large
-                ? SecondaryFontSizeMode.MatchPrimary
-                : subordinateSizeMode;
-
-            if (isDialogue && swappedSubMode == SecondaryFontSizeMode.Small)
+            if (isDialogue && effectiveSecondaryMode == SecondaryFontSizeMode.Small)
                 primarySubordinate = manager.GetPrimarySmallHandle() ?? primary;
             else
                 primarySubordinate = primary;
 
-            primarySubordinateScale = isDialogue
-                ? ResolveSecondaryScale(
-                    swappedSubMode,
-                    primary,
-                    primarySubordinate,
-                    isDialogue: true,
-                    allowTtfOpticalMatch: true)
-                : ResolveSmallSurfaceOpticalScale(swappedSubMode, primary, primarySubordinate, allowLarge: false);
+            primarySubordinateScale = ResolveSubordinateScale(effectiveSecondaryMode, primary, primarySubordinate, isDialogue, honorSmallSize, comp);
         }
         else
         {
@@ -381,20 +362,13 @@ public static class BilingualFontRenderer
             primarySubordinateScale = 1f;
             secondary = forceDialogue
                 ? manager.GetSecondaryHandleForRole(Core.Sources.FontRoleKind.DialogueFont, font)
-                : (isDialogue && subordinateSizeMode == SecondaryFontSizeMode.Small
+                : (isDialogue && effectiveSecondaryMode == SecondaryFontSizeMode.Small
                     ? manager.GetSecondarySmallHandle(font)
                     : (isDialogue
                         ? manager.GetSecondaryHandleForRole(Core.Sources.FontRoleKind.DialogueFont, font)
                         : (manager.GetSecondaryHandle(font) ?? manager.GetSecondaryHandleForRole(Core.Sources.FontRoleKind.DialogueFont, font))));
 
-            secondaryScale = isDialogue
-                ? ResolveSecondaryScale(
-                    subordinateSizeMode,
-                    primary,
-                    secondary,
-                    isDialogue: true,
-                    allowTtfOpticalMatch: true)
-                : ResolveSmallSurfaceOpticalScale(subordinateSizeMode, primary, secondary, allowLarge: honorSmallSize);
+            secondaryScale = ResolveSubordinateScale(effectiveSecondaryMode, primary, secondary, isDialogue, honorSmallSize, comp);
         }
 
         if (comp?.RubyAnnotations is { Count: > 0 })
@@ -421,6 +395,24 @@ public static class BilingualFontRenderer
             rubySecondary = null;
             rubySizeMode = SecondaryFontSizeMode.Small;
         }
+    }
+
+    internal static float ResolveSubordinateScale(
+        SecondaryFontSizeMode mode, IBilingualFontHandle primary, IBilingualFontHandle? subordinate,
+        bool isDialogue, bool honorSmallSize, StructuredTextComposition? comp)
+    {
+        float OpticalScale(SecondaryFontSizeMode size) => isDialogue
+            ? ResolveSecondaryScale(size, primary, subordinate, isDialogue: true, allowTtfOpticalMatch: true)
+            : ResolveSmallSurfaceOpticalScale(size, primary, subordinate, allowLarge: honorSmallSize);
+
+        float limit = comp?.MaxSubordinateScaleMultiplier ?? 0f;
+        if (limit == 0f && comp?.IsInlineSubordinate == true)
+            limit = 1f;
+        if (mode != SecondaryFontSizeMode.Large || limit <= 0f)
+            return OpticalScale(mode);
+
+        float match = OpticalScale(SecondaryFontSizeMode.MatchPrimary);
+        return limit == 1f ? match : Math.Min(OpticalScale(mode), match * limit);
     }
 
     internal static float ResolveSmallSurfaceOpticalScale(

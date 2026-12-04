@@ -47,7 +47,7 @@ public sealed class GmcmRegistrar
             save: _saveAndApply);
 
         var sources = _catalog.GetAvailableSources();
-        var displayById = sources.ToDictionary(s => s.Id.Value, s => s.DisplayName, StringComparer.OrdinalIgnoreCase);
+        var sourcesById = sources.ToDictionary(s => s.Id.Value, StringComparer.OrdinalIgnoreCase);
 
         SourceId parsedCurrent = SourceId.Parse(_getConfig().SecondaryLanguage);
         string currentCanonical = IsUnsupportedVanilla(parsedCurrent) ? SourceId.VanillaDefault.Value : parsedCurrent.Value;
@@ -72,7 +72,14 @@ public sealed class GmcmRegistrar
             () => _t("gmcm.secondary-language.name"),
             () => _t("gmcm.secondary-language.tooltip"),
             allowedValues: secondaryAllowed,
-            formatAllowedValue: v => displayById.TryGetValue(v, out string? label) ? label : v);
+            formatAllowedValue: v =>
+            {
+                if (!sourcesById.TryGetValue(v, out var source))
+                    return v;
+                return source.Id.Kind is SourceKind.VanillaDefault or SourceKind.VanillaLocale
+                    ? _t("gmcm.language." + source.Id.LanguageCode)
+                    : source.DisplayName;
+            });
 
         gmcm.AddBoolOption(
             _manifest,

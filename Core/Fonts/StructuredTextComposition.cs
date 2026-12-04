@@ -12,6 +12,9 @@ public readonly record struct RubyAnnotation(int BaseStart, int BaseLength, stri
 /// </summary>
 public sealed class StructuredTextComposition
 {
+    // Rows that measure the final layout can allow a smaller Large step before fitting.
+    internal const float FixedRowLargeMultiplier = 1.12f;
+
     public string FullText { get; }
     public IReadOnlyList<RoleSpan> Spans { get; }
 
@@ -60,7 +63,7 @@ public sealed class StructuredTextComposition
 
     /// <summary>
     /// When true, subordinate spans sit inline on the same baseline as primary text (e.g., "Primary (Secondary)"),
-    /// so subordinate size should never exceed MatchPrimary (1.0x) even under SecondaryFontSize = Large.
+    /// so Large defaults to MatchPrimary unless the layout specifies a measured limit.
     /// </summary>
     public bool IsInlineSubordinate { get; init; }
 

@@ -73,6 +73,9 @@ public sealed class Phase4_DirectItemSurfacesTests
         Assert.Contains("x1500", swappedLong.FullText);
         Assert.Contains("Cá Phỉ hồng", swappedLong.FullText);
         Assert.True(MeasureRow(swappedLong).X <= 320f);
+        Assert.Null(Phase4_DirectItemSurfacesPatch.BuildDirectRowComposition(
+            "Cá Phỉ hồng con hun khói", "Smoked Son of Crimsonfish", " x1500",
+            maxWidth: 90f, maxHeight: 58f, MeasureRow, hideDuplicates: true, secondaryFirst: true));
     }
 
     [Fact]
