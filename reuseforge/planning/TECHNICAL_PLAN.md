@@ -50,7 +50,7 @@ flowchart LR
 ## 2. Đặc tả Kỹ thuật Từng Nhóm Task
 
 1. **`T-001` (Scaffold & Config):**
-   - Cập nhật `Bilingual_items.csproj`: `net6.0`, `Pathoschild.Stardew.ModBuildConfig 4.4.0`, `Lib.Harmony 2.4.3`, `FontStashSharp`, `StbTrueTypeSharp`, tham chiếu `BmFont.dll` (`Private="false"`), loại trừ `tests/**`, `doc/**`, `reuseforge/**`, `.tools/**`, `Stardew_decompilers/**`. Tạo `manifest.json` (`UniqueID: GiaHung.BilingualItems`), `ModConfig.cs`, `i18n/{default,vi}.json`, và `tests/BilingualItems.Tests/BilingualItems.Tests.csproj` (`xUnit`).
+   - Cập nhật `Bilingual_items.csproj`: `net6.0`, `Pathoschild.Stardew.ModBuildConfig 4.4.0`, `Lib.Harmony 2.4.3`, `FontStashSharp`, `StbTrueTypeSharp`, tham chiếu `BmFont.dll` (`Private="false"`), loại trừ `tests/**`, `doc/**`, `reuseforge/**`, `.tools/**`, `Stardew_decompilers/**`. Tạo `manifest.json` (`UniqueID: Blaze.BilingualItems`), `ModConfig.cs`, `i18n/{default,vi}.json`, và `tests/BilingualItems.Tests/BilingualItems.Tests.csproj` (`xUnit`).
 2. **`T-002` (Sources & Hybrid Loader — Wave 2A):**
    - Cài đặt `SourceId`, `SourceCatalog`, `RawContentProvider`, `CpPackScanner` (JSONC `AllowTrailingCommas + SkipComments`), `ItemOwnerTracker` (clean-room `AssetRequestedEventArgs.Edit`), `ExternalSourceRegistry` (chặn `..`).
 3. **`T-003` (3-Backend Font Engine — Wave 2B):**

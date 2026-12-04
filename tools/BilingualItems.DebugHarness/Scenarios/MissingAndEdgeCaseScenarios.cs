@@ -64,7 +64,7 @@ public static class MissingAndEdgeCaseScenarios
         public void Open(ScenarioContext ctx)
         {
             var registry = ctx.Helper.ModRegistry;
-            var mod = registry.Get("GiaHung.BilingualItems");
+            var mod = registry.Get("Blaze.BilingualItems");
             if (!registry.IsLoaded("spacechase0.GenericModConfigMenu") || mod == null)
             {
                 ctx.SkipCapture = true;

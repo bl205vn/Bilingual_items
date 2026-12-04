@@ -27,7 +27,7 @@
 
 ## 3. Rủi ro kỹ thuật & Biện pháp giảm thiểu
 
-1. **Rủi ro pack Custom Language dùng token động phức tạp trong `content.json`:** *Giảm thiểu:* JSONC scanner đọc các pattern phổ biến (`EditData`/`Load` + `{{i18n:...}}`) và luôn có tầng dự phòng `Mods/GiaHung.BilingualItems/LanguageSources` + `Names` API.
+1. **Rủi ro pack Custom Language dùng token động phức tạp trong `content.json`:** *Giảm thiểu:* JSONC scanner đọc các pattern phổ biến (`EditData`/`Load` + `{{i18n:...}}`) và luôn có tầng dự phòng `Mods/Blaze.BilingualItems/LanguageSources` + `Names` API.
 2. **Rủi ro tràn khung ở các vùng hẹp (`CraftingRecipe` ingredients, `HUDMessage`):** *Giảm thiểu:* Chuẩn hóa helper đo & cắt `...` theo độ rộng thực tế của `IBilingualFontHandle` trước khi vẽ, kèm công tắc tắt riêng từng nhóm HUD trong GMCM.
 3. **Rủi ro cập nhật game / mod thứ ba (`CJBok.ItemSpawner`, `BetterCrafting`):** *Giảm thiểu:* `PatchSignatureValidator` kiểm tra chữ ký bằng reflection lúc khởi động và vô hiệu hóa từng patch lỗi mà không làm sập game.
 

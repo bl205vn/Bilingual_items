@@ -1,6 +1,6 @@
 {
   "Name": "Bilingual Items - Debug Visual Harness",
-  "Author": "Gia Hung",
+  "Author": "Blaze",
   "Version": "0.1.0",
   "Description": "Dev-only automated UI surface launcher, dual-layer frame capture, auto-save loader, and telemetry harness for Bilingual_items.",
   "UniqueID": "BilingualItems.DebugHarness",
@@ -8,7 +8,7 @@
   "MinimumApiVersion": "4.0.0",
   "Dependencies": [
     {
-      "UniqueID": "GiaHung.BilingualItems",
+      "UniqueID": "Blaze.BilingualItems",
       "IsRequired": false
     }
   ]

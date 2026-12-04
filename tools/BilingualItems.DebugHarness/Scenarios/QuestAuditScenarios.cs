@@ -105,13 +105,13 @@ public static class QuestAuditScenarios
 
         private static string InvokeBilingualQuestAudit(IModHelper helper)
         {
-            IModInfo? modInfo = helper.ModRegistry.Get("GiaHung.BilingualItems");
+            IModInfo? modInfo = helper.ModRegistry.Get("Blaze.BilingualItems");
             object? modInstance = modInfo?.GetType()
                 .GetProperty("Mod", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
                 ?.GetValue(modInfo);
 
             if (modInstance == null)
-                throw new InvalidOperationException("Could not resolve GiaHung.BilingualItems Mod instance via IModInfo.Mod.");
+                throw new InvalidOperationException("Could not resolve Blaze.BilingualItems Mod instance via IModInfo.Mod.");
 
             object? diagnostics = modInstance.GetType()
                 .GetField("_diagnostics", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)

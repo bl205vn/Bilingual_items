@@ -44,7 +44,7 @@ flowchart TD
 ```text
 Bilingual_items/
 ├── Bilingual_items.csproj                 # net6.0, ModBuildConfig 4.4.0, Harmony 2.4.3, FontStashSharp, BmFont(Private=false)
-├── manifest.json                          # UniqueID: GiaHung.BilingualItems
+├── manifest.json                          # UniqueID: Blaze.BilingualItems
 ├── ModEntry.cs                            # Lifecycle, PatchSignatureValidator, Event hooks, Console command
 ├── ModConfig.cs                           # Primary/Secondary SourceId, SecondaryFirst, FontSizeMode, Per-HUD toggles
 ├── PublicApi/

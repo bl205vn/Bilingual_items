@@ -111,7 +111,7 @@ Match `Bilingual_items.csproj` SDK, target framework, and game path resolution:
   "MinimumApiVersion": "4.0.0",
   "Dependencies": [
     {
-      "UniqueID": "GiaHung.BilingualItems",
+      "UniqueID": "Blaze.BilingualItems",
       "IsRequired": false
     }
   ]

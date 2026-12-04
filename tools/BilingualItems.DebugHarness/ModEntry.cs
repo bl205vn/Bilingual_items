@@ -46,7 +46,7 @@ public sealed class ModEntry : Mod, IDisposable
 
     private void OnGameLaunched(object? sender, GameLaunchedEventArgs e)
     {
-        _diagnosticsApi = Helper.ModRegistry.GetApi<IBilingualDiagnosticsApi>("GiaHung.BilingualItems");
+        _diagnosticsApi = Helper.ModRegistry.GetApi<IBilingualDiagnosticsApi>("Blaze.BilingualItems");
         Monitor.Log(
             _diagnosticsApi != null
                 ? "Connected to Bilingual_items IBilingualDiagnosticsApi for render telemetry."

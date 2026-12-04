@@ -14,11 +14,11 @@ public sealed class IntegrationAndConfigTests
     {
         public string Name => "Bilingual Items";
         public string Description => "Test";
-        public string Author => "Gia Hung";
+        public string Author => "Blaze";
         public ISemanticVersion Version => new SemanticVersion(2, 0, 0);
         public ISemanticVersion MinimumApiVersion => new SemanticVersion(4, 0, 0);
         public ISemanticVersion? MinimumGameVersion => null;
-        public string UniqueID => "GiaHung.BilingualItems";
+        public string UniqueID => "Blaze.BilingualItems";
         public string EntryDll => "Bilingual_items.dll";
         public IManifestContentPackFor? ContentPackFor => null;
         public IManifestDependency[] Dependencies => Array.Empty<IManifestDependency>();

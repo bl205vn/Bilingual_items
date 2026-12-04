@@ -169,7 +169,7 @@ public sealed class ScenarioRunner
                 ZoomLevel = Game1.options.zoomLevel,
                 ViewportWidth = Game1.uiViewport.Width,
                 ViewportHeight = Game1.uiViewport.Height,
-                BilingualItemsLoaded = _helper.ModRegistry.IsLoaded("GiaHung.BilingualItems"),
+                BilingualItemsLoaded = _helper.ModRegistry.IsLoaded("Blaze.BilingualItems"),
                 BilingualAuditReport = SafeGetAudit(diag)
             }
         };

@@ -13,7 +13,7 @@
 | **Tài liệu cặp (Human-readable)** | `e:\Sao lưu\Bilingual_items\doc\language_toggle_feasibility_research\BAO_CAO_NGHIEN_CUU_NGUOI_DOC.md` |
 | **Môi trường nền tảng xác thực** | Stardew Valley `1.6.15`, SMAPI `4.5.2`, Content Patcher `2.9.1`, `FontStashSharp.PlatformAgnostic` `1.6.2`, `BmFont.dll` |
 | **Mod tham chiếu ngoài** | `LanguageSwitcher` (`https://github.com/vilalotteria/StardewValleyMod-LanguageSwitcher`) — xác thực trực tiếp từ `README.md` và `LanguageSwitcher/ModEntry.cs` |
-| **Dự án tham chiếu nội bộ** | `Bilingual_items` (`2.0.0-alpha.1`, `GiaHung.BilingualItems` — song ngữ đồng thời cấp Item, **khác** mục tiêu hiển thị đơn ngữ của mod này) |
+| **Dự án tham chiếu nội bộ** | `Bilingual_items` (`2.0.0-alpha.1`, `Blaze.BilingualItems` — song ngữ đồng thời cấp Item, **khác** mục tiêu hiển thị đơn ngữ của mod này) |
 | **Ranh giới tài liệu** | Chỉ cung cấp đặc tả sản phẩm/kiến trúc, bất biến, ánh xạ ký hiệu và quy tắc cổng kiểm chứng. Không chứa mã nguồn C# triển khai tính năng toggle. |
 
 ### 1.2. Phân tách Bắt buộc: Yêu cầu Sản phẩm vs. Phương tiện Kỹ thuật

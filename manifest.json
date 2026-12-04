@@ -1,9 +1,9 @@
 {
   "Name": "Bilingual Items",
-  "Author": "Gia Hung",
+  "Author": "Blaze",
   "Version": "2.0.0-alpha.1",
   "Description": "Shows bilingual item names across Stardew Valley 1.6 item HUDs with hybrid cross-language packs and .xnb/.fnt/.ttf font support.",
-  "UniqueID": "GiaHung.BilingualItems",
+  "UniqueID": "Blaze.BilingualItems",
   "EntryDll": "Bilingual_items.dll",
   "MinimumApiVersion": "4.0.0",
   "UpdateKeys": [],
