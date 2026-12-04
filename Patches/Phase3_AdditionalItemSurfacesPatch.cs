@@ -1003,6 +1003,9 @@ public static class Phase3_AdditionalItemSurfacesPatch
         }
     }
 
+    public static int ComputeMasteryTitleMaxWidth(int menuWidth) =>
+        (int)Math.Max(120f, menuWidth - 200f);
+
     public static class MasteryTrackerMenuDrawPatch
     {
         public static void Prefix(MasteryTrackerMenu __instance, out IDisposable? __state)
@@ -1025,7 +1028,7 @@ public static class Phase3_AdditionalItemSurfacesPatch
                 if (rewards == null || rewards.Count == 0)
                     return;
 
-                int maxWidthInt = (int)Math.Max(120f, __instance.width - 172f);
+                int maxWidthInt = ComputeMasteryTitleMaxWidth(__instance.width);
                 int fontGen = BilingualFontManager.Instance?.FlushAndGetGeneration() ?? 0;
                 var memoKey = new MasteryMemoKey(
                     which,

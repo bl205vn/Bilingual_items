@@ -525,6 +525,9 @@ public static class PipelineC_CraftingRecipePatch
         }
     }
 
+    public static float ComputeMaxIngredientWidth(int recipeTooltipWidth, bool showAdvancedCraftingInformation) =>
+        Math.Max(1f, recipeTooltipWidth - 48f - (showAdvancedCraftingInformation ? 88f : 24f));
+
     public static class DrawRecipeDescriptionPatch
     {
         public static void Prefix(CraftingRecipe __instance, int width, out IDisposable? __state)
@@ -542,9 +545,9 @@ public static class PipelineC_CraftingRecipePatch
                 __state = BilingualRenderScope.Begin();
 
                 SourceId secondarySource = SourceId.Parse(cfg.SecondaryLanguage);
-                float maxIngredientWidth = Math.Max(
-                    1f,
-                    width - 48f - (Game1.options?.showAdvancedCraftingInformation == true ? 88f : 12f));
+                float maxIngredientWidth = ComputeMaxIngredientWidth(
+                    width,
+                    Game1.options?.showAdvancedCraftingInformation == true);
                 int fontGeneration = BilingualFontManager.Instance?.FlushAndGetGeneration() ?? 0;
 
                 var resolvedByKey = new Dictionary<string, StructuredTextComposition?>(StringComparer.Ordinal);

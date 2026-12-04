@@ -18,6 +18,7 @@ public sealed class PipelineATests
 
         Assert.NotNull(comp);
         Assert.Equal("Chest (Recipe)\nRương", comp!.FullText);
+        Assert.Equal(4f, comp.ExtraBottomPadding);
         Assert.Equal(FontRole.Primary, comp.GetRoleAt(0));
         Assert.Equal(FontRole.Secondary, comp.GetRoleAt("Chest (Recipe)\n".Length));
 
@@ -63,6 +64,7 @@ public sealed class PipelineATests
         Assert.Contains("Quần đùi", wrappedTitle.FullText);
         Assert.Contains("Shorts", wrappedTitle.FullText);
         Assert.Contains("Legend", wrappedTitle.FullText);
+        Assert.Equal(4f, wrappedTitle.ExtraBottomPadding);
         Assert.True(wrappedTitle.FullText.Split('\n').Max(l => l.Length * 14f) <= 380f);
     }
 

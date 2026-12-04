@@ -118,6 +118,10 @@ public sealed class PipelineC_DirectDrawTests
             "Parsnip", "Củ cải trắng rất dài", maxWidth: 190f, MonospaceWidth, hideDuplicates: true);
         Assert.NotNull(wrapped);
         Assert.DoesNotContain("...", wrapped!.FullText);
+
+        // Non-advanced CraftingRecipe tooltip (width=388) divider spans 324px from ingredient text start; budget stays strictly inside (316px).
+        Assert.Equal(316f, PipelineC_CraftingRecipePatch.ComputeMaxIngredientWidth(388, showAdvancedCraftingInformation: false));
+        Assert.Equal(252f, PipelineC_CraftingRecipePatch.ComputeMaxIngredientWidth(388, showAdvancedCraftingInformation: true));
         Assert.Contains("Parsnip", wrapped.FullText);
         Assert.Contains("Củ cải trắng", wrapped.FullText);
 

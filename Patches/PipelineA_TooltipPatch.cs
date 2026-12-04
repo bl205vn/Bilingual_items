@@ -122,7 +122,11 @@ public static class PipelineA_TooltipPatch
         if (!secondaryFirst)
         {
             string renderedPrimaryLine = string.IsNullOrEmpty(suffix) ? renderedBase : renderedBase + suffix;
-            comp = StructuredTextComposition.CreateTwoLine(renderedPrimaryLine, FontRole.Primary, secondaryLine, FontRole.Secondary);
+            StructuredTextComposition baseTwoLine = StructuredTextComposition.CreateTwoLine(renderedPrimaryLine, FontRole.Primary, secondaryLine, FontRole.Secondary);
+            comp = new StructuredTextComposition(baseTwoLine.FullText, baseTwoLine.Spans)
+            {
+                ExtraBottomPadding = 4f
+            };
         }
         else
         {
@@ -141,7 +145,8 @@ public static class PipelineA_TooltipPatch
 
             comp = new StructuredTextComposition(fullText, spans)
             {
-                SwapRoleProminence = true
+                SwapRoleProminence = true,
+                ExtraBottomPadding = 4f
             };
         }
 

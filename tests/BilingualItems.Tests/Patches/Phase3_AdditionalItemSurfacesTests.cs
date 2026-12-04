@@ -290,6 +290,9 @@ public sealed class Phase3_AdditionalItemSurfacesTests
         Assert.Equal("Tượng Vua người Lùn\nStatue Of The Dwarf King", tallTwoLine!.FullText);
         Assert.True(tallTwoLine.PrimaryScaleFactor < 1f);
         Assert.DoesNotContain("...", tallTwoLine.FullText);
+
+        // MasteryTrackerMenu width=800 allocates width-200=600px for labels; reward titles match that 600px budget so long names don't hug the right bevel.
+        Assert.Equal(600, Phase3_AdditionalItemSurfacesPatch.ComputeMasteryTitleMaxWidth(800));
     }
 
     [Fact]
