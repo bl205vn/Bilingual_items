@@ -14,10 +14,10 @@ using StardewValley.Menus;
 namespace BilingualItems.Patches;
 
 /// <summary>
-/// Phase 2 Pipeline B hooks for MuseumMenu, StorageContainer, QuestContainerMenu, GeodeMenu,
+/// Hooks for MuseumMenu, StorageContainer, QuestContainerMenu, GeodeMenu,
 /// and the LibraryMuseum shelf plaque DialogueBox/SpriteText rendering path.
 /// </summary>
-public static class PipelineB_MuseumGeodeStoragePatch
+public static class MuseumGeodeStoragePatch
 {
     public readonly record struct PlaqueSplitResult(
         string FirstLine,
@@ -134,9 +134,7 @@ public static class PipelineB_MuseumGeodeStoragePatch
         if (hideDuplicates && ItemNameResolver.AreEquivalentNames(trimmedPrimary, trimmedSecondary))
             return null;
 
-        return secondaryFirst
-            ? StructuredTextComposition.CreateTwoLine(trimmedSecondary, FontRole.Secondary, trimmedPrimary, FontRole.Primary)
-            : StructuredTextComposition.CreateTwoLine(trimmedPrimary, FontRole.Primary, trimmedSecondary, FontRole.Secondary);
+        return StructuredTextComposition.CreateTwoLine(trimmedPrimary, trimmedSecondary, secondaryFirst);
     }
 
     public static StructuredTextComposition? BuildMuseumPlaqueComposition(
@@ -210,9 +208,7 @@ public static class PipelineB_MuseumGeodeStoragePatch
 
         if (string.Equals(hoverText.Trim(), trimmedItem, StringComparison.Ordinal))
         {
-            return secondaryFirst
-                ? StructuredTextComposition.CreateTwoLine(trimmedSecondary, FontRole.Secondary, trimmedItem, FontRole.Primary)
-                : StructuredTextComposition.CreateTwoLine(trimmedItem, FontRole.Primary, trimmedSecondary, FontRole.Secondary);
+            return StructuredTextComposition.CreateTwoLine(trimmedItem, trimmedSecondary, secondaryFirst);
         }
 
         int matchIndex = hoverText.IndexOf(trimmedItem, StringComparison.Ordinal);
@@ -674,8 +670,8 @@ public static class PipelineB_MuseumGeodeStoragePatch
         if (pair == null || string.IsNullOrWhiteSpace(pair.Secondary))
             return null;
 
-        float maxTitleW = PipelineA_TooltipPatch.ComputeMaxTooltipTitleWidth(null);
-        return PipelineA_TooltipPatch.BuildTooltipComposition(
+        float maxTitleW = TooltipPatch.ComputeMaxTooltipTitleWidth(null);
+        return TooltipPatch.BuildTooltipComposition(
             item.DisplayName,
             pair.Secondary,
             cfg.SecondaryFirst,
@@ -921,15 +917,15 @@ public static class PipelineB_MuseumGeodeStoragePatch
                 float availableWidth = Math.Max(320f, dialogueBox.width - 36f);
                 if (Game1.dialogueFont != null)
                 {
-                    float singleW = PipelineC_CraftingRecipePatch.MeasureCompositionSize(Game1.dialogueFont, comp, 12f).X;
+                    float singleW = CompositionLayout.MeasureCompositionSize(Game1.dialogueFont, comp, 12f).X;
                     if (singleW > availableWidth)
-                        comp = PipelineC_CraftingRecipePatch.WrapTwoRoleCompositionToWidth(
+                        comp = CompositionLayout.WrapTwoRoleCompositionToWidth(
                             comp,
                             availableWidth,
-                            c => PipelineC_CraftingRecipePatch.MeasureCompositionSize(Game1.dialogueFont, c, 12f));
+                            c => CompositionLayout.MeasureCompositionSize(Game1.dialogueFont, c, 12f));
 
                     int vanillaHeaderH = SpriteText.getHeightOfString(vanillaHeader.Trim(), Math.Max(320, dialogueBox.width - 20));
-                    int bilingualHeaderH = Math.Max(Game1.dialogueFont.LineSpacing, (int)MathF.Ceiling(PipelineC_CraftingRecipePatch.MeasureCompositionSize(Game1.dialogueFont, comp, 12f).Y) + 6);
+                    int bilingualHeaderH = Math.Max(Game1.dialogueFont.LineSpacing, (int)MathF.Ceiling(CompositionLayout.MeasureCompositionSize(Game1.dialogueFont, comp, 12f).Y) + 6);
                     int extraH = Math.Max(0, bilingualHeaderH - vanillaHeaderH);
                     if (extraH > 0)
                     {
@@ -1010,7 +1006,7 @@ public static class PipelineB_MuseumGeodeStoragePatch
                 if (Game1.dialogueFont != null && b != null)
                 {
                     int vanillaHeaderHeight = SpriteText.getHeightOfString(split.FirstLine, effectiveWidth);
-                    Vector2 compSize = PipelineC_CraftingRecipePatch.MeasureCompositionSize(
+                    Vector2 compSize = CompositionLayout.MeasureCompositionSize(
                         Game1.dialogueFont,
                         bilingualComp,
                         12f);

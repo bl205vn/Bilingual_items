@@ -29,7 +29,7 @@ public sealed record PatchValidationReport(
 /// </summary>
 public static class PatchSignatureValidator
 {
-    public static IReadOnlyList<PatchTargetDescriptor> BuildPhase1Descriptors() => new PatchTargetDescriptor[]
+    public static IReadOnlyList<PatchTargetDescriptor> BuildFontAndTooltipDescriptors() => new PatchTargetDescriptor[]
     {
         new("SpriteFont.MeasureString(string)", typeof(SpriteFont), nameof(SpriteFont.MeasureString),
             new[] { typeof(string) }, typeof(FontInterceptionPatches.SpriteFontMeasureStringPatch)),
@@ -61,7 +61,7 @@ public static class PatchSignatureValidator
                 typeof(int), typeof(int), typeof(string), typeof(int), typeof(CraftingRecipe),
                 typeof(int), typeof(IList<Item>)
             },
-            typeof(PipelineA_TooltipPatch.DrawToolTipPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true),
+            typeof(TooltipPatch.DrawToolTipPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true),
 
         new("IClickableMenu.drawHoverText(string)", typeof(IClickableMenu), nameof(IClickableMenu.drawHoverText),
             new[]
@@ -72,7 +72,7 @@ public static class PatchSignatureValidator
                 typeof(float), typeof(CraftingRecipe), typeof(IList<Item>), typeof(Texture2D), typeof(Rectangle?),
                 typeof(Color?), typeof(Color?), typeof(float), typeof(int), typeof(int)
             },
-            typeof(PipelineA_TooltipPatch.DrawHoverTextStringPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true),
+            typeof(TooltipPatch.DrawHoverTextStringPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true),
 
         new("IClickableMenu.drawHoverText(StringBuilder)", typeof(IClickableMenu), nameof(IClickableMenu.drawHoverText),
             new[]
@@ -83,63 +83,57 @@ public static class PatchSignatureValidator
                 typeof(float), typeof(CraftingRecipe), typeof(IList<Item>), typeof(Texture2D), typeof(Rectangle?),
                 typeof(Color?), typeof(Color?), typeof(float), typeof(int), typeof(int)
             },
-            typeof(PipelineA_TooltipPatch.DrawHoverTextStringBuilderPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true)
+            typeof(TooltipPatch.DrawHoverTextStringBuilderPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true)
     };
 
-    public static IReadOnlyList<PatchTargetDescriptor> BuildPhase2Descriptors()
+    public static IReadOnlyList<PatchTargetDescriptor> BuildMenuAndHudDescriptors()
     {
         var list = new List<PatchTargetDescriptor>
         {
             new("CollectionsPage.createDescription", typeof(CollectionsPage), nameof(CollectionsPage.createDescription),
                 new[] { typeof(string) },
-                typeof(PipelineB_CollectionsPatch.CreateDescriptionPatch), HasPrefix: false, HasPostfix: true, HasFinalizer: false),
+                typeof(CollectionsPatch.CreateDescriptionPatch), HasPrefix: false, HasPostfix: true, HasFinalizer: false),
 
             new("JunimoNoteMenu.performHoverAction", typeof(JunimoNoteMenu), nameof(JunimoNoteMenu.performHoverAction),
                 new[] { typeof(int), typeof(int) },
-                typeof(PipelineB_JunimoNotePatch.PerformHoverActionPatch), HasPrefix: false, HasPostfix: true, HasFinalizer: false)
+                typeof(JunimoNotePatch.PerformHoverActionPatch), HasPrefix: false, HasPostfix: true, HasFinalizer: false)
         };
 
-        list.AddRange(PipelineB_MuseumGeodeStoragePatch.BuildDescriptors());
+        list.AddRange(MuseumGeodeStoragePatch.BuildDescriptors());
 
         list.AddRange(new PatchTargetDescriptor[]
         {
             new("CraftingRecipe.drawRecipeDescription", typeof(CraftingRecipe), nameof(CraftingRecipe.drawRecipeDescription),
                 new[] { typeof(SpriteBatch), typeof(Vector2), typeof(int), typeof(IList<Item>) },
-                typeof(PipelineC_CraftingRecipePatch.DrawRecipeDescriptionPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true),
+                typeof(CraftingRecipePatch.DrawRecipeDescriptionPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true),
 
             new("CarpenterMenu.draw", typeof(CarpenterMenu), nameof(CarpenterMenu.draw),
                 new[] { typeof(SpriteBatch) },
-                typeof(PipelineC_CarpenterMenuPatch.CarpenterDrawPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true),
+                typeof(CarpenterMenuPatch.CarpenterDrawPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true),
 
             new("HUDMessage.draw", typeof(HUDMessage), nameof(HUDMessage.draw),
                 new[] { typeof(SpriteBatch), typeof(int), typeof(int).MakeByRefType() },
-                typeof(PipelineC_HudMessagePatch.HudMessageDrawPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true),
+                typeof(HudMessagePatch.HudMessageDrawPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true),
 
             new("PowersTab.performHoverAction", typeof(PowersTab), nameof(PowersTab.performHoverAction),
                 new[] { typeof(int), typeof(int) },
-                typeof(Optional_PowersTabPatch.PerformHoverActionPatch), HasPrefix: false, HasPostfix: true, HasFinalizer: false),
+                typeof(PowersTabPatch.PerformHoverActionPatch), HasPrefix: false, HasPostfix: true, HasFinalizer: false),
 
             new("QuestLog.draw", typeof(QuestLog), nameof(QuestLog.draw),
                 new[] { typeof(SpriteBatch) },
-                typeof(Optional_QuestLogObjectivePatch.QuestLogDrawPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true)
+                typeof(QuestLogObjectivePatch.QuestLogDrawPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true)
         });
 
         return list;
     }
 
-    public static IReadOnlyList<PatchTargetDescriptor> BuildPhase3Descriptors() =>
-        Phase3_AdditionalItemSurfacesPatch.BuildDescriptors();
-
-    public static IReadOnlyList<PatchTargetDescriptor> BuildPhase4Descriptors() =>
-        Phase4_DirectItemSurfacesPatch.BuildDescriptors();
-
     public static IReadOnlyList<PatchTargetDescriptor> BuildAllDescriptors()
     {
         var all = new List<PatchTargetDescriptor>();
-        all.AddRange(BuildPhase1Descriptors());
-        all.AddRange(BuildPhase2Descriptors());
-        all.AddRange(BuildPhase3Descriptors());
-        all.AddRange(BuildPhase4Descriptors());
+        all.AddRange(BuildFontAndTooltipDescriptors());
+        all.AddRange(BuildMenuAndHudDescriptors());
+        all.AddRange(ItemHoverPatches.BuildDescriptors());
+        all.AddRange(ItemLabelPatches.BuildDescriptors());
         return all;
     }
 

@@ -56,11 +56,11 @@ public sealed class QuestLogObjectiveTests
     public void TryBuildPowersTitleComposition_RespectsSpoilerLockAndOrdering()
     {
         // LOCK-03 spoiler guards
-        Assert.Null(Optional_PowersTabPatch.TryBuildPowersTitleComposition("???", "Chìa khóa thị trấn", secondaryFirst: false, hideDuplicates: true));
-        Assert.Null(Optional_PowersTabPatch.TryBuildPowersTitleComposition("Key to the Town", "???", secondaryFirst: false, hideDuplicates: true));
-        Assert.Null(Optional_PowersTabPatch.TryBuildPowersTitleComposition("Key to the Town", "key to the town", secondaryFirst: false, hideDuplicates: true));
+        Assert.Null(PowersTabPatch.TryBuildPowersTitleComposition("???", "Chìa khóa thị trấn", secondaryFirst: false, hideDuplicates: true));
+        Assert.Null(PowersTabPatch.TryBuildPowersTitleComposition("Key to the Town", "???", secondaryFirst: false, hideDuplicates: true));
+        Assert.Null(PowersTabPatch.TryBuildPowersTitleComposition("Key to the Town", "key to the town", secondaryFirst: false, hideDuplicates: true));
 
-        StructuredTextComposition? normal = Optional_PowersTabPatch.TryBuildPowersTitleComposition(
+        StructuredTextComposition? normal = PowersTabPatch.TryBuildPowersTitleComposition(
             "Chìa khóa thị trấn",
             "Key to the Town",
             secondaryFirst: false,
@@ -71,7 +71,7 @@ public sealed class QuestLogObjectiveTests
         Assert.Equal(FontRole.Primary, normal.GetRoleAt(0));
         Assert.Equal(FontRole.Secondary, normal.GetRoleAt("Chìa khóa thị trấn\n".Length));
 
-        StructuredTextComposition? swapped = Optional_PowersTabPatch.TryBuildPowersTitleComposition(
+        StructuredTextComposition? swapped = PowersTabPatch.TryBuildPowersTitleComposition(
             "Chìa khóa thị trấn",
             "Key to the Town",
             secondaryFirst: true,
@@ -94,7 +94,7 @@ public sealed class QuestLogObjectiveTests
         var powerResolver = new PowerNameResolver(catalog);
         var cfg = new ModConfig { SecondaryLanguage = "vanilla:en", ShowSecondaryInTooltip = true };
 
-        Optional_PowersTabPatch.Configure(powerResolver, catalog, () => cfg, () => true);
+        PowersTabPatch.Configure(powerResolver, catalog, () => cfg, () => true);
 
         var uninitTab = (PowersTab)RuntimeHelpers.GetUninitializedObject(typeof(PowersTab));
         typeof(IClickableMenu).GetField("hoverText", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)?
@@ -103,20 +103,20 @@ public sealed class QuestLogObjectiveTests
         FieldInfo? hoverField = typeof(PowersTab).GetField("hoverText", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
         hoverField?.SetValue(uninitTab, "???");
 
-        Optional_PowersTabPatch.PerformHoverActionPatch.Postfix(uninitTab, 0, 0);
+        PowersTabPatch.PerformHoverActionPatch.Postfix(uninitTab, 0, 0);
         string? after = hoverField?.GetValue(uninitTab) as string;
         Assert.Equal("???", after);
     }
 
     [Fact]
-    public void BuildQuestObjectiveComposition_AppendsSecondaryWithExactRoleSpans()
+    public void BuildInlineItemNames_AppendsSecondaryWithExactRoleSpans()
     {
         var candidates = new List<(string Primary, string Secondary)>
         {
             ("Cá Chép", "Carp")
         };
 
-        StructuredTextComposition? comp = Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+        StructuredTextComposition? comp = ItemNameInTextLayout.BuildInlineItemNames(
             "Đã bắt 0/5 con Cá Chép",
             candidates,
             hideDuplicates: true);
@@ -132,7 +132,7 @@ public sealed class QuestLogObjectiveTests
         Assert.Equal(FontRole.Secondary, comp.GetRoleAt(secStart));
         Assert.Equal(FontRole.Secondary, comp.GetRoleAt(comp.FullText.Length - 1));
 
-        StructuredTextComposition? swapped = Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+        StructuredTextComposition? swapped = ItemNameInTextLayout.BuildInlineItemNames(
             "Đã bắt 0/5 con Cá Chép",
             candidates,
             hideDuplicates: true,
@@ -146,7 +146,7 @@ public sealed class QuestLogObjectiveTests
     }
 
     [Fact]
-    public void BuildQuestObjectiveComposition_HandlesMultiMatchLongestFirstNoDoubleAppendAndDuplicates()
+    public void BuildInlineItemNames_HandlesMultiMatchLongestFirstNoDoubleAppendAndDuplicates()
     {
         var candidates = new List<(string Primary, string Secondary)>
         {
@@ -156,7 +156,7 @@ public sealed class QuestLogObjectiveTests
         };
 
         // Longest match first: "Large Egg" wins over "Egg"
-        StructuredTextComposition? longest = Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+        StructuredTextComposition? longest = ItemNameInTextLayout.BuildInlineItemNames(
             "Deliver 1 Large Egg and 2 Parsnip",
             candidates,
             hideDuplicates: true);
@@ -171,31 +171,31 @@ public sealed class QuestLogObjectiveTests
         Assert.Equal(FontRole.Secondary, longest.GetRoleAt(parsnipSecIdx));
 
         // Prevents double append when "(Secondary)" already follows
-        Assert.Null(Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+        Assert.Null(ItemNameInTextLayout.BuildInlineItemNames(
             "Đã bắt 0/5 con Cá Chép (Carp)",
             new[] { ("Cá Chép", "Carp") },
             hideDuplicates: true));
 
         // Duplicate suppression skips equivalent names
-        Assert.Null(Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+        Assert.Null(ItemNameInTextLayout.BuildInlineItemNames(
             "Harvest 1 Parsnip",
             new[] { ("Parsnip", "parsnip") },
             hideDuplicates: true));
 
         // Narrative prose without matching quest items stays untouched
-        Assert.Null(Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+        Assert.Null(ItemNameInTextLayout.BuildInlineItemNames(
             "I left my favorite lucky shorts somewhere around town. Please help me find them!",
             new[] { ("Cá Chép", "Carp") },
             hideDuplicates: true));
 
         // Word-boundary guard: "Carp" must NEVER annotate "Carpenter"
-        Assert.Null(Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+        Assert.Null(ItemNameInTextLayout.BuildInlineItemNames(
             "Visit the Carpenter shop today",
             new[] { ("Carp", "Cá Chép") },
             hideDuplicates: true));
 
         // Line-wrap matching: "Red\nCabbage" still matches candidate "Red Cabbage"
-        StructuredTextComposition? wrapped = Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+        StructuredTextComposition? wrapped = ItemNameInTextLayout.BuildInlineItemNames(
             "Deliver 1 Red\nCabbage to Emily",
             new[] { ("Red Cabbage", "Bắp cải tím") },
             hideDuplicates: true);
@@ -207,33 +207,33 @@ public sealed class QuestLogObjectiveTests
     public void ExtractQuestItemIds_SupportsAllQuestSubclassesAndSpecialOrder()
     {
         var fq = new FishingQuest { ItemId = { Value = "(O)142" } };
-        Assert.Equal(new[] { "(O)142" }, Optional_QuestLogObjectivePatch.ExtractQuestItemIds(fq));
+        Assert.Equal(new[] { "(O)142" }, QuestLogObjectivePatch.ExtractQuestItemIds(fq));
 
         var dq = new ItemDeliveryQuest { ItemId = { Value = "(O)24" } };
-        Assert.Equal(new[] { "(O)24" }, Optional_QuestLogObjectivePatch.ExtractQuestItemIds(dq));
+        Assert.Equal(new[] { "(O)24" }, QuestLogObjectivePatch.ExtractQuestItemIds(dq));
 
         var rq = new ResourceCollectionQuest { ItemId = { Value = "(O)378" } };
-        Assert.Equal(new[] { "(O)378" }, Optional_QuestLogObjectivePatch.ExtractQuestItemIds(rq));
+        Assert.Equal(new[] { "(O)378" }, QuestLogObjectivePatch.ExtractQuestItemIds(rq));
 
         var hq = new ItemHarvestQuest { ItemId = { Value = "(O)258" } };
-        Assert.Equal(new[] { "(O)258" }, Optional_QuestLogObjectivePatch.ExtractQuestItemIds(hq));
+        Assert.Equal(new[] { "(O)258" }, QuestLogObjectivePatch.ExtractQuestItemIds(hq));
 
         var cq = new CraftingQuest { ItemId = { Value = "(BC)12" } };
-        Assert.Equal(new[] { "(BC)12" }, Optional_QuestLogObjectivePatch.ExtractQuestItemIds(cq));
+        Assert.Equal(new[] { "(BC)12" }, QuestLogObjectivePatch.ExtractQuestItemIds(cq));
 
         var lq = new LostItemQuest { ItemId = { Value = "(O)789" } };
-        Assert.Equal(new[] { "(O)789" }, Optional_QuestLogObjectivePatch.ExtractQuestItemIds(lq));
+        Assert.Equal(new[] { "(O)789" }, QuestLogObjectivePatch.ExtractQuestItemIds(lq));
 
         var slq = new SecretLostItemQuest { ItemId = { Value = "(O)107" } };
-        Assert.Equal(new[] { "(O)107" }, Optional_QuestLogObjectivePatch.ExtractQuestItemIds(slq));
+        Assert.Equal(new[] { "(O)107" }, QuestLogObjectivePatch.ExtractQuestItemIds(slq));
 
         // Read-only Basic Mr. Qi story quests ("2" Rainbow Shell, "3" Beets; skip "4" sand dragon riddle)
         var qi2 = new StardewValley.Quests.Quest { id = { Value = "2" } };
         var qi3 = new StardewValley.Quests.Quest { id = { Value = "3" } };
         var qi4 = new StardewValley.Quests.Quest { id = { Value = "4" } };
-        Assert.Equal(new[] { "(O)394" }, Optional_QuestLogObjectivePatch.ExtractQuestItemIds(qi2));
-        Assert.Equal(new[] { "(O)284" }, Optional_QuestLogObjectivePatch.ExtractQuestItemIds(qi3));
-        Assert.Empty(Optional_QuestLogObjectivePatch.ExtractQuestItemIds(qi4));
+        Assert.Equal(new[] { "(O)394" }, QuestLogObjectivePatch.ExtractQuestItemIds(qi2));
+        Assert.Equal(new[] { "(O)284" }, QuestLogObjectivePatch.ExtractQuestItemIds(qi3));
+        Assert.Empty(QuestLogObjectivePatch.ExtractQuestItemIds(qi4));
 
         var order = new SpecialOrder();
         order.preSelectedItems["TargetFish"] = "(O)128";
@@ -242,8 +242,8 @@ public sealed class QuestLogObjectiveTests
         collectObj.acceptableContextTagSets.Add("id_o_390");
         order.objectives.Add(collectObj);
 
-        Assert.Equal(new[] { "(O)390" }, Optional_QuestLogObjectivePatch.ExtractObjectiveItemIds(collectObj));
-        IReadOnlyList<string> orderIds = Optional_QuestLogObjectivePatch.ExtractQuestItemIds(order);
+        Assert.Equal(new[] { "(O)390" }, QuestLogObjectivePatch.ExtractObjectiveItemIds(collectObj));
+        IReadOnlyList<string> orderIds = QuestLogObjectivePatch.ExtractQuestItemIds(order);
         Assert.Contains("(O)128", orderIds);
         Assert.Contains("(O)867", orderIds);
         Assert.Contains("(O)390", orderIds);
@@ -280,7 +280,7 @@ public sealed class QuestLogObjectiveTests
         }
 
         // 1. SecondaryFirst = false (Image 6: Void Essence): base sentence stays completely intact on 1 line, ruby below item!
-        StructuredTextComposition? viBase = Optional_QuestLogObjectivePatch.BuildQuestRubyObjectiveComposition(
+        StructuredTextComposition? viBase = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
             "Mang cho Phù thủy một cục Tinh chất Hư không.",
             new[] { ("Tinh chất Hư không", "Void Essence") },
             secondaryFirst: false,
@@ -298,7 +298,7 @@ public sealed class QuestLogObjectiveTests
         Assert.Equal(FontRole.Secondary, viAnn.GlossRole);
 
         // 2. SecondaryFirst = true: English replaces item inline (FontRole.Secondary), Vietnamese primary moves to ruby below!
-        StructuredTextComposition? enBase = Optional_QuestLogObjectivePatch.BuildQuestRubyObjectiveComposition(
+        StructuredTextComposition? enBase = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
             "Mang cho Phù thủy một cục Tinh chất Hư không.",
             new[] { ("Tinh chất Hư không", "Void Essence") },
             secondaryFirst: true,
@@ -317,7 +317,7 @@ public sealed class QuestLogObjectiveTests
         Assert.Equal(FontRole.Primary, enBase.GetRoleAt(enBase.FullText.Length - 1));
 
         // 3. Multilingual CJK without spaces (Japanese + Chinese) matches & wraps cleanly without stray spaces!
-        StructuredTextComposition? jaComp = Optional_QuestLogObjectivePatch.BuildQuestRubyObjectiveComposition(
+        StructuredTextComposition? jaComp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
             "パースニップを1個収穫する。",
             new[] { ("パースニップ", "Parsnip") },
             secondaryFirst: false,
@@ -330,7 +330,7 @@ public sealed class QuestLogObjectiveTests
         Assert.Equal("パースニップ", jaComp.FullText.Substring(jaAnn.BaseStart, jaAnn.BaseLength));
         Assert.Equal("Parsnip", jaAnn.GlossText);
 
-        StructuredTextComposition? zhWrapped = Optional_QuestLogObjectivePatch.BuildQuestRubyObjectiveComposition(
+        StructuredTextComposition? zhWrapped = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
             "收获1个防风草。",
             new[] { ("防风草", "Parsnip") },
             secondaryFirst: false,
@@ -343,9 +343,9 @@ public sealed class QuestLogObjectiveTests
         Assert.Equal("防风草", zhWrapped.FullText.Substring(zhAnn.BaseStart, zhAnn.BaseLength));
 
         // 4. Duplicate names or "???" return null
-        Assert.Null(Optional_QuestLogObjectivePatch.BuildQuestRubyObjectiveComposition(
+        Assert.Null(ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
             "Harvest 1 Parsnip.", new[] { ("Parsnip", "parsnip") }, false, true, 640f, MeasureRubyMonospace));
-        Assert.Null(Optional_QuestLogObjectivePatch.BuildQuestRubyObjectiveComposition(
+        Assert.Null(ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
             "Find ???", new[] { ("???", "Secret") }, false, true, 640f, MeasureRubyMonospace));
     }
 
@@ -365,7 +365,7 @@ public sealed class QuestLogObjectiveTests
         }
 
         // 1. Korean Hangul particle ('를') matches item name and stays outside ruby span without stray spaces
-        StructuredTextComposition? koComp = Optional_QuestLogObjectivePatch.BuildQuestRubyObjectiveComposition(
+        StructuredTextComposition? koComp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
             "기차역 상자에 무지개 껍데기를 넣으세요.",
             new[] { ("무지개 껍데기", "Rainbow Shell") },
             secondaryFirst: false,
@@ -379,7 +379,7 @@ public sealed class QuestLogObjectiveTests
         Assert.Equal("Rainbow Shell", koAnn.GlossText);
 
         // 2. French NBSP (\u00A0 / \u202F) is preserved (not degraded into regular ASCII spaces)
-        StructuredTextComposition? frComp = Optional_QuestLogObjectivePatch.BuildQuestRubyObjectiveComposition(
+        StructuredTextComposition? frComp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
             "Apporter 1\u00A0Navet\u00A0!",
             new[] { ("Navet", "Parsnip") },
             secondaryFirst: false,
@@ -400,7 +400,7 @@ public sealed class QuestLogObjectiveTests
             return MeasureMonospace11(comp);
         }
 
-        StructuredTextComposition? fallbackWrapped = Optional_QuestLogObjectivePatch.BuildQuestRubyObjectiveComposition(
+        StructuredTextComposition? fallbackWrapped = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
             "Bring Refined Super Quartz and Beet.",
             new[] { ("Refined Super Quartz", "VeryLongRubyGloss"), ("Beet", "B") },
             secondaryFirst: false,
@@ -420,9 +420,9 @@ public sealed class QuestLogObjectiveTests
         {
             RubyAnnotations = new[] { new RubyAnnotation(7, 4, "GlossB", FontRole.Secondary) }
         };
-        Assert.False(Optional_QuestLogObjectivePatch.QuestLogDrawPatch.AreCompositionsEquivalent(rubyA, rubyB));
-        Assert.False(Optional_QuestLogObjectivePatch.QuestLogDrawPatch.AreCompositionsEquivalent(rubyA, null));
-        Assert.True(Optional_QuestLogObjectivePatch.QuestLogDrawPatch.AreCompositionsEquivalent(rubyA, rubyA));
+        Assert.False(QuestLogObjectivePatch.QuestLogDrawPatch.AreCompositionsEquivalent(rubyA, rubyB));
+        Assert.False(QuestLogObjectivePatch.QuestLogDrawPatch.AreCompositionsEquivalent(rubyA, null));
+        Assert.True(QuestLogObjectivePatch.QuestLogDrawPatch.AreCompositionsEquivalent(rubyA, rubyA));
     }
 
     [Fact]
@@ -433,7 +433,7 @@ public sealed class QuestLogObjectiveTests
         Assert.True(BilingualRenderScope.IsActive);
 
         var ex = new InvalidOperationException("draw error");
-        Exception? returned = Optional_QuestLogObjectivePatch.QuestLogDrawPatch.Finalizer(cookie, ex);
+        Exception? returned = QuestLogObjectivePatch.QuestLogDrawPatch.Finalizer(cookie, ex);
 
         Assert.Same(ex, returned);
         Assert.False(BilingualRenderScope.IsActive);
@@ -441,30 +441,30 @@ public sealed class QuestLogObjectiveTests
     }
 
     [Fact]
-    public void WrapQuestObjectiveComposition_WrapsOverflowingObjectiveAndPreservesRoleSpans()
+    public void WrapInlineItemNames_WrapsOverflowingObjectiveAndPreservesRoleSpans()
     {
         static float MeasureMonospace(StructuredTextComposition comp) => comp.FullText.Length * 10f;
 
         var potatoCandidates = new List<(string Primary, string Secondary)> { ("Khoai tây", "Potato") };
 
         // Short objective fits on one line -> returned unchanged
-        StructuredTextComposition? shortComp = Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+        StructuredTextComposition? shortComp = ItemNameInTextLayout.BuildInlineItemNames(
             "Thu hoạch 100 Khoai tây.",
             potatoCandidates,
             hideDuplicates: true);
         Assert.NotNull(shortComp);
         // "Thu hoạch 100 Khoai tây (Potato)." length = 33 -> maxWidth 440f keeps it on one line
-        StructuredTextComposition shortWrapped = Optional_QuestLogObjectivePatch.WrapQuestObjectiveComposition(
+        StructuredTextComposition shortWrapped = ItemNameInTextLayout.WrapInlineItemNames(
             shortComp!, maxWidth: 440f, MeasureMonospace);
         Assert.Same(shortComp, shortWrapped);
 
         // Long SpecialOrder objective keeps "Khoai tây (Potato)." together cleanly instead of stranding "(Potato)." alone
-        StructuredTextComposition? longComp = Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+        StructuredTextComposition? longComp = ItemNameInTextLayout.BuildInlineItemNames(
             "Bỏ vào thùng chuyển hàng 100 Khoai tây.",
             potatoCandidates,
             hideDuplicates: true);
         Assert.NotNull(longComp);
-        StructuredTextComposition longWrapped = Optional_QuestLogObjectivePatch.WrapQuestObjectiveComposition(
+        StructuredTextComposition longWrapped = ItemNameInTextLayout.WrapInlineItemNames(
             longComp!, maxWidth: 440f, MeasureMonospace);
 
         Assert.Equal("Bỏ vào thùng chuyển hàng 100\nKhoai tây (Potato).", longWrapped.FullText);
@@ -478,12 +478,12 @@ public sealed class QuestLogObjectiveTests
 
         // Multi-word secondary "(Refined Quartz)." stays together on line 2 when it fits maxWidth
         var quartzCandidates = new List<(string Primary, string Secondary)> { ("Thạch anh Tinh luyện", "Refined Quartz") };
-        StructuredTextComposition? multiWordComp = Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+        StructuredTextComposition? multiWordComp = ItemNameInTextLayout.BuildInlineItemNames(
             "Thu thập 10 Thạch anh Tinh luyện.",
             quartzCandidates,
             hideDuplicates: true);
         Assert.NotNull(multiWordComp);
-        StructuredTextComposition multiWordWrapped = Optional_QuestLogObjectivePatch.WrapQuestObjectiveComposition(
+        StructuredTextComposition multiWordWrapped = ItemNameInTextLayout.WrapInlineItemNames(
             multiWordComp!, maxWidth: 360f, MeasureMonospace);
         Assert.Equal("Thu thập 10 Thạch anh Tinh luyện\n(Refined Quartz).", multiWordWrapped.FullText);
         int qSecStart = "Thu thập 10 Thạch anh Tinh luyện\n".Length;

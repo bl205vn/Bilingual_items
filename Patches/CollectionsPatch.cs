@@ -6,11 +6,11 @@ using StardewValley.Menus;
 namespace BilingualItems.Patches;
 
 /// <summary>
-/// Phase 2 Pipeline B hook for <see cref="CollectionsPage.createDescription(string)"/>.
+/// Hook for <see cref="CollectionsPage.createDescription(string)"/>.
 /// Enhances item description headers on item collection tabs (0-3) without modifying
 /// non-item tabs (Cooking, Achievements, Secret Notes, Letters) or "???" spoilers (LOCK-03).
 /// </summary>
-public static class PipelineB_CollectionsPatch
+public static class CollectionsPatch
 {
     private static IItemNameResolver? _resolver;
     private static ISourceCatalog? _catalog;

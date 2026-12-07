@@ -10,12 +10,12 @@ using Xunit;
 namespace BilingualItems.Tests.Patches;
 
 [Collection(BilingualStaticStateCollection.Name)]
-public sealed class Phase3_AdditionalItemSurfacesTests
+public sealed class ItemHoverTests
 {
     [Fact]
     public void PatchSignatureValidator_AndPrivateFields_MatchStardew1615()
     {
-        IReadOnlyList<PatchTargetDescriptor> descriptors = Phase3_AdditionalItemSurfacesPatch.BuildDescriptors();
+        IReadOnlyList<PatchTargetDescriptor> descriptors = ItemHoverPatches.BuildDescriptors();
         Assert.Equal(5, descriptors.Count);
 
         foreach (PatchTargetDescriptor desc in descriptors)
@@ -25,17 +25,17 @@ public sealed class Phase3_AdditionalItemSurfacesTests
             Assert.NotNull(target);
         }
 
-        Assert.True(Phase3_AdditionalItemSurfacesPatch.IsShopStorageBound);
-        Assert.True(Phase3_AdditionalItemSurfacesPatch.IsConcessionDataBound);
-        Assert.True(Phase3_AdditionalItemSurfacesPatch.AreMasteryFieldsBound);
-        Assert.True(Phase3_AdditionalItemSurfacesPatch.ArePondFieldsBound);
+        Assert.True(ItemHoverPatches.IsShopStorageBound);
+        Assert.True(ItemHoverPatches.IsConcessionDataBound);
+        Assert.True(ItemHoverPatches.AreMasteryFieldsBound);
+        Assert.True(ItemHoverPatches.ArePondFieldsBound);
     }
 
     [Fact]
     public void BuildShopSellHoverComposition_StacksVerticalWithoutParensAndPreservesDescription()
     {
         // Simple stack hover: "Khoai tây x5"
-        StructuredTextComposition? simple = Phase3_AdditionalItemSurfacesPatch.BuildShopSellHoverComposition(
+        StructuredTextComposition? simple = ItemHoverPatches.BuildShopSellHoverComposition(
             "Khoai tây x5",
             "Khoai tây",
             "Potato",
@@ -48,7 +48,7 @@ public sealed class Phase3_AdditionalItemSurfacesTests
         Assert.Equal(FontRole.Secondary, simple.GetRoleAt("Khoai tây x5\n".Length));
 
         // Museum-donatable hover with description suffix preserved below (SecondaryFirst swaps x2 onto prominent line 1)
-        StructuredTextComposition? donatable = Phase3_AdditionalItemSurfacesPatch.BuildShopSellHoverComposition(
+        StructuredTextComposition? donatable = ItemHoverPatches.BuildShopSellHoverComposition(
             "Thạch anh x2\n\nGunther có thể biết thêm về thứ này.\n",
             "Thạch anh",
             "Quartz",
@@ -64,11 +64,11 @@ public sealed class Phase3_AdditionalItemSurfacesTests
         Assert.Equal((FontRole.Primary, false), donatable.GetSpanAt(donatable.FullText.Length - 2));
 
         // Duplicate, "???", and unmatched prefix return null
-        Assert.Null(Phase3_AdditionalItemSurfacesPatch.BuildShopSellHoverComposition(
+        Assert.Null(ItemHoverPatches.BuildShopSellHoverComposition(
             "Potato x1", "Potato", "potato", secondaryFirst: false, hideDuplicates: true));
-        Assert.Null(Phase3_AdditionalItemSurfacesPatch.BuildShopSellHoverComposition(
+        Assert.Null(ItemHoverPatches.BuildShopSellHoverComposition(
             "???", "???", "Secret", secondaryFirst: false, hideDuplicates: true));
-        Assert.Null(Phase3_AdditionalItemSurfacesPatch.BuildShopSellHoverComposition(
+        Assert.Null(ItemHoverPatches.BuildShopSellHoverComposition(
             "Unrelated text", "Khoai tây", "Potato", secondaryFirst: false, hideDuplicates: true));
     }
 
@@ -76,7 +76,7 @@ public sealed class Phase3_AdditionalItemSurfacesTests
     public void BuildFishPopupComposition_HybridOneLineThenTwoLineScaleLadderAndRespectsSpoilers()
     {
         // Stage 1: Short fish name fits cleanly on 1 line inside 268 x 52px
-        StructuredTextComposition? carp = Phase3_AdditionalItemSurfacesPatch.BuildFishPopupComposition(
+        StructuredTextComposition? carp = FishingCatchLayout.BuildFishPopupComposition(
             "Cá Chép",
             "Carp",
             secondaryFirst: false,
@@ -90,7 +90,7 @@ public sealed class Phase3_AdditionalItemSurfacesTests
         Assert.Equal((FontRole.Secondary, true), carp.GetSpanAt("Cá Chép ".Length));
 
         // SecondaryFirst on Stage 1 flips order and sets SwapRoleProminence
-        StructuredTextComposition? swapped = Phase3_AdditionalItemSurfacesPatch.BuildFishPopupComposition(
+        StructuredTextComposition? swapped = FishingCatchLayout.BuildFishPopupComposition(
             "Cá Chép",
             "Carp",
             secondaryFirst: true,
@@ -129,7 +129,7 @@ public sealed class Phase3_AdditionalItemSurfacesTests
             return (maxW, 3f, 3f + inkH);
         }
 
-        StructuredTextComposition? trout = Phase3_AdditionalItemSurfacesPatch.BuildFishPopupComposition(
+        StructuredTextComposition? trout = FishingCatchLayout.BuildFishPopupComposition(
             "Cá Hồi Cầu Vồng",
             "Rainbow Trout",
             secondaryFirst: true,
@@ -143,11 +143,11 @@ public sealed class Phase3_AdditionalItemSurfacesTests
         Assert.True(trout.SwapRoleProminence);
         var bounds = MeasureScaledFish(trout);
         Assert.True(bounds.Width <= 268f);
-        Assert.True(bounds.VisualBottom - bounds.VisualTop <= Phase3_AdditionalItemSurfacesPatch.FishPopupMaxInkHeight);
+        Assert.True(bounds.VisualBottom - bounds.VisualTop <= FishingCatchLayout.FishPopupMaxInkHeight);
 
         // With a short ink body the wrapped name fits. A taller font must defer to vanilla.
         const string longName = "Extraordinarily Long Fish Secondary Name Beyond Everything";
-        StructuredTextComposition? wrapped = Phase3_AdditionalItemSurfacesPatch.BuildFishPopupComposition(
+        StructuredTextComposition? wrapped = FishingCatchLayout.BuildFishPopupComposition(
             "Cá Hồi",
             longName,
             secondaryFirst: false,
@@ -163,12 +163,12 @@ public sealed class Phase3_AdditionalItemSurfacesTests
         Assert.Contains("Cá Hồi", wrapped.FullText);
         Assert.Contains("Everything", wrapped.FullText);
         Assert.True(MeasureScaledFish(wrapped).Width <= 160f);
-        Assert.Null(Phase3_AdditionalItemSurfacesPatch.BuildFishPopupComposition(
+        Assert.Null(FishingCatchLayout.BuildFishPopupComposition(
             "Cá Hồi", longName, false, true, 160f, MeasureScaledFish));
 
         // "???" spoiler lock & duplicates
-        Assert.Null(Phase3_AdditionalItemSurfacesPatch.BuildFishPopupComposition("???", "Carp", false, true, 268f));
-        Assert.Null(Phase3_AdditionalItemSurfacesPatch.BuildFishPopupComposition("Carp", "carp", false, true, 268f));
+        Assert.Null(FishingCatchLayout.BuildFishPopupComposition("???", "Carp", false, true, 268f));
+        Assert.Null(FishingCatchLayout.BuildFishPopupComposition("Carp", "carp", false, true, 268f));
     }
 
     [Theory]
@@ -185,16 +185,16 @@ public sealed class Phase3_AdditionalItemSurfacesTests
     [InlineData("(O)CustomModReward", "(O)CustomModReward")]
     public void TryResolveMasteryRewardItemId_MapsAllVanilla16Rewards(string hoverText, string expectedId)
     {
-        Assert.Equal(expectedId, Phase3_AdditionalItemSurfacesPatch.TryResolveMasteryRewardItemId(hoverText));
+        Assert.Equal(expectedId, ItemHoverPatches.TryResolveMasteryRewardItemId(hoverText));
     }
 
     [Fact]
     public void TryResolveMasteryRewardItemId_ReturnsNullForUnknownText_AndBuildTitleClampsWidth()
     {
-        Assert.Null(Phase3_AdditionalItemSurfacesPatch.TryResolveMasteryRewardItemId(null));
-        Assert.Null(Phase3_AdditionalItemSurfacesPatch.TryResolveMasteryRewardItemId("Farming Mastery"));
+        Assert.Null(ItemHoverPatches.TryResolveMasteryRewardItemId(null));
+        Assert.Null(ItemHoverPatches.TryResolveMasteryRewardItemId("Farming Mastery"));
 
-        StructuredTextComposition? title = Phase3_AdditionalItemSurfacesPatch.BuildMasteryRewardTitleComposition(
+        StructuredTextComposition? title = ItemHoverPatches.BuildMasteryRewardTitleComposition(
             "Lưỡi hái Iridium",
             "Iridium Scythe",
             hideDuplicates: true,
@@ -204,7 +204,7 @@ public sealed class Phase3_AdditionalItemSurfacesTests
         Assert.NotNull(title);
         Assert.Equal("Lưỡi hái Iridium (Iridium Scythe)", title!.FullText);
 
-        StructuredTextComposition? wrapped = Phase3_AdditionalItemSurfacesPatch.BuildMasteryRewardTitleComposition(
+        StructuredTextComposition? wrapped = ItemHoverPatches.BuildMasteryRewardTitleComposition(
             "Tượng Ban Phước",
             "Very Long Statue Of Blessings Name",
             hideDuplicates: true,
@@ -221,7 +221,7 @@ public sealed class Phase3_AdditionalItemSurfacesTests
         Assert.Contains("Tượng Ban Phước", wrapped.FullText);
         Assert.Contains("Blessings Name", wrapped.FullText);
         Assert.True(wrapped.FullText.Split('\n').Max(l => l.Length * 12f) <= 320f);
-        Assert.Null(Phase3_AdditionalItemSurfacesPatch.BuildMasteryRewardTitleComposition(
+        Assert.Null(ItemHoverPatches.BuildMasteryRewardTitleComposition(
             "Tượng Ban Phước", "Very Long Statue Of Blessings Name", true, 320f,
             c => new Vector2(c.FullText.Split('\n').Max(l => l.Length * 12f), c.FullText.Split('\n').Length * 24f)));
 
@@ -244,7 +244,7 @@ public sealed class Phase3_AdditionalItemSurfacesTests
         }
 
         // "Tượng Vua người Lùn " (20*12=240) + "(Statue Of The Dwarf King)" (26*12*0.76=237) = 477 <= 500 -> full 1-line, NO "..."
-        StructuredTextComposition? dwarfStatue = Phase3_AdditionalItemSurfacesPatch.BuildMasteryRewardTitleComposition(
+        StructuredTextComposition? dwarfStatue = ItemHoverPatches.BuildMasteryRewardTitleComposition(
             "Tượng Vua người Lùn",
             "Statue Of The Dwarf King",
             hideDuplicates: true,
@@ -255,7 +255,7 @@ public sealed class Phase3_AdditionalItemSurfacesTests
         Assert.DoesNotContain("...", dwarfStatue.FullText);
 
         // Ultra-narrow maxWidth (310f): 0.68f 1-line still exceeds 310f -> switches cleanly to 2-line without parens!
-        StructuredTextComposition? twoLine = Phase3_AdditionalItemSurfacesPatch.BuildMasteryRewardTitleComposition(
+        StructuredTextComposition? twoLine = ItemHoverPatches.BuildMasteryRewardTitleComposition(
             "Tượng Vua người Lùn",
             "Statue Of The Dwarf King",
             hideDuplicates: true,
@@ -289,7 +289,7 @@ public sealed class Phase3_AdditionalItemSurfacesTests
             return new Vector2(maxW, h);
         }
 
-        StructuredTextComposition? tallTwoLine = Phase3_AdditionalItemSurfacesPatch.BuildMasteryRewardTitleComposition(
+        StructuredTextComposition? tallTwoLine = ItemHoverPatches.BuildMasteryRewardTitleComposition(
             "Tượng Vua người Lùn",
             "Statue Of The Dwarf King",
             hideDuplicates: true,
@@ -302,13 +302,13 @@ public sealed class Phase3_AdditionalItemSurfacesTests
         Assert.DoesNotContain("...", tallTwoLine.FullText);
 
         // MasteryTrackerMenu width=800 allocates width-200=600px for labels; reward titles match that 600px budget so long names don't hug the right bevel.
-        Assert.Equal(600, Phase3_AdditionalItemSurfacesPatch.ComputeMasteryTitleMaxWidth(800));
+        Assert.Equal(600, ItemHoverPatches.ComputeMasteryTitleMaxWidth(800));
     }
 
     [Fact]
     public void BuildPondTitleAndStatusCompositions_AnnotateFishAndRequestedItemCleanly()
     {
-        StructuredTextComposition? pondTitle = Phase3_AdditionalItemSurfacesPatch.BuildPondTitleComposition(
+        StructuredTextComposition? pondTitle = ItemHoverPatches.BuildPondTitleComposition(
             "Ao Cá Tầm",
             "Cá Tầm",
             "Sturgeon",
@@ -318,7 +318,7 @@ public sealed class Phase3_AdditionalItemSurfacesTests
         Assert.Equal("Ao Cá Tầm (Sturgeon)", pondTitle!.FullText);
         Assert.Equal(FontRole.Secondary, pondTitle.GetRoleAt("Ao Cá Tầm ".Length));
 
-        StructuredTextComposition? status = Phase3_AdditionalItemSurfacesPatch.BuildPondStatusComposition(
+        StructuredTextComposition? status = ItemHoverPatches.BuildPondStatusComposition(
             "Chúng tôi cần 2 Thạch anh!",
             new[] { ("Thạch anh", "Quartz"), ("Cá Tầm", "Sturgeon") },
             hideDuplicates: true,
@@ -331,7 +331,7 @@ public sealed class Phase3_AdditionalItemSurfacesTests
         Assert.Equal(FontRole.Secondary, status.GetRoleAt(secIdx));
         Assert.Equal(FontRole.Primary, status.GetRoleAt(status.FullText.Length - 1));
 
-        StructuredTextComposition? swappedPondTitle = Phase3_AdditionalItemSurfacesPatch.BuildPondTitleComposition(
+        StructuredTextComposition? swappedPondTitle = ItemHoverPatches.BuildPondTitleComposition(
             "Ao Cá Tầm",
             "Cá Tầm",
             "Sturgeon",
@@ -344,7 +344,7 @@ public sealed class Phase3_AdditionalItemSurfacesTests
         Assert.Equal((FontRole.Primary, true), swappedPondTitle.GetSpanAt("Ao Sturgeon ".Length));
 
         // Unwrapped status text (before Game1.parseText inserts stale pre-bilingual newlines) wraps cleanly without orphan tail splits.
-        StructuredTextComposition? longStatus = Phase3_AdditionalItemSurfacesPatch.BuildPondStatusComposition(
+        StructuredTextComposition? longStatus = ItemHoverPatches.BuildPondStatusComposition(
             "Cá Tầm trong ao này sẽ thấy hạnh phúc nếu bạn mang cho chúng Hoàng ngọc được không?",
             new[] { ("Hoàng ngọc", "Topaz"), ("Cá Tầm", "Sturgeon") },
             hideDuplicates: true,
@@ -367,10 +367,10 @@ public sealed class Phase3_AdditionalItemSurfacesTests
 
         foreach (Func<IDisposable?, Exception?, Exception?> finalizer in new Func<IDisposable?, Exception?, Exception?>[]
         {
-            Phase3_AdditionalItemSurfacesPatch.ShopMenuDrawPatch.Finalizer,
-            Phase3_AdditionalItemSurfacesPatch.FishingRodDrawPatch.Finalizer,
-            Phase3_AdditionalItemSurfacesPatch.MasteryTrackerMenuDrawPatch.Finalizer,
-            Phase3_AdditionalItemSurfacesPatch.PondQueryMenuDrawPatch.Finalizer
+            ItemHoverPatches.ShopMenuDrawPatch.Finalizer,
+            ItemHoverPatches.FishingRodDrawPatch.Finalizer,
+            ItemHoverPatches.MasteryTrackerMenuDrawPatch.Finalizer,
+            ItemHoverPatches.PondQueryMenuDrawPatch.Finalizer
         })
         {
             IDisposable cookie = BilingualRenderScope.Begin();

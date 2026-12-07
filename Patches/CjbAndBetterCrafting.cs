@@ -13,7 +13,7 @@ namespace BilingualItems.Patches;
 /// diacritic-insensitive search without modifying CJB or using IL transpilers) and Better Crafting
 /// (peaceful coexistence via standard <c>IClickableMenu.drawToolTip</c>/<c>drawHoverText</c>).
 /// </summary>
-public static class Compat_CjbAndBetterCrafting
+public static class CjbAndBetterCrafting
 {
     private const string CjbModId = "CJBok.ItemSpawner";
     private const string BetterCraftingModId = "leclair.bettercrafting";
@@ -197,9 +197,9 @@ public static class Compat_CjbAndBetterCrafting
         {
             harmony.Patch(
                 original: searchItemsMethod,
-                prefix: new HarmonyMethod(typeof(Compat_CjbAndBetterCrafting), nameof(Prefix)),
-                postfix: new HarmonyMethod(typeof(Compat_CjbAndBetterCrafting), nameof(Postfix)),
-                finalizer: new HarmonyMethod(typeof(Compat_CjbAndBetterCrafting), nameof(Finalizer)));
+                prefix: new HarmonyMethod(typeof(CjbAndBetterCrafting), nameof(Prefix)),
+                postfix: new HarmonyMethod(typeof(CjbAndBetterCrafting), nameof(Postfix)),
+                finalizer: new HarmonyMethod(typeof(CjbAndBetterCrafting), nameof(Finalizer)));
 
             _initialized = true;
             monitor?.Log("Successfully applied bilingual search integration to CJB Item Spawner.", LogLevel.Info);

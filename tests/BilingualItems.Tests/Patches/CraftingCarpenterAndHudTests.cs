@@ -13,7 +13,7 @@ using Object = StardewValley.Object;
 namespace BilingualItems.Tests.Patches;
 
 [Collection(BilingualStaticStateCollection.Name)]
-public sealed class PipelineC_DirectDrawTests
+public sealed class CraftingCarpenterAndHudTests
 {
     private static SourceCatalog BuildTestCatalog()
     {
@@ -56,7 +56,7 @@ public sealed class PipelineC_DirectDrawTests
                 typeof(CraftingRecipe),
                 nameof(CraftingRecipe.drawRecipeDescription),
                 new[] { typeof(SpriteBatch), typeof(Vector2), typeof(int), typeof(IList<Item>) },
-                typeof(PipelineC_CraftingRecipePatch.DrawRecipeDescriptionPatch),
+                typeof(CraftingRecipePatch.DrawRecipeDescriptionPatch),
                 HasPrefix: true,
                 HasPostfix: true,
                 HasFinalizer: true),
@@ -66,7 +66,7 @@ public sealed class PipelineC_DirectDrawTests
                 typeof(CarpenterMenu),
                 nameof(CarpenterMenu.draw),
                 new[] { typeof(SpriteBatch) },
-                typeof(PipelineC_CarpenterMenuPatch.CarpenterDrawPatch),
+                typeof(CarpenterMenuPatch.CarpenterDrawPatch),
                 HasPrefix: true,
                 HasPostfix: true,
                 HasFinalizer: true),
@@ -76,7 +76,7 @@ public sealed class PipelineC_DirectDrawTests
                 typeof(HUDMessage),
                 nameof(HUDMessage.draw),
                 new[] { typeof(SpriteBatch), typeof(int), typeof(int).MakeByRefType() },
-                typeof(PipelineC_HudMessagePatch.HudMessageDrawPatch),
+                typeof(HudMessagePatch.HudMessageDrawPatch),
                 HasPrefix: true,
                 HasPostfix: true,
                 HasFinalizer: true)
@@ -105,7 +105,7 @@ public sealed class PipelineC_DirectDrawTests
         static float MonospaceWidth(string s) => s.Length * 10f;
 
         // Fits completely
-        StructuredTextComposition? full = PipelineC_CraftingRecipePatch.BuildClampedCompactIngredient(
+        StructuredTextComposition? full = CraftingRecipePatch.BuildClampedCompactIngredient(
             "Wood", "Gỗ", maxWidth: 200f, MonospaceWidth, hideDuplicates: true);
         Assert.NotNull(full);
         Assert.Equal("Wood (Gỗ)", full!.FullText);
@@ -114,14 +114,14 @@ public sealed class PipelineC_DirectDrawTests
         Assert.Equal(FontRole.Secondary, full.GetRoleAt(full.FullText.Length - 1));
 
         // Narrower width now switches to 2-line / wrapped composition without "..."
-        StructuredTextComposition? wrapped = PipelineC_CraftingRecipePatch.BuildClampedCompactIngredient(
+        StructuredTextComposition? wrapped = CraftingRecipePatch.BuildClampedCompactIngredient(
             "Parsnip", "Củ cải trắng rất dài", maxWidth: 190f, MonospaceWidth, hideDuplicates: true);
         Assert.NotNull(wrapped);
         Assert.DoesNotContain("...", wrapped!.FullText);
 
         // Non-advanced CraftingRecipe tooltip (width=388) divider spans 324px from ingredient text start; budget stays strictly inside (316px).
-        Assert.Equal(316f, PipelineC_CraftingRecipePatch.ComputeMaxIngredientWidth(388, showAdvancedCraftingInformation: false));
-        Assert.Equal(252f, PipelineC_CraftingRecipePatch.ComputeMaxIngredientWidth(388, showAdvancedCraftingInformation: true));
+        Assert.Equal(316f, CraftingRecipePatch.ComputeMaxIngredientWidth(388, showAdvancedCraftingInformation: false));
+        Assert.Equal(252f, CraftingRecipePatch.ComputeMaxIngredientWidth(388, showAdvancedCraftingInformation: true));
         Assert.Contains("Parsnip", wrapped.FullText);
         Assert.Contains("Củ cải trắng", wrapped.FullText);
 
@@ -131,18 +131,18 @@ public sealed class PipelineC_DirectDrawTests
         Assert.Equal(FontRole.Secondary, wrapped.GetRoleAt(secStart));
 
         // Even at very narrow width (90f), wraps graphemes cleanly without returning null or "..."
-        StructuredTextComposition? veryNarrow = PipelineC_CraftingRecipePatch.BuildClampedCompactIngredient(
+        StructuredTextComposition? veryNarrow = CraftingRecipePatch.BuildClampedCompactIngredient(
             "Parsnip", "Củ cải trắng", maxWidth: 90f, MonospaceWidth, hideDuplicates: true);
         Assert.NotNull(veryNarrow);
         Assert.DoesNotContain("...", veryNarrow!.FullText);
         Assert.True(veryNarrow.FullText.Split('\n').Max(l => MonospaceWidth(l)) <= 90f);
 
         // Duplicate suppression and spoiler guard
-        Assert.Null(PipelineC_CraftingRecipePatch.BuildClampedCompactIngredient(
+        Assert.Null(CraftingRecipePatch.BuildClampedCompactIngredient(
             "Coffee Bean", "coffee bean", maxWidth: 300f, MonospaceWidth, hideDuplicates: true));
-        Assert.NotNull(PipelineC_CraftingRecipePatch.BuildClampedCompactIngredient(
+        Assert.NotNull(CraftingRecipePatch.BuildClampedCompactIngredient(
             "Coffee Bean", "coffee bean", maxWidth: 300f, MonospaceWidth, hideDuplicates: false));
-        Assert.Null(PipelineC_CraftingRecipePatch.BuildClampedCompactIngredient(
+        Assert.Null(CraftingRecipePatch.BuildClampedCompactIngredient(
             "???", "Mystery", maxWidth: 300f, MonospaceWidth, hideDuplicates: true));
     }
 
@@ -162,7 +162,7 @@ public sealed class PipelineC_DirectDrawTests
 
         // Full width of "Parsnip (Sweet Potato)" = 8*10 + 14*10 = 220; with maxWidth = 190:
         // scale 0.75 => 80 + 14*7.5 = 185 <= 190 -> keeps full name with ZERO "..."!
-        StructuredTextComposition? shrunk = PipelineC_CraftingRecipePatch.BuildClampedCompactComposition(
+        StructuredTextComposition? shrunk = CraftingRecipePatch.BuildClampedCompactComposition(
             "Parsnip", "Sweet Potato", maxWidth: 190f, MeasureScaled, hideDuplicates: true);
 
         Assert.NotNull(shrunk);
@@ -171,7 +171,7 @@ public sealed class PipelineC_DirectDrawTests
         Assert.DoesNotContain("...", shrunk.FullText);
 
         // If maxWidth is tighter (e.g. 140), switches to 2-line / wrapped fit with zero "..."
-        StructuredTextComposition? wrappedTight = PipelineC_CraftingRecipePatch.BuildClampedCompactComposition(
+        StructuredTextComposition? wrappedTight = CraftingRecipePatch.BuildClampedCompactComposition(
             "Parsnip", "Sweet Potato", maxWidth: 140f,
             c =>
             {
@@ -213,7 +213,7 @@ public sealed class PipelineC_DirectDrawTests
             return new Vector2(width, 24f * c.PrimaryScaleFactor);
         }
 
-        StructuredTextComposition? wholeRowScaled = PipelineC_CraftingRecipePatch.BuildClampedCompactComposition(
+        StructuredTextComposition? wholeRowScaled = CraftingRecipePatch.BuildClampedCompactComposition(
             "Parsnip", "Sweet Potato", maxWidth: 165f, MeasureBothScaled, hideDuplicates: true);
         Assert.NotNull(wholeRowScaled);
         Assert.Equal("Parsnip (Sweet Potato)", wholeRowScaled!.FullText);
@@ -235,7 +235,7 @@ public sealed class PipelineC_DirectDrawTests
         using var resolver = new ItemNameResolver(catalog);
         SourceId viSource = SourceId.Parse("api:Test.ViPack:vi");
 
-        string? unresolved = PipelineC_CraftingRecipePatch.ResolveIngredientSecondary(
+        string? unresolved = CraftingRecipePatch.ResolveIngredientSecondary(
             categoryKey, resolver, viSource, fallbackToVanillaEnglish: true);
         Assert.Null(unresolved);
 
@@ -253,7 +253,7 @@ public sealed class PipelineC_DirectDrawTests
         });
         resolver.InvalidateCache();
 
-        string? resolved = PipelineC_CraftingRecipePatch.ResolveIngredientSecondary(
+        string? resolved = CraftingRecipePatch.ResolveIngredientSecondary(
             categoryKey, resolver, SourceId.Parse("api:Test.CatOverride:vi"), fallbackToVanillaEnglish: false);
         Assert.Equal("Nguyên liệu nhóm", resolved);
     }
@@ -291,15 +291,15 @@ public sealed class PipelineC_DirectDrawTests
 
         using var resolver = new ItemNameResolver(catalog);
         SourceId enSource = SourceId.VanillaEnglish;
-        string? sec = PipelineC_CraftingRecipePatch.ResolveIngredientSecondary(categoryKey, resolver, enSource, fallbackToVanillaEnglish: true, catalog);
+        string? sec = CraftingRecipePatch.ResolveIngredientSecondary(categoryKey, resolver, enSource, fallbackToVanillaEnglish: true, catalog);
         Assert.Equal(enLabel, sec);
-        Assert.True(PipelineC_CraftingRecipePatch.IsNegativeCategoryKey(categoryKey));
+        Assert.True(CraftingRecipePatch.IsNegativeCategoryKey(categoryKey));
 
-        StructuredTextComposition? compFalse = PipelineC_CraftingRecipePatch.BuildNegativeCategoryIngredientComposition(
+        StructuredTextComposition? compFalse = CraftingRecipePatch.BuildNegativeCategoryIngredientComposition(
             viLabel, sec, maxWidth: 400f, c => new Vector2(c.FullText.Length * 10f, 24f), hideDuplicates: true, secondaryFirst: false);
         Assert.NotNull(compFalse);
 
-        StructuredTextComposition? compTrue = PipelineC_CraftingRecipePatch.BuildNegativeCategoryIngredientComposition(
+        StructuredTextComposition? compTrue = CraftingRecipePatch.BuildNegativeCategoryIngredientComposition(
             viLabel, sec, maxWidth: 400f, c => new Vector2(c.FullText.Length * 10f, 24f), hideDuplicates: true, secondaryFirst: true);
         Assert.NotNull(compTrue);
         Assert.True(compTrue!.SwapRoleProminence);
@@ -325,17 +325,17 @@ public sealed class PipelineC_DirectDrawTests
     public void CraftingRecipe_NegativeCategoryAndCompact_HandleFullwidthParensAndSecondaryFirstOrder()
     {
         // Fullwidth Japanese parens: "Trứng (Bất kỳ)" + "卵（任意）" -> "Trứng / 卵 (Bất kỳ)" / "卵 / Trứng （任意）"
-        StructuredTextComposition? jpFalse = PipelineC_CraftingRecipePatch.BuildNegativeCategoryIngredientComposition(
+        StructuredTextComposition? jpFalse = CraftingRecipePatch.BuildNegativeCategoryIngredientComposition(
             "Trứng (Bất kỳ)", "卵（任意）", maxWidth: 400f, c => new Vector2(c.FullText.Length * 10f, 24f), hideDuplicates: true, secondaryFirst: false);
         Assert.Equal("Trứng / 卵 (Bất kỳ)", jpFalse!.FullText);
 
-        StructuredTextComposition? jpTrue = PipelineC_CraftingRecipePatch.BuildNegativeCategoryIngredientComposition(
+        StructuredTextComposition? jpTrue = CraftingRecipePatch.BuildNegativeCategoryIngredientComposition(
             "Trứng (Bất kỳ)", "卵（任意）", maxWidth: 400f, c => new Vector2(c.FullText.Length * 10f, 24f), hideDuplicates: true, secondaryFirst: true);
         Assert.Equal("卵 / Trứng （任意）", jpTrue!.FullText);
         Assert.True(jpTrue.SwapRoleProminence);
 
         // Normal compact ingredient with SecondaryFirst=true puts secondary outside parens and primary inside parens
-        StructuredTextComposition? swapped = PipelineC_CraftingRecipePatch.BuildClampedCompactIngredient(
+        StructuredTextComposition? swapped = CraftingRecipePatch.BuildClampedCompactIngredient(
             "Gỗ", "Wood", maxWidth: 200f, s => s.Length * 10f, hideDuplicates: true, secondaryFirst: true);
         Assert.NotNull(swapped);
         Assert.Equal("Wood (Gỗ)", swapped!.FullText);
@@ -351,16 +351,16 @@ public sealed class PipelineC_DirectDrawTests
         using var resolver = new ItemNameResolver(catalog);
         SourceId viSource = SourceId.Parse("api:Test.ViPack:vi");
 
-        Assert.Equal("Gỗ", PipelineC_CraftingRecipePatch.ResolveIngredientSecondary("388", resolver, viSource, fallbackToVanillaEnglish: true));
-        Assert.Equal("Prismatic Shard", PipelineC_CraftingRecipePatch.ResolveIngredientSecondary("74", resolver, viSource, fallbackToVanillaEnglish: true));
-        Assert.Null(PipelineC_CraftingRecipePatch.ResolveIngredientSecondary("74", resolver, viSource, fallbackToVanillaEnglish: false));
+        Assert.Equal("Gỗ", CraftingRecipePatch.ResolveIngredientSecondary("388", resolver, viSource, fallbackToVanillaEnglish: true));
+        Assert.Equal("Prismatic Shard", CraftingRecipePatch.ResolveIngredientSecondary("74", resolver, viSource, fallbackToVanillaEnglish: true));
+        Assert.Null(CraftingRecipePatch.ResolveIngredientSecondary("74", resolver, viSource, fallbackToVanillaEnglish: false));
     }
 
     [Fact]
     public void CarpenterMenu_BuildCarpenterIngredientComposition_Respects66pxHeightBoundAndSecondaryFirst()
     {
         // Uniform 2-line vertical layout: even short ingredients stack on 2 lines cleanly without parentheses
-        StructuredTextComposition? shortStacked = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+        StructuredTextComposition? shortStacked = CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Đá", "Stone", secondaryFirst: false, hideDuplicates: true, measuredTwoLineHeight: 62f, maxWidth: 340f);
         Assert.NotNull(shortStacked);
         Assert.Equal("Đá\nStone", shortStacked!.FullText);
@@ -369,9 +369,9 @@ public sealed class PipelineC_DirectDrawTests
         Assert.Equal(FontRole.Secondary, shortStacked.GetRoleAt("Đá\n".Length));
 
         static (float, float, float) LargeBounds(StructuredTextComposition c) => (100f, 0f, 72f * c.PrimaryScaleFactor);
-        var large = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+        var large = CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Đá", "Stone", true, true, LargeBounds, 60f, 340f, false);
-        var small = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+        var small = CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Đá", "Stone", true, true, c => (100f, 0f, 50f * c.PrimaryScaleFactor), 60f, 340f, false, LargeBounds);
         Assert.NotNull(large);
         Assert.NotNull(small);
@@ -379,7 +379,7 @@ public sealed class PipelineC_DirectDrawTests
         Assert.Equal(large.SecondaryScaleFactor, small!.SecondaryScaleFactor);
 
         // Long 1-line name ("Thạch anh Tinh luyện (Refined Quartz)") exceeds maxWidth -> proportional 2-line within 66px
-        StructuredTextComposition? twoLinePrimaryFirst = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+        StructuredTextComposition? twoLinePrimaryFirst = CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Thạch anh Tinh luyện",
             "Refined Quartz",
             secondaryFirst: false,
@@ -393,13 +393,13 @@ public sealed class PipelineC_DirectDrawTests
         Assert.Equal(FontRole.Primary, twoLinePrimaryFirst.GetRoleAt(0));
         Assert.Equal(FontRole.Secondary, twoLinePrimaryFirst.GetRoleAt("Thạch anh Tinh luyện\n".Length));
         Assert.True(twoLinePrimaryFirst.UseTightOpticalStack);
-        Assert.Equal(PipelineC_CarpenterMenuPatch.CompactTwoLineInterLinePad, twoLinePrimaryFirst.InterLinePadOverride);
+        Assert.Equal(CarpenterMenuPatch.CompactTwoLineInterLinePad, twoLinePrimaryFirst.InterLinePadOverride);
         Assert.Equal(1.00f, twoLinePrimaryFirst.PrimaryScaleFactor, precision: 2);
         Assert.Equal(1.00f, twoLinePrimaryFirst.SecondaryScaleFactor, precision: 2);
         Assert.Equal(-19f, twoLinePrimaryFirst.DrawOffsetY, precision: 1);
 
         // SecondaryFirst inverts 2-line order and keeps roles anchored; steps cleanly to 0.94x when 68 slightly exceeds 66px
-        StructuredTextComposition? twoLineSecondaryFirst = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+        StructuredTextComposition? twoLineSecondaryFirst = CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Thạch anh Tinh luyện",
             "Refined Quartz",
             secondaryFirst: true,
@@ -412,10 +412,10 @@ public sealed class PipelineC_DirectDrawTests
         Assert.Equal("Refined Quartz\nThạch anh Tinh luyện", twoLineSecondaryFirst!.FullText);
         Assert.Equal(FontRole.Secondary, twoLineSecondaryFirst.GetRoleAt(0));
         Assert.Equal(FontRole.Primary, twoLineSecondaryFirst.GetRoleAt("Refined Quartz\n".Length));
-        Assert.Equal(PipelineC_CarpenterMenuPatch.CompactTwoLineFallbackSecondaryScale, twoLineSecondaryFirst.SecondaryScaleFactor);
+        Assert.Equal(CarpenterMenuPatch.CompactTwoLineFallbackSecondaryScale, twoLineSecondaryFirst.SecondaryScaleFactor);
 
         // If 2-line height STILL exceeds 66px on every rung (110 * 0.64 > 66) -> return null (vanilla primary only, zero parens fallback)
-        StructuredTextComposition? heightOverflow = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+        StructuredTextComposition? heightOverflow = CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Hardwood",
             "Gỗ cứng rất dài vượt quá chiều rộng",
             secondaryFirst: true,
@@ -427,7 +427,7 @@ public sealed class PipelineC_DirectDrawTests
         Assert.Null(heightOverflow);
 
         // Both primary & secondary overflowing width wrap onto multiple lines cleanly without "..." or parentheses!
-        StructuredTextComposition? bothWrapped = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+        StructuredTextComposition? bothWrapped = CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Thạch anh Siêu dài Tiếng Việt",
             "VeryLongSecondaryMaterialNameHere",
             secondaryFirst: false,
@@ -448,13 +448,13 @@ public sealed class PipelineC_DirectDrawTests
         Assert.True(wrappedLines.Max(l => l.Length * 12f) <= 200f);
 
         // Duplicate and "???" guards
-        Assert.Null(PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+        Assert.Null(CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Wood", "wood", secondaryFirst: false, hideDuplicates: true, measuredTwoLineHeight: 50f));
-        Assert.Null(PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+        Assert.Null(CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "???", "Wood", secondaryFirst: false, hideDuplicates: true, measuredTwoLineHeight: 50f));
 
         // 2-line with long secondary string wraps secondary cleanly while preserving all text (zero "...")
-        StructuredTextComposition? wideTwoLineWrapped = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+        StructuredTextComposition? wideTwoLineWrapped = CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Stone",
             "Very Long Secondary Material Name",
             secondaryFirst: false,
@@ -474,7 +474,7 @@ public sealed class PipelineC_DirectDrawTests
         Assert.Contains("Material", wideTwoLineWrapped.FullText);
         Assert.True(wideTwoLineWrapped.FullText.Split('\n').Max(l => l.Length * 12f) <= 200f);
 
-        Assert.Null(PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+        Assert.Null(CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Stone",
             "Đá",
             secondaryFirst: false,
@@ -513,7 +513,7 @@ public sealed class PipelineC_DirectDrawTests
             return new Vector2(maxW, visualBottom);
         }
 
-        StructuredTextComposition? quartz = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+        StructuredTextComposition? quartz = CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Thạch anh Tinh luyện",
             "Refined Quartz",
             secondaryFirst: false,
@@ -526,7 +526,7 @@ public sealed class PipelineC_DirectDrawTests
         Assert.True(quartz.PrimaryScaleFactor < 1f);
         Assert.DoesNotContain("...", quartz.FullText);
 
-        StructuredTextComposition? iridium = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+        StructuredTextComposition? iridium = CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Thỏi Iridium",
             "Iridium Bar",
             secondaryFirst: false,
@@ -540,7 +540,7 @@ public sealed class PipelineC_DirectDrawTests
         Assert.DoesNotContain("...", iridium.FullText);
 
         // Wizard MagicalConstruction subtracts 4px shadow clearance once (66 - 4 = 62 -> accepts a 60px 2-line row cleanly).
-        StructuredTextComposition? wizardRow = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+        StructuredTextComposition? wizardRow = CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Tinh thể Đất",
             "Earth Crystal",
             secondaryFirst: false,
@@ -553,7 +553,7 @@ public sealed class PipelineC_DirectDrawTests
         Assert.Equal("Tinh thể Đất\nEarth Crystal", wizardRow!.FullText);
 
         // Large mode (1.22x secondary) on tall Vietnamese font still fits via proportional rung + optical ink bounds instead of dropping to null!
-        StructuredTextComposition? largeModeWizard = PipelineC_CarpenterMenuPatch.BuildCarpenterIngredientComposition(
+        StructuredTextComposition? largeModeWizard = CarpenterMenuPatch.BuildCarpenterIngredientComposition(
             "Thỏi Iridium",
             "Iridium Bar",
             secondaryFirst: false,
@@ -579,7 +579,7 @@ public sealed class PipelineC_DirectDrawTests
     public void HudMessage_BuildHudMessageComposition_And_DrawPatchGuards_WorkWithoutMutation()
     {
         // Vertical 2-line without parentheses, centered optically inside 96px ribbon
-        StructuredTextComposition? vertical = PipelineC_HudMessagePatch.BuildHudMessageComposition(
+        StructuredTextComposition? vertical = HudMessagePatch.BuildHudMessageComposition(
             "Wood", "Gỗ", hideDuplicates: true, maxWidth: 200f, measureWidth: s => s.Length * 10f);
         Assert.NotNull(vertical);
         Assert.Equal("Wood\nGỗ", vertical!.FullText);
@@ -590,7 +590,7 @@ public sealed class PipelineC_DirectDrawTests
         Assert.Equal(FontRole.Secondary, vertical.GetRoleAt("Wood\n".Length));
 
         // SecondaryFirst & Large optical scaling inside 60px ink budget
-        StructuredTextComposition? largeVertical = PipelineC_HudMessagePatch.BuildHudMessageComposition(
+        StructuredTextComposition? largeVertical = HudMessagePatch.BuildHudMessageComposition(
             "Bánh Bọt biển",
             "Seafoam Pudding",
             secondaryFirst: true,
@@ -602,7 +602,7 @@ public sealed class PipelineC_DirectDrawTests
                 float bot = top + (24f * sc) + (c.InterLinePadOverride ?? 2f) + (20f * sc);
                 return (180f * sc, top, bot);
             },
-            maxInkHeight: PipelineC_HudMessagePatch.DefaultMaxInkHeight,
+            maxInkHeight: HudMessagePatch.DefaultMaxInkHeight,
             maxWidth: 320f);
         Assert.NotNull(largeVertical);
         Assert.Equal("Seafoam Pudding\nBánh Bọt biển", largeVertical!.FullText);
@@ -611,9 +611,9 @@ public sealed class PipelineC_DirectDrawTests
         Assert.Equal(1.00f, largeVertical.PrimaryScaleFactor, precision: 2);
         Assert.True(largeVertical.DrawOffsetY < 0f); // shifted up from boxY+34 toward ribbon midpoint boxY+48
 
-        Assert.Null(PipelineC_HudMessagePatch.BuildHudMessageComposition(
+        Assert.Null(HudMessagePatch.BuildHudMessageComposition(
             "Coffee Bean", "coffee bean", hideDuplicates: true));
-        Assert.Null(PipelineC_HudMessagePatch.BuildHudMessageComposition(
+        Assert.Null(HudMessagePatch.BuildHudMessageComposition(
             "???", "Mystery", hideDuplicates: true));
 
         // Patch hook tests
@@ -628,35 +628,35 @@ public sealed class PipelineC_DirectDrawTests
         };
         bool enabled = true;
 
-        PipelineC_HudMessagePatch.Configure(resolver, catalog, () => cfg, () => "en", () => enabled);
-        PipelineC_HudMessagePatch.InvalidateCaches();
+        HudMessagePatch.Configure(resolver, catalog, () => cfg, () => "en", () => enabled);
+        HudMessagePatch.InvalidateCaches();
         BilingualRenderScope.Reset();
 
         try
         {
             // 1. noIcon = true -> skipped
             var noIconMsg = new HUDMessage("Wood") { noIcon = true, messageSubject = new FakeNamedItem("Wood", "(O)388") };
-            PipelineC_HudMessagePatch.HudMessageDrawPatch.Prefix(noIconMsg, out IDisposable? s1);
+            HudMessagePatch.HudMessageDrawPatch.Prefix(noIconMsg, out IDisposable? s1);
             Assert.Null(s1);
             Assert.False(BilingualRenderScope.IsActive);
 
             // 2. messageSubject = null -> skipped
             var nullSubjectMsg = new HUDMessage("Wood") { noIcon = false, messageSubject = null };
-            PipelineC_HudMessagePatch.HudMessageDrawPatch.Prefix(nullSubjectMsg, out IDisposable? s2);
+            HudMessagePatch.HudMessageDrawPatch.Prefix(nullSubjectMsg, out IDisposable? s2);
             Assert.Null(s2);
             Assert.False(BilingualRenderScope.IsActive);
 
             // 3. Duplicate guard -> skipped
             var dupItem = new FakeNamedItem("Coffee Bean", "(O)433");
             var dupMsg = new HUDMessage("Coffee Bean") { noIcon = false, messageSubject = dupItem, type = "Coffee Bean" };
-            PipelineC_HudMessagePatch.HudMessageDrawPatch.Prefix(dupMsg, out IDisposable? s3);
+            HudMessagePatch.HudMessageDrawPatch.Prefix(dupMsg, out IDisposable? s3);
             Assert.Null(s3);
             Assert.False(BilingualRenderScope.IsActive);
 
             // 4. Valid HUDMessage -> opens scope, registers vertical 2-line substitution, NEVER mutates message or type (LOCK-02)
             var woodItem = new FakeNamedItem("Wood", "(O)388");
             var woodMsg = new HUDMessage("Wood") { noIcon = false, messageSubject = woodItem, type = "WoodTypeKey" };
-            PipelineC_HudMessagePatch.HudMessageDrawPatch.Prefix(woodMsg, out IDisposable? s4);
+            HudMessagePatch.HudMessageDrawPatch.Prefix(woodMsg, out IDisposable? s4);
             try
             {
                 Assert.NotNull(s4);
@@ -669,14 +669,14 @@ public sealed class PipelineC_DirectDrawTests
             }
             finally
             {
-                PipelineC_HudMessagePatch.HudMessageDrawPatch.Finalizer(s4, new InvalidOperationException("simulated"));
+                HudMessagePatch.HudMessageDrawPatch.Finalizer(s4, new InvalidOperationException("simulated"));
             }
 
             Assert.False(BilingualRenderScope.IsActive);
 
             // 5. Disabled callback -> skipped
             enabled = false;
-            PipelineC_HudMessagePatch.HudMessageDrawPatch.Prefix(woodMsg, out IDisposable? s5);
+            HudMessagePatch.HudMessageDrawPatch.Prefix(woodMsg, out IDisposable? s5);
             Assert.Null(s5);
             Assert.False(BilingualRenderScope.IsActive);
         }
@@ -693,11 +693,11 @@ public sealed class PipelineC_DirectDrawTests
         using var resolver = new ItemNameResolver(catalog);
         var cfg = new ModConfig { SecondaryLanguage = "api:Test.ViPack:vi", ShowSecondaryInTooltip = true };
 
-        PipelineC_CraftingRecipePatch.Configure(resolver, catalog, () => cfg, () => false);
+        CraftingRecipePatch.Configure(resolver, catalog, () => cfg, () => false);
         BilingualRenderScope.Reset();
 
         // When disabled, Prefix returns null state and leaves scope inactive
-        PipelineC_CraftingRecipePatch.DrawRecipeDescriptionPatch.Prefix(null!, 300, out IDisposable? disabledState);
+        CraftingRecipePatch.DrawRecipeDescriptionPatch.Prefix(null!, 300, out IDisposable? disabledState);
         Assert.Null(disabledState);
         Assert.False(BilingualRenderScope.IsActive);
 
@@ -705,7 +705,7 @@ public sealed class PipelineC_DirectDrawTests
         IDisposable cookie = BilingualRenderScope.Begin();
         Assert.True(BilingualRenderScope.IsActive);
         Exception ex = new InvalidOperationException("draw failed");
-        Exception? returned = PipelineC_CarpenterMenuPatch.CarpenterDrawPatch.Finalizer(cookie, ex);
+        Exception? returned = CarpenterMenuPatch.CarpenterDrawPatch.Finalizer(cookie, ex);
         Assert.Same(ex, returned);
         Assert.False(BilingualRenderScope.IsActive);
     }

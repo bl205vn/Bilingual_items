@@ -12,11 +12,10 @@ using StardewValley.Menus;
 namespace BilingualItems.Patches;
 
 /// <summary>
-/// Phase 2 Pipeline C hook for <see cref="CarpenterMenu.draw"/>.
-/// Prefers full single-line compact rows when width allows, then compact 2-line rows bounded inside
-/// CarpenterMenu's 68px vertical pitch (66px max height), falling back to clamped 1-line compact text.
+/// Hook for <see cref="CarpenterMenu.draw"/>.
+/// Fit stacked names into the 66px row, then try wrapping. If neither fits, keep the game label.
 /// </summary>
-public static class PipelineC_CarpenterMenuPatch
+public static class CarpenterMenuPatch
 {
     public const float DefaultMaxRowHeight = 60f;
     public const float DefaultMaxRowWidth = 340f;
@@ -279,9 +278,7 @@ public static class PipelineC_CarpenterMenuPatch
         float interLinePad,
         float shadowReserve = 0f)
     {
-        StructuredTextComposition baseComp = secondaryFirst
-            ? StructuredTextComposition.CreateTwoLine(secondary, FontRole.Secondary, primary, FontRole.Primary)
-            : StructuredTextComposition.CreateTwoLine(primary, FontRole.Primary, secondary, FontRole.Secondary);
+        StructuredTextComposition baseComp = StructuredTextComposition.CreateTwoLine(primary, secondary, secondaryFirst);
 
         return new StructuredTextComposition(baseComp.FullText, baseComp.Spans)
         {
@@ -314,7 +311,7 @@ public static class PipelineC_CarpenterMenuPatch
 
         StructuredTextComposition baseProbe = CreateCompactTwoLineComposition(
             primary, secondary, secondaryFirst, rung.PrimaryScale, rung.SecondaryScale, 0f, rung.InterLinePad);
-        StructuredTextComposition wrapped = PipelineC_CraftingRecipePatch.WrapTwoRoleCompositionToWidth(
+        StructuredTextComposition wrapped = CompositionLayout.WrapTwoRoleCompositionToWidth(
             baseProbe,
             maxWidth,
             c => new Vector2(measureFn(c).Width, 24f));
@@ -397,12 +394,12 @@ public static class PipelineC_CarpenterMenuPatch
                                 pair.Secondary,
                                 cfg.SecondaryFirst,
                                 cfg.HideDuplicateNames,
-                                static c => PipelineC_CraftingRecipePatch.MeasureCompositionInkBounds(Game1.dialogueFont, c, 12f),
+                                static c => CompositionLayout.MeasureCompositionInkBounds(Game1.dialogueFont, c, 12f),
                                 rowHeightBudget,
                                 maxWidth,
                                 isMagical,
                                 cfg.SecondaryFontSize == SecondaryFontSizeMode.Large ? null :
-                                    static c => PipelineC_CraftingRecipePatch.MeasureCompositionInkBounds(
+                                    static c => CompositionLayout.MeasureCompositionInkBounds(
                                         Game1.dialogueFont, c, 12f, SecondaryFontSizeMode.Large));
 
                             IngredientCache.Set(memoKey, comp);

@@ -133,34 +133,14 @@ public static class BilingualFontRenderer
         IsMeasuring.Value = true;
         try
         {
-            BilingualStringTracker.ResolveEffectiveText(text, out StructuredTextComposition? resolvedComp);
-            ResolveHandlesForComposition(
-                manager,
-                font,
-                resolvedComp,
-                out IBilingualFontHandle primary,
-                out IBilingualFontHandle? secondary,
-                out float secondaryScale,
-                out IBilingualFontHandle? primarySubordinate,
-                out float primarySubordinateScale,
-                out IBilingualFontHandle? rubyPrimary,
-                out IBilingualFontHandle? rubySecondary,
-                out SecondaryFontSizeMode rubySizeMode);
-            TextRunPlan? plan = BilingualRunPlanner.Plan(
-                text,
-                primary,
-                secondary,
-                secondaryScale,
-                rubyPrimary,
-                rubySecondary,
-                rubySizeMode,
-                primarySubordinate,
-                primarySubordinateScale);
+            string resolvedText = BilingualStringTracker.ResolveEffectiveText(text, out var composition);
+            var fonts = SelectCompositionFonts(manager, font, composition);
+            TextRunPlan? plan = BilingualRunPlanner.PlanResolved(text, resolvedText, composition, fonts);
             if (plan == null)
                 return false;
 
             size = plan.TotalSize;
-            EmitTelemetry("measure", text, plan, primary, secondary, rubySecondary, Vector2.One, Vector2.Zero);
+            EmitTelemetry("measure", text, plan, fonts.Primary, fonts.Secondary, fonts.RubySecondary, Vector2.One, Vector2.Zero);
             return true;
         }
         finally
@@ -199,36 +179,14 @@ public static class BilingualFontRenderer
         manager.FlushPendingInvalidationIfSafe();
 
         TextRunPlan? plan;
-        IBilingualFontHandle? primary = null;
-        IBilingualFontHandle? secondary = null;
-        IBilingualFontHandle? rubySecondary = null;
+        CompositionFonts fonts;
         bool prevMeasure = IsMeasuring.Value;
         IsMeasuring.Value = true;
         try
         {
-            BilingualStringTracker.ResolveEffectiveText(text, out StructuredTextComposition? resolvedComp);
-            ResolveHandlesForComposition(
-                manager,
-                font,
-                resolvedComp,
-                out primary,
-                out secondary,
-                out float secondaryScale,
-                out IBilingualFontHandle? primarySubordinate,
-                out float primarySubordinateScale,
-                out IBilingualFontHandle? rubyPrimary,
-                out rubySecondary,
-                out SecondaryFontSizeMode rubySizeMode);
-            plan = BilingualRunPlanner.Plan(
-                text,
-                primary,
-                secondary,
-                secondaryScale,
-                rubyPrimary,
-                rubySecondary,
-                rubySizeMode,
-                primarySubordinate,
-                primarySubordinateScale);
+            string resolvedText = BilingualStringTracker.ResolveEffectiveText(text, out var composition);
+            fonts = SelectCompositionFonts(manager, font, composition);
+            plan = BilingualRunPlanner.PlanResolved(text, resolvedText, composition, fonts);
         }
         finally
         {
@@ -258,8 +216,7 @@ public static class BilingualFontRenderer
                 Vector2 runOrigin = (origin - new Vector2(offX, offY)) / run.ScaleMultiplier;
                 run.Handle.DrawString(spriteBatch, run.Text, position, color, rotation, runOrigin, runScale, effects, layerDepth);
             }
-            if (primary != null)
-                EmitTelemetry("draw", text, plan, primary, secondary, rubySecondary, baseScale, position);
+            EmitTelemetry("draw", text, plan, fonts.Primary, fonts.Secondary, fonts.RubySecondary, baseScale, position);
             return true;
         }
         finally
@@ -285,44 +242,18 @@ public static class BilingualFontRenderer
         return TryDrawString(spriteBatch, font, text.ToString(), position, color, rotation, origin, scale, effects, layerDepth);
     }
 
-    internal static void ResolveHandlesForComposition(
-        BilingualFontManager manager,
-        SpriteFont font,
-        StructuredTextComposition? comp,
-        out IBilingualFontHandle primary,
-        out IBilingualFontHandle? secondary,
-        out float secondaryScale,
-        out IBilingualFontHandle? rubyPrimary,
-        out IBilingualFontHandle? rubySecondary,
-        out SecondaryFontSizeMode rubySizeMode) =>
-        ResolveHandlesForComposition(
-            manager,
-            font,
-            comp,
-            out primary,
-            out secondary,
-            out secondaryScale,
-            out _,
-            out _,
-            out rubyPrimary,
-            out rubySecondary,
-            out rubySizeMode);
-
-    internal static void ResolveHandlesForComposition(
-        BilingualFontManager manager,
-        SpriteFont font,
-        StructuredTextComposition? comp,
-        out IBilingualFontHandle primary,
-        out IBilingualFontHandle? secondary,
-        out float secondaryScale,
-        out IBilingualFontHandle? primarySubordinate,
-        out float primarySubordinateScale,
-        out IBilingualFontHandle? rubyPrimary,
-        out IBilingualFontHandle? rubySecondary,
-        out SecondaryFontSizeMode rubySizeMode,
+    internal static CompositionFonts SelectCompositionFonts(
+        BilingualFontManager manager, SpriteFont font, StructuredTextComposition? comp,
         SecondaryFontSizeMode? sizeOverride = null)
     {
-        primary = manager.GetPrimaryHandle(font);
+        IBilingualFontHandle? secondary;
+        IBilingualFontHandle? primarySubordinate;
+        IBilingualFontHandle? rubyPrimary;
+        IBilingualFontHandle? rubySecondary;
+        SecondaryFontSizeMode rubySizeMode;
+        float secondaryScale;
+        float primarySubordinateScale;
+        var primary = manager.GetPrimaryHandle(font);
         bool forceDialogue = comp?.UseExplicitDialogueSecondary == true;
         bool honorSmallSize = !forceDialogue && comp?.HonorSecondaryFontSizeOnSmallSurface == true && !BilingualFontManager.IsDialogueFont(font);
         bool isDialogue = forceDialogue || BilingualFontManager.IsDialogueFont(font);
@@ -345,8 +276,7 @@ public static class BilingualFontRenderer
                     SecondaryFontSizeMode.MatchPrimary,
                     primary,
                     secondary,
-                    isDialogue: true,
-                    allowTtfOpticalMatch: true)
+                    isDialogue: true)
                 : ResolveSmallSurfaceOpticalScale(SecondaryFontSizeMode.MatchPrimary, primary, secondary, allowLarge: false);
 
             if (isDialogue && effectiveSecondaryMode == SecondaryFontSizeMode.Small)
@@ -360,13 +290,13 @@ public static class BilingualFontRenderer
         {
             primarySubordinate = null;
             primarySubordinateScale = 1f;
-            secondary = forceDialogue
-                ? manager.GetSecondaryHandleForRole(Core.Sources.FontRoleKind.DialogueFont, font)
-                : (isDialogue && effectiveSecondaryMode == SecondaryFontSizeMode.Small
-                    ? manager.GetSecondarySmallHandle(font)
-                    : (isDialogue
-                        ? manager.GetSecondaryHandleForRole(Core.Sources.FontRoleKind.DialogueFont, font)
-                        : (manager.GetSecondaryHandle(font) ?? manager.GetSecondaryHandleForRole(Core.Sources.FontRoleKind.DialogueFont, font))));
+            if (isDialogue && effectiveSecondaryMode == SecondaryFontSizeMode.Small)
+                secondary = manager.GetSecondarySmallHandle(font);
+            else if (isDialogue)
+                secondary = manager.GetSecondaryHandleForRole(Core.Sources.FontRoleKind.DialogueFont, font);
+            else
+                secondary = manager.GetSecondaryHandle(font)
+                    ?? manager.GetSecondaryHandleForRole(Core.Sources.FontRoleKind.DialogueFont, font);
 
             secondaryScale = ResolveSubordinateScale(effectiveSecondaryMode, primary, secondary, isDialogue, honorSmallSize, comp);
         }
@@ -395,6 +325,9 @@ public static class BilingualFontRenderer
             rubySecondary = null;
             rubySizeMode = SecondaryFontSizeMode.Small;
         }
+
+        return new CompositionFonts(primary, secondary, secondaryScale, rubyPrimary, rubySecondary,
+            rubySizeMode, primarySubordinate, primarySubordinateScale);
     }
 
     internal static float ResolveSubordinateScale(
@@ -402,7 +335,7 @@ public static class BilingualFontRenderer
         bool isDialogue, bool honorSmallSize, StructuredTextComposition? comp)
     {
         float OpticalScale(SecondaryFontSizeMode size) => isDialogue
-            ? ResolveSecondaryScale(size, primary, subordinate, isDialogue: true, allowTtfOpticalMatch: true)
+            ? ResolveSecondaryScale(size, primary, subordinate, isDialogue: true)
             : ResolveSmallSurfaceOpticalScale(size, primary, subordinate, allowLarge: honorSmallSize);
 
         float limit = comp?.MaxSubordinateScaleMultiplier ?? 0f;
@@ -455,8 +388,7 @@ public static class BilingualFontRenderer
         SecondaryFontSizeMode mode,
         IBilingualFontHandle primary,
         IBilingualFontHandle? secondary,
-        bool isDialogue,
-        bool allowTtfOpticalMatch = false)
+        bool isDialogue)
     {
         if (!isDialogue || secondary == null)
             return 1f;
@@ -494,3 +426,13 @@ public static class BilingualFontRenderer
         }
     }
 }
+
+internal readonly record struct CompositionFonts(
+    IBilingualFontHandle Primary,
+    IBilingualFontHandle? Secondary,
+    float SecondaryScale,
+    IBilingualFontHandle? RubyPrimary,
+    IBilingualFontHandle? RubySecondary,
+    SecondaryFontSizeMode RubySizeMode,
+    IBilingualFontHandle? PrimarySubordinate,
+    float PrimarySubordinateScale);

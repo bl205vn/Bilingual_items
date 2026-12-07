@@ -18,33 +18,14 @@ using StardewValley.Tools;
 namespace BilingualItems.Patches;
 
 /// <summary>
-/// Phase 3 Harmony patches covering the remaining high-visibility Stardew Valley 1.6.15 item UIs:
+/// Item hover and popup hooks:
 /// ShopMenu sell-inventory hover, list-row anti-ellipsis/price-overlap, non-Item ISalable (MovieConcession) tooltips,
 /// FishingRod fish-caught popup, MasteryTrackerMenu reward titles, and PondQueryMenu Fish Pond title &amp; fetch-request text.
 /// </summary>
-public static class Phase3_AdditionalItemSurfacesPatch
+public static class ItemHoverPatches
 {
-    public const float FishPopupMaxWidth = 268f;
-    public const float FishPopupMaxInkHeight = 46f;
-    private const float FishPopupTargetCenterY = 21f;
     private const int MaxMemoEntries = 256;
     private static readonly float[] MasteryShrinkSteps = { 1f, 0.84f, 0.76f, 0.68f };
-    private static readonly (float PromScale, float SubScale)[] FishOneLineRungs =
-    {
-        (1.00f, 1.00f),
-        (0.94f, 0.90f),
-        (0.88f, 0.84f)
-    };
-    private static readonly (float PromScale, float SubScale, float InterLinePad)[] FishTwoLineLadder =
-    {
-        (0.90f, 0.78f, 2f),
-        (0.84f, 0.74f, 2f),
-        (0.78f, 0.70f, 2f),
-        (0.72f, 0.65f, 2f),
-        (0.66f, 0.60f, 2f),
-        (0.62f, 0.58f, 2f)
-    };
-
     private static readonly Regex LocalizedTokenRegex = new(
         @"\[LocalizedText\s+([^:]+):([^\]]+)\]",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -260,178 +241,6 @@ public static class Phase3_AdditionalItemSurfacesPatch
         return true;
     }
 
-    public static StructuredTextComposition? BuildFishPopupComposition(
-        string? primaryName,
-        string? secondaryName,
-        bool secondaryFirst,
-        bool hideDuplicates,
-        float maxWidth,
-        Func<StructuredTextComposition, float>? measureWidth = null)
-    {
-        Func<StructuredTextComposition, float> widthFn = measureWidth ?? (static c => c.FullText.Split('\n').Max(l => l.Length * 10f));
-        return BuildFishPopupComposition(
-            primaryName,
-            secondaryName,
-            secondaryFirst,
-            hideDuplicates,
-            maxWidth,
-            c =>
-            {
-                float w = widthFn(c);
-                string[] lines = c.FullText.Split('\n');
-                float maxScale = Math.Max(c.PrimaryScaleFactor, c.SecondaryScaleFactor);
-                if (lines.Length <= 1)
-                    return (w, 2f, 2f + 22f * maxScale);
-                float h = (22f * c.PrimaryScaleFactor) + (c.InterLinePadOverride ?? 1f) + (22f * c.SecondaryScaleFactor);
-                return (w, 2f, 2f + h);
-            });
-    }
-
-    public static StructuredTextComposition? BuildFishPopupComposition(
-        string? primaryName,
-        string? secondaryName,
-        bool secondaryFirst,
-        bool hideDuplicates,
-        float maxWidth,
-        Func<StructuredTextComposition, (float Width, float VisualTop, float VisualBottom)>? measureInkBounds)
-    {
-        if (string.IsNullOrWhiteSpace(primaryName) || string.IsNullOrWhiteSpace(secondaryName))
-            return null;
-
-        string primary = primaryName.Trim().Normalize(NormalizationForm.FormC);
-        if (primary == "???")
-            return null;
-
-        string secondary = secondaryName.Trim().Normalize(NormalizationForm.FormC);
-        if (hideDuplicates && ItemNameResolver.AreEquivalentNames(primary, secondary))
-            return null;
-
-        Func<StructuredTextComposition, (float Width, float VisualTop, float VisualBottom)> measureFn =
-            measureInkBounds ?? (static c =>
-            {
-                string[] lines = c.FullText.Split('\n');
-                float maxW = 0f;
-                int offset = 0;
-                for (int i = 0; i < lines.Length; i++)
-                {
-                    float w = 0f;
-                    for (int ci = 0; ci < lines[i].Length; ci++)
-                    {
-                        float sc = c.GetRoleAt(offset + ci) == FontRole.Secondary ? c.SecondaryScaleFactor : c.PrimaryScaleFactor;
-                        w += 10f * sc;
-                    }
-                    if (w > maxW) maxW = w;
-                    offset += lines[i].Length + 1;
-                }
-                float h = lines.Length > 1
-                    ? (22f * c.PrimaryScaleFactor) + (c.InterLinePadOverride ?? 1f) + (22f * c.SecondaryScaleFactor)
-                    : 22f * Math.Max(c.PrimaryScaleFactor, c.SecondaryScaleFactor);
-                return (maxW, 2f, 2f + h);
-            });
-
-        // Stage 1: Prefer clean 1-line "Main (Sub)" for short names.
-        StructuredTextComposition compactBase = StructuredTextComposition.CreateCompact(string.Empty, primary, secondary, secondaryFirst);
-        for (int i = 0; i < FishOneLineRungs.Length; i++)
-        {
-            (float promScale, float subScale) = FishOneLineRungs[i];
-            float pScale = secondaryFirst ? subScale : promScale;
-            float sScale = secondaryFirst ? promScale : subScale;
-            var candidate = new StructuredTextComposition(compactBase.FullText, compactBase.Spans)
-            {
-                PrimaryScaleFactor = pScale,
-                SecondaryScaleFactor = sScale,
-                IsInlineSubordinate = true,
-                HonorSecondaryFontSizeOnSmallSurface = true,
-                MaxSubordinateScaleMultiplier = StructuredTextComposition.FixedRowLargeMultiplier,
-                SwapRoleProminence = secondaryFirst
-            };
-            (float w, float vTop, float vBot) = measureFn(candidate);
-            float inkH = MathF.Max(0f, vBot - vTop);
-            if (w <= maxWidth && inkH <= FishPopupMaxInkHeight)
-            {
-                float centeredOffsetY = Math.Clamp(MathF.Round(FishPopupTargetCenterY - ((vTop + vBot) * 0.5f)), -6f, 6f);
-                return new StructuredTextComposition(compactBase.FullText, compactBase.Spans)
-                {
-                    PrimaryScaleFactor = pScale,
-                    SecondaryScaleFactor = sScale,
-                    DrawOffsetY = centeredOffsetY,
-                    SwapRoleProminence = secondaryFirst,
-                    IsInlineSubordinate = true,
-                    HonorSecondaryFontSizeOnSmallSurface = true,
-                    MaxSubordinateScaleMultiplier = StructuredTextComposition.FixedRowLargeMultiplier
-                };
-            }
-        }
-
-        // Stage 2: Hybrid 2-line scale-down ladder inside 268 x 46px box without "..." truncation.
-        for (int i = 0; i < FishTwoLineLadder.Length; i++)
-        {
-            (float promScale, float subScale, float pad) = FishTwoLineLadder[i];
-            StructuredTextComposition twoLine = CreateFishTwoLine(primary, secondary, secondaryFirst, promScale, subScale, 0f, pad);
-            (float w, float vTop, float vBot) = measureFn(twoLine);
-            float inkH = MathF.Max(0f, vBot - vTop);
-            if (w <= maxWidth && inkH <= FishPopupMaxInkHeight)
-            {
-                float centeredOffsetY = Math.Clamp(MathF.Round(FishPopupTargetCenterY - ((vTop + vBot) * 0.5f)), -8f, 3f);
-                if (vBot + centeredOffsetY > 48f)
-                    centeredOffsetY -= (vBot + centeredOffsetY) - 48f;
-                return CreateFishTwoLine(primary, secondary, secondaryFirst, promScale, subScale, centeredOffsetY, pad);
-            }
-        }
-
-        // Stage 3: Anti-ellipsis UAX #14/#29 line wrapping when even the lowest scale rung overflows width.
-        var floorRung = FishTwoLineLadder[^1];
-        StructuredTextComposition floorBase = CreateFishTwoLine(
-            primary, secondary, secondaryFirst, floorRung.PromScale, floorRung.SubScale, 0f, floorRung.InterLinePad);
-        StructuredTextComposition wrapped = PipelineC_CraftingRecipePatch.WrapTwoRoleCompositionToWidth(
-            floorBase,
-            maxWidth,
-            c => new Vector2(measureFn(c).Width, 24f));
-        (float wrapWidth, float wrapTop, float wrapBot) = measureFn(wrapped);
-        if (wrapWidth > maxWidth || wrapBot - wrapTop > FishPopupMaxInkHeight)
-            return null;
-        float wrapOffsetY = Math.Clamp(MathF.Round(FishPopupTargetCenterY - ((wrapTop + wrapBot) * 0.5f)), -16f, 2f);
-        if (wrapBot + wrapOffsetY > 48f)
-            wrapOffsetY = Math.Max(-24f, wrapOffsetY - ((wrapBot + wrapOffsetY) - 48f));
-        return new StructuredTextComposition(wrapped.FullText, wrapped.Spans)
-        {
-            DrawOffsetY = wrapOffsetY,
-            InterLinePadOverride = floorRung.InterLinePad,
-            PrimaryScaleFactor = floorBase.PrimaryScaleFactor,
-            SecondaryScaleFactor = floorBase.SecondaryScaleFactor,
-            UseTightOpticalStack = true,
-            SwapRoleProminence = secondaryFirst,
-            HonorSecondaryFontSizeOnSmallSurface = true,
-            MaxSubordinateScaleMultiplier = StructuredTextComposition.FixedRowLargeMultiplier
-        };
-    }
-
-    private static StructuredTextComposition CreateFishTwoLine(
-        string primary,
-        string secondary,
-        bool secondaryFirst,
-        float prominentScale,
-        float subordinateScale,
-        float drawOffsetY,
-        float interLinePad)
-    {
-        StructuredTextComposition baseComp = secondaryFirst
-            ? StructuredTextComposition.CreateTwoLine(secondary, FontRole.Secondary, primary, FontRole.Primary)
-            : StructuredTextComposition.CreateTwoLine(primary, FontRole.Primary, secondary, FontRole.Secondary);
-
-        return new StructuredTextComposition(baseComp.FullText, baseComp.Spans)
-        {
-            DrawOffsetY = drawOffsetY,
-            InterLinePadOverride = interLinePad,
-            PrimaryScaleFactor = secondaryFirst ? subordinateScale : prominentScale,
-            SecondaryScaleFactor = secondaryFirst ? prominentScale : subordinateScale,
-            UseTightOpticalStack = true,
-            SwapRoleProminence = secondaryFirst,
-            HonorSecondaryFontSizeOnSmallSurface = true,
-            MaxSubordinateScaleMultiplier = StructuredTextComposition.FixedRowLargeMultiplier
-        };
-    }
-
     public static string? TryResolveMasteryRewardItemId(string? hoverText)
     {
         if (string.IsNullOrWhiteSpace(hoverText))
@@ -492,9 +301,7 @@ public static class Phase3_AdditionalItemSurfacesPatch
         }
 
         // Step B: Compact 2-line without parentheses anchored cleanly above c.label (Y + 48).
-        StructuredTextComposition baseTwoLine = secondaryFirst
-            ? StructuredTextComposition.CreateTwoLine(secondary, FontRole.Secondary, primary, FontRole.Primary)
-            : StructuredTextComposition.CreateTwoLine(primary, FontRole.Primary, secondary, FontRole.Secondary);
+        StructuredTextComposition baseTwoLine = StructuredTextComposition.CreateTwoLine(primary, secondary, secondaryFirst);
 
         (float PromScale, float SubScale, float OffsetY, float Pad)[] twoLineRungs =
         {
@@ -530,7 +337,7 @@ public static class Phase3_AdditionalItemSurfacesPatch
             SecondaryScaleFactor = secondaryFirst ? floorRung.PromScale : floorRung.SubScale,
             SwapRoleProminence = secondaryFirst
         };
-        StructuredTextComposition wrapped = PipelineC_CraftingRecipePatch.WrapTwoRoleCompositionToWidth(floorTwoLine, maxWidth, measureFn);
+        StructuredTextComposition wrapped = CompositionLayout.WrapTwoRoleCompositionToWidth(floorTwoLine, maxWidth, measureFn);
         return Fits(wrapped) ? wrapped : null;
     }
 
@@ -544,7 +351,7 @@ public static class Phase3_AdditionalItemSurfacesPatch
         if (string.IsNullOrWhiteSpace(pondTitleText) || string.IsNullOrWhiteSpace(fishPrimaryName) || string.IsNullOrWhiteSpace(fishSecondaryName))
             return null;
 
-        return Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+        return ItemNameInTextLayout.BuildInlineItemNames(
             pondTitleText,
             new[] { (fishPrimaryName.Trim(), fishSecondaryName.Trim()) },
             hideDuplicates,
@@ -559,7 +366,7 @@ public static class Phase3_AdditionalItemSurfacesPatch
         Func<StructuredTextComposition, float> measureLineWidth,
         bool secondaryFirst = false)
     {
-        StructuredTextComposition? comp = Optional_QuestLogObjectivePatch.BuildQuestObjectiveComposition(
+        StructuredTextComposition? comp = ItemNameInTextLayout.BuildInlineItemNames(
             displayedStatusText,
             candidates,
             hideDuplicates,
@@ -568,7 +375,7 @@ public static class Phase3_AdditionalItemSurfacesPatch
         if (comp == null)
             return null;
 
-        return Optional_QuestLogObjectivePatch.WrapQuestObjectiveComposition(comp, maxWidth, measureLineWidth);
+        return ItemNameInTextLayout.WrapInlineItemNames(comp, maxWidth, measureLineWidth);
     }
 
     private static string? ResolveMovieConcessionSecondary(
@@ -702,7 +509,7 @@ public static class Phase3_AdditionalItemSurfacesPatch
                     SourceId primarySource = _catalog.ResolvePrimarySource("auto", liveLocale);
                     SourceId secondarySource = SourceId.Parse(cfg.SecondaryLanguage);
 
-                    // Case 1: Non-Item ISalable (e.g. MovieConcession or mod ISalable) — Pipeline A skips when actualItem == null
+                    // Case 1: Non-Item ISalable (e.g. MovieConcession or mod ISalable) — the tooltip patch skips when actualItem == null
                     if (__instance.hoveredItem != null && __instance.hoveredItem is not Item)
                     {
                         string boldTitle = __instance.boldTitleText;
@@ -718,8 +525,8 @@ public static class Phase3_AdditionalItemSurfacesPatch
                             if (!string.IsNullOrWhiteSpace(secondary) &&
                                 (!cfg.HideDuplicateNames || !ItemNameResolver.AreEquivalentNames(boldTitle, secondary)))
                             {
-                                float maxTitleW = PipelineA_TooltipPatch.ComputeMaxTooltipTitleWidth(null);
-                                StructuredTextComposition? titleComp = PipelineA_TooltipPatch.BuildTooltipComposition(
+                                float maxTitleW = TooltipPatch.ComputeMaxTooltipTitleWidth(null);
+                                StructuredTextComposition? titleComp = TooltipPatch.BuildTooltipComposition(
                                     boldTitle,
                                     secondary,
                                     cfg.SecondaryFirst,
@@ -981,13 +788,13 @@ public static class Phase3_AdditionalItemSurfacesPatch
                     if (string.IsNullOrWhiteSpace(secondary) && cfg.FallbackToVanillaEnglish && !secondarySource.IsBaseOrEnglish)
                         secondary = _resolver.ResolveById(data.QualifiedItemId, SourceId.VanillaEnglish);
 
-                    comp = BuildFishPopupComposition(
+                    comp = FishingCatchLayout.BuildFishPopupComposition(
                         data.DisplayName,
                         secondary,
                         cfg.SecondaryFirst,
                         cfg.HideDuplicateNames,
-                        FishPopupMaxWidth,
-                        static c => PipelineC_CraftingRecipePatch.MeasureCompositionInkBounds(Game1.smallFont, c, 10f));
+                        FishingCatchLayout.FishPopupMaxWidth,
+                        static c => CompositionLayout.MeasureCompositionInkBounds(Game1.smallFont, c, 10f));
 
                     FishPopupCache.Set(memoKey, comp);
                 }
@@ -1099,7 +906,7 @@ public static class Phase3_AdditionalItemSurfacesPatch
                     secondary,
                     cfg.HideDuplicateNames,
                     maxWidth,
-                    static compArg => PipelineC_CraftingRecipePatch.MeasureCompositionVisualSize(Game1.dialogueFont, compArg, 12f),
+                    static compArg => CompositionLayout.MeasureCompositionVisualSize(Game1.dialogueFont, compArg, 12f),
                     cfg.SecondaryFirst);
 
                 if (comp != null)
@@ -1230,7 +1037,7 @@ public static class Phase3_AdditionalItemSurfacesPatch
                         candidates,
                         cfg.HideDuplicateNames,
                         Math.Max(1f, wrapWidth - 4f),
-                        static comp => PipelineC_CraftingRecipePatch.MeasureCompositionSize(Game1.smallFont, comp, 10f).X,
+                        static comp => CompositionLayout.MeasureCompositionSize(Game1.smallFont, comp, 10f).X,
                         cfg.SecondaryFirst);
                 }
             }

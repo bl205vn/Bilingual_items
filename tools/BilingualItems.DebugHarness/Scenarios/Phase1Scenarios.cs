@@ -243,7 +243,7 @@ public static class Phase1Scenarios
 
         public string Id => "05b_quest_log_detail";
         public string Phase => "P1";
-        public string Description => "QuestLog detail objective view (Optional_QuestLogObjectivePatch)";
+        public string Description => "QuestLog detail objective view (QuestLogObjectivePatch)";
 
         public void Open(ScenarioContext ctx)
         {

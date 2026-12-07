@@ -8,11 +8,11 @@ using StardewValley;
 namespace BilingualItems.Patches;
 
 /// <summary>
-/// Phase 2 Pipeline C hook for <see cref="HUDMessage.draw"/>.
+/// Hook for <see cref="HUDMessage.draw"/>.
 /// Renders item-gained pickup toasts as vertical bilingual blocks inside vanilla's ribbon,
 /// optically centered and wrapping cleanly without "..." truncation (LOCK-02).
 /// </summary>
-public static class PipelineC_HudMessagePatch
+public static class HudMessagePatch
 {
     public const float DefaultMaxWidth = 420f;
     public const float DefaultMaxInkHeight = 60f;
@@ -194,7 +194,7 @@ public static class PipelineC_HudMessagePatch
         ToastRung floorRung = ToastLadder[^1];
         StructuredTextComposition floorBase = CreateVerticalToastComposition(
             primary, secondary, secondaryFirst, floorRung.Scale, floorRung.Scale, 0f, floorRung.InterLinePad);
-        StructuredTextComposition forcedWrapped = PipelineC_CraftingRecipePatch.WrapTwoRoleCompositionToWidth(
+        StructuredTextComposition forcedWrapped = CompositionLayout.WrapTwoRoleCompositionToWidth(
             floorBase,
             maxWidth,
             c => new Vector2(measureFn(c).Width, 24f));
@@ -221,9 +221,7 @@ public static class PipelineC_HudMessagePatch
         float drawOffsetY,
         float interLinePad)
     {
-        StructuredTextComposition baseComp = secondaryFirst
-            ? StructuredTextComposition.CreateTwoLine(secondary, FontRole.Secondary, primary, FontRole.Primary)
-            : StructuredTextComposition.CreateTwoLine(primary, FontRole.Primary, secondary, FontRole.Secondary);
+        StructuredTextComposition baseComp = StructuredTextComposition.CreateTwoLine(primary, secondary, secondaryFirst);
 
         return new StructuredTextComposition(baseComp.FullText, baseComp.Spans)
         {
@@ -248,7 +246,7 @@ public static class PipelineC_HudMessagePatch
     {
         StructuredTextComposition baseProbe = CreateVerticalToastComposition(
             primary, secondary, secondaryFirst, rung.Scale, rung.Scale, 0f, rung.InterLinePad);
-        StructuredTextComposition wrapped = PipelineC_CraftingRecipePatch.WrapTwoRoleCompositionToWidth(
+        StructuredTextComposition wrapped = CompositionLayout.WrapTwoRoleCompositionToWidth(
             baseProbe,
             maxWidth,
             c => new Vector2(measureFn(c).Width, 24f));
@@ -320,7 +318,7 @@ public static class PipelineC_HudMessagePatch
                         pair.Secondary,
                         cfg.SecondaryFirst,
                         cfg.HideDuplicateNames,
-                        static c => PipelineC_CraftingRecipePatch.MeasureCompositionInkBounds(Game1.smallFont, c, 10f),
+                        static c => CompositionLayout.MeasureCompositionInkBounds(Game1.smallFont, c, 10f),
                         DefaultMaxInkHeight,
                         maxWidth);
 

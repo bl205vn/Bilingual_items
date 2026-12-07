@@ -86,6 +86,11 @@ public sealed class StructuredTextComposition
         return value.IsNormalized(NormalizationForm.FormC) ? value : value.Normalize(NormalizationForm.FormC);
     }
 
+    internal static StructuredTextComposition CreateTwoLine(string primary, string secondary, bool secondaryFirst) =>
+        secondaryFirst
+            ? CreateTwoLine(secondary, FontRole.Secondary, primary, FontRole.Primary)
+            : CreateTwoLine(primary, FontRole.Primary, secondary, FontRole.Secondary);
+
     public static StructuredTextComposition CreateTwoLine(string firstLine, FontRole firstRole, string secondLine, FontRole secondRole)
     {
         string firstNfc = NormalizeNfc(firstLine);

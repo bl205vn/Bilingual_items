@@ -33,6 +33,33 @@ public sealed class RunPlannerAndScopeTests
     }
 
     [Fact]
+    public void NestedScopes_RestoreOuterSubstitutionAndClearPooledEntries()
+    {
+        BilingualRenderScope.Reset();
+        var outer = StructuredTextComposition.CreateCompact("", "Carp", "Cá chép");
+        var inner = StructuredTextComposition.CreateCompact("", "Carp", "Karpfen");
+        using (BilingualRenderScope.Begin())
+        {
+            BilingualRenderScope.RegisterScopedSubstitution("Carp", outer);
+            using (BilingualRenderScope.Begin())
+            {
+                BilingualRenderScope.RegisterScopedSubstitution("Carp", inner);
+                Assert.True(BilingualRenderScope.TryGetScopedSubstitution("Carp", out var found));
+                Assert.Same(inner, found);
+            }
+            Assert.True(BilingualRenderScope.TryGetScopedSubstitution("Carp", out var restored));
+            Assert.Same(outer, restored);
+            BilingualRenderScope.Reset();
+        }
+        Assert.Equal(0, BilingualRenderScope.CurrentDepth);
+        using (BilingualRenderScope.Begin())
+        {
+            BilingualRenderScope.RegisterScopedSubstitution("Another", inner);
+            Assert.False(BilingualRenderScope.TryGetScopedSubstitution("Carp", out _));
+        }
+    }
+
+    [Fact]
     public void Planner_EnforcesFixedRoleBindingEvenWhenAsciiOverlaps()
     {
         BilingualRunPlanner.ClearCache();
@@ -626,9 +653,9 @@ public sealed class RunPlannerAndScopeTests
         var secSmall = new MockFontHandle("SecSmall", 28, 9f, "Gỗ", new FontOpticalMetrics(3f, 21f)); // VH = 18
         var secDialogue = new MockFontHandle("SecDlg", 44, 12f, "Gỗ", new FontOpticalMetrics(4f, 32f)); // VH = 28
 
-        Assert.Equal(0.78f, BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Small, smallPrim, secSmall, isDialogue: true, allowTtfOpticalMatch: true), precision: 2);
-        Assert.Equal(1.00f, BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.MatchPrimary, smallPrim, secSmall, isDialogue: true, allowTtfOpticalMatch: true), precision: 2);
-        Assert.Equal(0.784f, BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Large, smallPrim, secDialogue, isDialogue: true, allowTtfOpticalMatch: true), precision: 2); // 18 * 1.22 / 28 ≈ 0.784
+        Assert.Equal(0.78f, BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Small, smallPrim, secSmall, isDialogue: true), precision: 2);
+        Assert.Equal(1.00f, BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.MatchPrimary, smallPrim, secSmall, isDialogue: true), precision: 2);
+        Assert.Equal(0.784f, BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Large, smallPrim, secDialogue, isDialogue: true), precision: 2); // 18 * 1.22 / 28 ≈ 0.784
     }
 
     [Fact]
@@ -716,7 +743,7 @@ public sealed class RunPlannerAndScopeTests
         Assert.Equal(1.18f, largeScale, precision: 2);
 
         // Shrunk compact crafting ingredient must preserve IsInlineSubordinate = true!
-        StructuredTextComposition? shrunk = PipelineC_CraftingRecipePatch.BuildClampedCompactComposition(
+        StructuredTextComposition? shrunk = CraftingRecipePatch.BuildClampedCompactComposition(
             "Iridium Ore",
             "Quặng Iridium",
             maxWidth: 180f,

@@ -7,12 +7,12 @@ using Xunit;
 namespace BilingualItems.Tests.Patches;
 
 [Collection(BilingualStaticStateCollection.Name)]
-public sealed class Phase4_DirectItemSurfacesTests
+public sealed class ItemLabelTests
 {
     [Fact]
     public void PatchSignatureValidator_MatchesAllPhase4Stardew1615SignaturesAndFields()
     {
-        IReadOnlyList<PatchTargetDescriptor> descriptors = PatchSignatureValidator.BuildPhase4Descriptors();
+        IReadOnlyList<PatchTargetDescriptor> descriptors = ItemLabelPatches.BuildDescriptors();
         Assert.Equal(5, descriptors.Count);
 
         foreach (PatchTargetDescriptor desc in descriptors)
@@ -22,9 +22,9 @@ public sealed class Phase4_DirectItemSurfacesTests
             Assert.NotNull(method);
         }
 
-        Assert.True(Phase4_DirectItemSurfacesPatch.AreShippingFieldsBound);
-        Assert.True(Phase4_DirectItemSurfacesPatch.AreItemListFieldsBound);
-        Assert.True(Phase4_DirectItemSurfacesPatch.AreLevelUpFieldsBound);
+        Assert.True(ItemLabelPatches.AreShippingFieldsBound);
+        Assert.True(ItemLabelPatches.AreItemListFieldsBound);
+        Assert.True(ItemLabelPatches.AreLevelUpFieldsBound);
 
         var harmony = new Harmony("test.bilingual.phase4.bind");
         var warnings = new List<string>();
@@ -51,13 +51,13 @@ public sealed class Phase4_DirectItemSurfacesTests
             return new Vector2(maxW, lines.Length * 26f);
         }
 
-        StructuredTextComposition? compact = Phase4_DirectItemSurfacesPatch.BuildDirectRowComposition(
+        StructuredTextComposition? compact = ItemLabelPatches.BuildDirectRowComposition(
             "Parsnip", "Củ cải vàng", " x35", maxWidth: 420f, maxHeight: 58f, MeasureRow, hideDuplicates: true, secondaryFirst: false);
         Assert.NotNull(compact);
         Assert.Equal("Parsnip (Củ cải vàng) x35", compact!.FullText);
         Assert.DoesNotContain("...", compact.FullText);
 
-        StructuredTextComposition? swappedLong = Phase4_DirectItemSurfacesPatch.BuildDirectRowComposition(
+        StructuredTextComposition? swappedLong = ItemLabelPatches.BuildDirectRowComposition(
             "Cá Phỉ hồng con hun khói",
             "Smoked Son of Crimsonfish",
             " x1500",
@@ -73,7 +73,7 @@ public sealed class Phase4_DirectItemSurfacesTests
         Assert.Contains("x1500", swappedLong.FullText);
         Assert.Contains("Cá Phỉ hồng", swappedLong.FullText);
         Assert.True(MeasureRow(swappedLong).X <= 320f);
-        Assert.Null(Phase4_DirectItemSurfacesPatch.BuildDirectRowComposition(
+        Assert.Null(ItemLabelPatches.BuildDirectRowComposition(
             "Cá Phỉ hồng con hun khói", "Smoked Son of Crimsonfish", " x1500",
             maxWidth: 90f, maxHeight: 58f, MeasureRow, hideDuplicates: true, secondaryFirst: true));
     }
@@ -87,7 +87,7 @@ public sealed class Phase4_DirectItemSurfacesTests
             return new Vector2(lines.Max(l => l.Length * 11f), lines.Length * 24f);
         }
 
-        StructuredTextComposition? levelUp = Phase4_DirectItemSurfacesPatch.BuildInlineRecipeSentenceComposition(
+        StructuredTextComposition? levelUp = ItemLabelPatches.BuildInlineRecipeSentenceComposition(
             "Công thức chế tác mới: Bù nhìn Cao cấp",
             "Bù nhìn Cao cấp",
             "Deluxe Scarecrow",
@@ -101,7 +101,7 @@ public sealed class Phase4_DirectItemSurfacesTests
         Assert.Contains("Deluxe Scarecrow", levelUp.FullText);
         Assert.DoesNotContain("...", levelUp.FullText);
 
-        StructuredTextComposition? letterFooter = Phase4_DirectItemSurfacesPatch.BuildInlineRecipeSentenceComposition(
+        StructuredTextComposition? letterFooter = ItemLabelPatches.BuildInlineRecipeSentenceComposition(
             "Công thức nấu ăn mới:\n'Trứng Ốp-lết'",
             "Trứng Ốp-lết",
             "Omelet",
@@ -126,7 +126,7 @@ public sealed class Phase4_DirectItemSurfacesTests
             return new Vector2(lines.Max(l => l.Length * 12f * c.PrimaryScaleFactor), lines.Length * 26f);
         }
 
-        StructuredTextComposition? reward = Phase4_DirectItemSurfacesPatch.BuildSpecialOrderRewardComposition(
+        StructuredTextComposition? reward = ItemLabelPatches.BuildSpecialOrderRewardComposition(
             "Mảnh Ngũ sắc",
             "Prismatic Shard",
             maxWidth: 260f,

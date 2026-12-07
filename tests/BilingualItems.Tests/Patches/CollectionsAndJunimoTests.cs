@@ -7,7 +7,7 @@ using Xunit;
 namespace BilingualItems.Tests.Patches;
 
 [Collection(BilingualStaticStateCollection.Name)]
-public sealed class PipelineB_CollectionsJunimoTests
+public sealed class CollectionsAndJunimoTests
 {
     [Fact]
     public void ReflectionSignatures_MatchStardew1615CollectionsAndJunimoTargets()
@@ -47,7 +47,7 @@ public sealed class PipelineB_CollectionsJunimoTests
     public void TryBuildCollectionsComposition_AllowsTabs0To3_AndPreservesCrlfBody(int tab)
     {
         string original = "Parsnip\r\n\r\nA spring tuber.\r\n\r\nNumber Shipped: 5";
-        StructuredTextComposition? comp = PipelineB_CollectionsPatch.TryBuildCollectionsComposition(
+        StructuredTextComposition? comp = CollectionsPatch.TryBuildCollectionsComposition(
             tab, "24", original, "Củ cải trắng", secondaryFirst: false, hideDuplicates: true);
 
         Assert.NotNull(comp);
@@ -70,7 +70,7 @@ public sealed class PipelineB_CollectionsJunimoTests
     public void TryBuildCollectionsComposition_ExcludesTabsOutside0To3(int excludedTab)
     {
         string original = "Some Title\r\n\r\nSome Body";
-        StructuredTextComposition? comp = PipelineB_CollectionsPatch.TryBuildCollectionsComposition(
+        StructuredTextComposition? comp = CollectionsPatch.TryBuildCollectionsComposition(
             excludedTab, "24", original, "Củ cải trắng", secondaryFirst: false, hideDuplicates: true);
 
         Assert.Null(comp);
@@ -80,7 +80,7 @@ public sealed class PipelineB_CollectionsJunimoTests
     public void TryBuildCollectionsComposition_PreservesLfDelimiterAndSecondaryFirstRoles()
     {
         string original = "Parsnip\n\nA spring tuber.\n\nNumber Shipped: 5";
-        StructuredTextComposition? comp = PipelineB_CollectionsPatch.TryBuildCollectionsComposition(
+        StructuredTextComposition? comp = CollectionsPatch.TryBuildCollectionsComposition(
             0, "24", original, "Củ cải trắng", secondaryFirst: true, hideDuplicates: true);
 
         Assert.NotNull(comp);
@@ -98,23 +98,23 @@ public sealed class PipelineB_CollectionsJunimoTests
     public void TryBuildCollectionsComposition_EnforcesSpoilerLockAndDuplicateSuppression()
     {
         // LOCK-03: "???" descriptions or IDs must never leak secondary names
-        Assert.Null(PipelineB_CollectionsPatch.TryBuildCollectionsComposition(
+        Assert.Null(CollectionsPatch.TryBuildCollectionsComposition(
             0, "???", "Parsnip\r\n\r\nBody", "Củ cải trắng", false, true));
-        Assert.Null(PipelineB_CollectionsPatch.TryBuildCollectionsComposition(
+        Assert.Null(CollectionsPatch.TryBuildCollectionsComposition(
             0, "24", "???", "Củ cải trắng", false, true));
-        Assert.Null(PipelineB_CollectionsPatch.TryBuildCollectionsComposition(
+        Assert.Null(CollectionsPatch.TryBuildCollectionsComposition(
             0, "24", "???\n\nDiscovered count: 0", "Củ cải trắng", false, true));
-        Assert.Null(PipelineB_CollectionsPatch.TryBuildCollectionsComposition(
+        Assert.Null(CollectionsPatch.TryBuildCollectionsComposition(
             0, "24", string.Empty, "Củ cải trắng", false, true));
-        Assert.Null(PipelineB_CollectionsPatch.TryBuildCollectionsComposition(
+        Assert.Null(CollectionsPatch.TryBuildCollectionsComposition(
             0, "24", "SingleLineNoDelimiter", "Củ cải trắng", false, true));
 
         // Duplicate suppression (case-insensitive / diacritic / NFC normalized)
-        Assert.Null(PipelineB_CollectionsPatch.TryBuildCollectionsComposition(
+        Assert.Null(CollectionsPatch.TryBuildCollectionsComposition(
             0, "24", "Parsnip\r\n\r\nBody", "parsnip", false, hideDuplicates: true));
 
         // Allowed when hideDuplicates is false
-        StructuredTextComposition? dupAllowed = PipelineB_CollectionsPatch.TryBuildCollectionsComposition(
+        StructuredTextComposition? dupAllowed = CollectionsPatch.TryBuildCollectionsComposition(
             0, "24", "Parsnip\r\n\r\nBody", "parsnip", false, hideDuplicates: false);
         Assert.NotNull(dupAllowed);
         Assert.Equal("Parsnip\nparsnip\r\n\r\nBody", dupAllowed!.FullText);
@@ -124,7 +124,7 @@ public sealed class PipelineB_CollectionsJunimoTests
     public void TryBuildJunimoIngredientComposition_EnforcesSpoilerLocksAndCompactFormat()
     {
         // Normal readable bundle ingredient -> vertical 2-line without parens
-        StructuredTextComposition? comp = PipelineB_JunimoNotePatch.TryBuildJunimoIngredientComposition(
+        StructuredTextComposition? comp = JunimoNotePatch.TryBuildJunimoIngredientComposition(
             "Wild Horseradish",
             "Cải ngựa dại",
             isScrambledText: false,
@@ -139,7 +139,7 @@ public sealed class PipelineB_CollectionsJunimoTests
         Assert.Equal(FontRole.Secondary, comp.GetRoleAt(secStart));
 
         // SecondaryFirst swaps line order and keeps roles anchored
-        StructuredTextComposition? swapped = PipelineB_JunimoNotePatch.TryBuildJunimoIngredientComposition(
+        StructuredTextComposition? swapped = JunimoNotePatch.TryBuildJunimoIngredientComposition(
             "Wild Horseradish",
             "Cải ngựa dại",
             isScrambledText: false,
@@ -153,29 +153,29 @@ public sealed class PipelineB_CollectionsJunimoTests
         Assert.Equal(FontRole.Primary, swapped.GetRoleAt("Cải ngựa dại\n".Length));
 
         // LOCK-03: scrambledText blocks bilingual hover
-        Assert.Null(PipelineB_JunimoNotePatch.TryBuildJunimoIngredientComposition(
+        Assert.Null(JunimoNotePatch.TryBuildJunimoIngredientComposition(
             "Wild Horseradish", "Cải ngựa dại",
             isScrambledText: true, canReadJunimoText: true, isSingleBundleMenu: false, hideDuplicates: true));
 
         // LOCK-03: !canReadJunimoText blocks when !singleBundleMenu
-        Assert.Null(PipelineB_JunimoNotePatch.TryBuildJunimoIngredientComposition(
+        Assert.Null(JunimoNotePatch.TryBuildJunimoIngredientComposition(
             "Wild Horseradish", "Cải ngựa dại",
             isScrambledText: false, canReadJunimoText: false, isSingleBundleMenu: false, hideDuplicates: true));
 
         // singleBundleMenu bypasses !canReadJunimoText just like vanilla JunimoNoteMenu.draw
-        StructuredTextComposition? singleBundle = PipelineB_JunimoNotePatch.TryBuildJunimoIngredientComposition(
+        StructuredTextComposition? singleBundle = JunimoNotePatch.TryBuildJunimoIngredientComposition(
             "Wild Horseradish", "Cải ngựa dại",
             isScrambledText: false, canReadJunimoText: false, isSingleBundleMenu: true, hideDuplicates: true);
         Assert.NotNull(singleBundle);
         Assert.Equal("Wild Horseradish\nCải ngựa dại", singleBundle!.FullText);
 
         // "???" spoiler literal is preserved as null
-        Assert.Null(PipelineB_JunimoNotePatch.TryBuildJunimoIngredientComposition(
+        Assert.Null(JunimoNotePatch.TryBuildJunimoIngredientComposition(
             "???", "Cải ngựa dại",
             isScrambledText: false, canReadJunimoText: true, isSingleBundleMenu: false, hideDuplicates: true));
 
         // Duplicate suppression
-        Assert.Null(PipelineB_JunimoNotePatch.TryBuildJunimoIngredientComposition(
+        Assert.Null(JunimoNotePatch.TryBuildJunimoIngredientComposition(
             "Parsnip", "parsnip",
             isScrambledText: false, canReadJunimoText: true, isSingleBundleMenu: false, hideDuplicates: true));
     }

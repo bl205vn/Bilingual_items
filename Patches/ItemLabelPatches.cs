@@ -16,12 +16,12 @@ using Object = StardewValley.Object;
 namespace BilingualItems.Patches;
 
 /// <summary>
-/// Phase 4 Harmony patches for the 5 remaining direct item/recipe label surfaces:
+/// Direct item and recipe labels:
 /// <see cref="ShippingMenu"/>, <see cref="ItemListMenu"/>, <see cref="LevelUpMenu"/>,
 /// <see cref="LetterViewerMenu"/>, and <see cref="SpecialOrdersBoard"/> reward item titles.
 /// Shares the <c>ShowExtraItemSurfaces</c> config toggle without mutating game/save state (LOCK-02).
 /// </summary>
-public static class Phase4_DirectItemSurfacesPatch
+public static class ItemLabelPatches
 {
     private const int MaxMemoEntries = 256;
 
@@ -202,7 +202,7 @@ public static class Phase4_DirectItemSurfacesPatch
             MaxSubordinateScaleMultiplier = StructuredTextComposition.FixedRowLargeMultiplier
         };
 
-        StructuredTextComposition wrapped = PipelineC_CraftingRecipePatch.WrapTwoRoleCompositionToWidth(floorTwoLine, maxWidth, measureFn);
+        StructuredTextComposition wrapped = CompositionLayout.WrapTwoRoleCompositionToWidth(floorTwoLine, maxWidth, measureFn);
         Vector2 wrappedSize = measureFn(wrapped);
         return wrappedSize.X <= maxWidth && wrappedSize.Y <= maxHeight ? wrapped : null;
     }
@@ -277,7 +277,7 @@ public static class Phase4_DirectItemSurfacesPatch
             UseTightOpticalStack = true,
             IsInlineSubordinate = true
         };
-        return PipelineC_CraftingRecipePatch.WrapTwoRoleCompositionToWidth(scaledForWrap, maxWidth, measureFn);
+        return CompositionLayout.WrapTwoRoleCompositionToWidth(scaledForWrap, maxWidth, measureFn);
     }
 
     public static StructuredTextComposition? BuildSpecialOrderRewardComposition(
@@ -303,9 +303,7 @@ public static class Phase4_DirectItemSurfacesPatch
         if (measureFn(compact).X <= maxWidth)
             return compact;
 
-        StructuredTextComposition twoLine = secondaryFirst
-            ? StructuredTextComposition.CreateTwoLine(secondary, FontRole.Secondary, primary, FontRole.Primary)
-            : StructuredTextComposition.CreateTwoLine(primary, FontRole.Primary, secondary, FontRole.Secondary);
+        StructuredTextComposition twoLine = StructuredTextComposition.CreateTwoLine(primary, secondary, secondaryFirst);
 
         float[] scales = { 0.86f, 0.76f, 0.68f };
         for (int i = 0; i < scales.Length; i++)
@@ -335,7 +333,7 @@ public static class Phase4_DirectItemSurfacesPatch
             SwapRoleProminence = secondaryFirst,
             MaxSubordinateScaleMultiplier = 1.0f
         };
-        return PipelineC_CraftingRecipePatch.WrapTwoRoleCompositionToWidth(floor, maxWidth, measureFn);
+        return CompositionLayout.WrapTwoRoleCompositionToWidth(floor, maxWidth, measureFn);
     }
 
     private static StructuredTextComposition BuildDirectCompactWithSuffix(
@@ -495,10 +493,10 @@ public static class Phase4_DirectItemSurfacesPatch
     }
 
     private static Vector2 MeasureCompositionWithDialogueFont(StructuredTextComposition comp) =>
-        PipelineC_CraftingRecipePatch.MeasureCompositionSize(Game1.dialogueFont, comp, 12f);
+        CompositionLayout.MeasureCompositionSize(Game1.dialogueFont, comp, 12f);
 
     private static Vector2 MeasureCompositionWithSmallFont(StructuredTextComposition comp) =>
-        PipelineC_CraftingRecipePatch.MeasureCompositionSize(Game1.smallFont, comp, 10f);
+        CompositionLayout.MeasureCompositionSize(Game1.smallFont, comp, 10f);
 
     private static AccessTools.FieldRef<TOwner, TField>? TryCreateFieldRef<TOwner, TField>(string fieldName)
     {

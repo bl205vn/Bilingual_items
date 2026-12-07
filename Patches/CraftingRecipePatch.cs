@@ -10,11 +10,11 @@ using StardewValley;
 namespace BilingualItems.Patches;
 
 /// <summary>
-/// Phase 2 Pipeline C hook for <see cref="CraftingRecipe.drawRecipeDescription"/>.
+/// Hook for <see cref="CraftingRecipe.drawRecipeDescription"/>.
 /// Registers scoped width-clamped compact bilingual ingredient substitutions without
 /// mutating <see cref="CraftingRecipe"/> state or <see cref="Item.DisplayName"/> (LOCK-02).
 /// </summary>
-public static class PipelineC_CraftingRecipePatch
+public static class CraftingRecipePatch
 {
     private const int MaxMemoEntries = 512;
     private static readonly (float Primary, float Secondary)[] CompactShrinkLadder =
@@ -239,7 +239,7 @@ public static class PipelineC_CraftingRecipePatch
             SwapRoleProminence = secondaryFirst
         };
 
-        return WrapTwoRoleCompositionToWidth(floorTwoLine, maxWidth, measureFn);
+        return CompositionLayout.WrapTwoRoleCompositionToWidth(floorTwoLine, maxWidth, measureFn);
     }
 
     public static StructuredTextComposition? BuildClampedCompactIngredient(
@@ -299,9 +299,7 @@ public static class PipelineC_CraftingRecipePatch
                 return shrunkComp;
         }
 
-        StructuredTextComposition twoLineBase = secondaryFirst
-            ? StructuredTextComposition.CreateTwoLine(secondary, FontRole.Secondary, primary, FontRole.Primary)
-            : StructuredTextComposition.CreateTwoLine(primary, FontRole.Primary, secondary, FontRole.Secondary);
+        StructuredTextComposition twoLineBase = StructuredTextComposition.CreateTwoLine(primary, secondary, secondaryFirst);
 
         for (int sIdx = 0; sIdx < TwoLineCompactLadder.Length; sIdx++)
         {
@@ -330,33 +328,7 @@ public static class PipelineC_CraftingRecipePatch
             SwapRoleProminence = secondaryFirst
         };
 
-        return WrapTwoRoleCompositionToWidth(floorTwoLine, maxWidth, measureFn);
-    }
-
-    internal static StructuredTextComposition WrapTwoRoleCompositionToWidth(
-        StructuredTextComposition source,
-        float maxWidth,
-        Func<StructuredTextComposition, Vector2> measureFn)
-    {
-        return TextLayoutWrapHelper.WrapTwoRoleLines(
-            source,
-            maxWidth,
-            (slice, role, isSub) =>
-            {
-                var probe = new StructuredTextComposition(
-                    slice,
-                    new[] { new RoleSpan(0, slice.Length, role, isSub) })
-                {
-                    PrimaryScaleFactor = source.PrimaryScaleFactor,
-                    SecondaryScaleFactor = source.SecondaryScaleFactor,
-                    SwapRoleProminence = source.SwapRoleProminence,
-                    UseExplicitDialogueSecondary = source.UseExplicitDialogueSecondary,
-                    HonorSecondaryFontSizeOnSmallSurface = source.HonorSecondaryFontSizeOnSmallSurface,
-                    IsInlineSubordinate = source.IsInlineSubordinate,
-                    MaxSubordinateScaleMultiplier = source.MaxSubordinateScaleMultiplier
-                };
-                return measureFn(probe).X;
-            });
+        return CompositionLayout.WrapTwoRoleCompositionToWidth(floorTwoLine, maxWidth, measureFn);
     }
 
     public static string? ResolveIngredientSecondary(
@@ -391,140 +363,6 @@ public static class PipelineC_CraftingRecipePatch
             secondary = resolver.ResolveById(trimmed, SourceId.VanillaEnglish);
 
         return string.IsNullOrWhiteSpace(secondary) ? null : secondary;
-    }
-
-    internal static Vector2 MeasureCompositionSize(SpriteFont? font, StructuredTextComposition composition, float fallbackCharWidth) =>
-        MeasureCompositionCore(font, composition, fallbackCharWidth, useVisualHeight: false);
-
-    internal static Vector2 MeasureCompositionVisualSize(SpriteFont? font, StructuredTextComposition composition, float fallbackCharWidth) =>
-        MeasureCompositionCore(font, composition, fallbackCharWidth, useVisualHeight: true);
-
-    internal static (float Width, float VisualTop, float VisualBottom) MeasureCompositionInkBounds(
-        SpriteFont? font,
-        StructuredTextComposition composition,
-        float fallbackCharWidth,
-        SecondaryFontSizeMode? sizeOverride = null)
-    {
-        BilingualFontManager? manager = BilingualFontManager.Instance;
-        manager?.FlushPendingInvalidationIfSafe();
-
-        bool prevMeasure = BilingualFontRenderer.IsMeasuringActive;
-        BilingualFontRenderer.IsMeasuringActive = true;
-        try
-        {
-            if (manager != null && font != null)
-            {
-                BilingualFontRenderer.ResolveHandlesForComposition(
-                    manager,
-                    font,
-                    composition,
-                    out IBilingualFontHandle primaryHandle,
-                    out IBilingualFontHandle? secondaryHandle,
-                    out float secondaryScale,
-                    out IBilingualFontHandle? primarySubordinate,
-                    out float primarySubordinateScale,
-                    out IBilingualFontHandle? rubyPrimary,
-                    out IBilingualFontHandle? rubySecondary,
-                    out SecondaryFontSizeMode rubySizeMode,
-                    sizeOverride);
-                TextRunPlan? plan = BilingualRunPlanner.PlanComposition(
-                    composition,
-                    primaryHandle,
-                    secondaryHandle,
-                    secondaryScale,
-                    rubyPrimary,
-                    rubySecondary,
-                    rubySizeMode,
-                    primarySubordinate,
-                    primarySubordinateScale);
-                if (plan != null)
-                {
-                    float bottom = plan.ShiftedVisualBottom > 0f || plan.ShiftedVisualTop != 0f
-                        ? plan.ShiftedVisualBottom
-                        : (plan.VisualHeight > 0f ? plan.VisualHeight : plan.TotalSize.Y);
-                    return (plan.TotalSize.X, plan.ShiftedVisualTop, bottom);
-                }
-
-                Vector2 fallback = primaryHandle.MeasureString(composition.FullText);
-                return (fallback.X, primaryHandle.OpticalMetrics.CapTop, fallback.Y);
-            }
-
-            if (font != null)
-            {
-                Vector2 sz = font.MeasureString(composition.FullText);
-                return (sz.X, 0f, sz.Y);
-            }
-
-            string[] lines = composition.FullText.Split('\n');
-            float maxW = 0f;
-            foreach (string l in lines)
-            {
-                float w = l.Length * fallbackCharWidth;
-                if (w > maxW) maxW = w;
-            }
-            return (maxW, 0f, lines.Length * fallbackCharWidth * 2f);
-        }
-        finally
-        {
-            BilingualFontRenderer.IsMeasuringActive = prevMeasure;
-        }
-    }
-
-    private static Vector2 MeasureCompositionCore(
-        SpriteFont? font,
-        StructuredTextComposition composition,
-        float fallbackCharWidth,
-        bool useVisualHeight)
-    {
-        BilingualFontManager? manager = BilingualFontManager.Instance;
-        manager?.FlushPendingInvalidationIfSafe();
-
-        bool prevMeasure = BilingualFontRenderer.IsMeasuringActive;
-        BilingualFontRenderer.IsMeasuringActive = true;
-        try
-        {
-            if (manager != null && font != null)
-            {
-                BilingualFontRenderer.ResolveHandlesForComposition(
-                    manager,
-                    font,
-                    composition,
-                    out IBilingualFontHandle primaryHandle,
-                    out IBilingualFontHandle? secondaryHandle,
-                    out float secondaryScale,
-                    out IBilingualFontHandle? primarySubordinate,
-                    out float primarySubordinateScale,
-                    out IBilingualFontHandle? rubyPrimary,
-                    out IBilingualFontHandle? rubySecondary,
-                    out SecondaryFontSizeMode rubySizeMode);
-                TextRunPlan? plan = BilingualRunPlanner.PlanComposition(
-                    composition,
-                    primaryHandle,
-                    secondaryHandle,
-                    secondaryScale,
-                    rubyPrimary,
-                    rubySecondary,
-                    rubySizeMode,
-                    primarySubordinate,
-                    primarySubordinateScale);
-                if (plan != null)
-                {
-                    float h = useVisualHeight && plan.VisualHeight > 0f ? plan.VisualHeight : plan.TotalSize.Y;
-                    return new Vector2(plan.TotalSize.X, h);
-                }
-
-                return primaryHandle.MeasureString(composition.FullText);
-            }
-
-            if (font != null)
-                return font.MeasureString(composition.FullText);
-
-            return new Vector2(composition.FullText.Length * fallbackCharWidth, fallbackCharWidth * 2f);
-        }
-        finally
-        {
-            BilingualFontRenderer.IsMeasuringActive = prevMeasure;
-        }
     }
 
     public static float ComputeMaxIngredientWidth(int recipeTooltipWidth, bool showAdvancedCraftingInformation) =>
@@ -587,14 +425,14 @@ public static class PipelineC_CraftingRecipePatch
                                     primaryDisplay,
                                     secondary,
                                     maxIngredientWidth,
-                                    c => MeasureCompositionSize(Game1.smallFont, c, 10f),
+                                    c => CompositionLayout.MeasureCompositionSize(Game1.smallFont, c, 10f),
                                     cfg.HideDuplicateNames,
                                     cfg.SecondaryFirst)
                                 : BuildClampedCompactComposition(
                                     primaryDisplay,
                                     secondary,
                                     maxIngredientWidth,
-                                    c => MeasureCompositionSize(Game1.smallFont, c, 10f),
+                                    c => CompositionLayout.MeasureCompositionSize(Game1.smallFont, c, 10f),
                                     cfg.HideDuplicateNames,
                                     cfg.SecondaryFirst);
 

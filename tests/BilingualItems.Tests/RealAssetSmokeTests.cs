@@ -8,7 +8,7 @@ using Xunit;
 namespace BilingualItems.Tests;
 
 /// <summary>
-/// Phase 2 Wave 8 (T-012) offline smoke tests against real Stardew Valley 1.6.15 assemblies,
+/// Wave 8 (T-012) offline smoke tests against real Stardew Valley 1.6.15 assemblies,
 /// real Content Patcher packs (Kou.ViethoaSV, ELL.StardewValleyTHAI), real .fnt/.ttf fonts,
 /// and the full Phase 1 + Phase 2 Harmony signature catalog.
 /// </summary>
@@ -98,9 +98,9 @@ public sealed class RealAssetSmokeTests
             Assert.True(ttfSmallMode < ttfMatchMode);
 
             var mockDlg = new StubFontHandle(42, new FontOpticalMetrics(4f, 32f, 22f));
-            float dlgSmall = BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Small, mockDlg, ttf, isDialogue: true, allowTtfOpticalMatch: false);
-            float dlgMatch = BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.MatchPrimary, mockDlg, ttf, isDialogue: true, allowTtfOpticalMatch: false);
-            float dlgLarge = BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Large, mockDlg, ttf, isDialogue: true, allowTtfOpticalMatch: false);
+            float dlgSmall = BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Small, mockDlg, ttf, isDialogue: true);
+            float dlgMatch = BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.MatchPrimary, mockDlg, ttf, isDialogue: true);
+            float dlgLarge = BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Large, mockDlg, ttf, isDialogue: true);
             Assert.True(dlgSmall < dlgMatch && dlgMatch < dlgLarge);
         }
     }

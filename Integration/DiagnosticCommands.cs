@@ -76,12 +76,12 @@ public sealed class DiagnosticCommands
         }
 
         sb.AppendLine("Private Field Bindings:");
-        sb.AppendLine($"  - JunimoNoteMenu.singleBundleMenu: {FormatBinding(PipelineB_JunimoNotePatch.IsSingleBundleFieldBound)}");
-        sb.AppendLine($"  - MuseumMenu.holdingMuseumPiece: {FormatBinding(PipelineB_MuseumGeodeStoragePatch.IsHoldingMuseumPieceFieldBound)}");
-        sb.AppendLine($"  - QuestLog.questPage/_shownQuest/_objectiveText: {FormatBinding(Optional_QuestLogObjectivePatch.IsQuestPageBound && Optional_QuestLogObjectivePatch.IsShownQuestBound && Optional_QuestLogObjectivePatch.IsObjectiveTextBound)}");
-        sb.AppendLine($"  - ShopMenu._isStorageShop / MovieConcession.Data: {FormatBinding(Phase3_AdditionalItemSurfacesPatch.IsShopStorageBound && Phase3_AdditionalItemSurfacesPatch.IsConcessionDataBound)}");
-        sb.AppendLine($"  - MasteryTrackerMenu.which/rewards: {FormatBinding(Phase3_AdditionalItemSurfacesPatch.AreMasteryFieldsBound)}");
-        sb.AppendLine($"  - PondQueryMenu._pond/_fishItem/_statusText: {FormatBinding(Phase3_AdditionalItemSurfacesPatch.ArePondFieldsBound)}");
+        sb.AppendLine($"  - JunimoNoteMenu.singleBundleMenu: {FormatBinding(JunimoNotePatch.IsSingleBundleFieldBound)}");
+        sb.AppendLine($"  - MuseumMenu.holdingMuseumPiece: {FormatBinding(MuseumGeodeStoragePatch.IsHoldingMuseumPieceFieldBound)}");
+        sb.AppendLine($"  - QuestLog.questPage/_shownQuest/_objectiveText: {FormatBinding(QuestLogObjectivePatch.IsQuestPageBound && QuestLogObjectivePatch.IsShownQuestBound && QuestLogObjectivePatch.IsObjectiveTextBound)}");
+        sb.AppendLine($"  - ShopMenu._isStorageShop / MovieConcession.Data: {FormatBinding(ItemHoverPatches.IsShopStorageBound && ItemHoverPatches.IsConcessionDataBound)}");
+        sb.AppendLine($"  - MasteryTrackerMenu.which/rewards: {FormatBinding(ItemHoverPatches.AreMasteryFieldsBound)}");
+        sb.AppendLine($"  - PondQueryMenu._pond/_fishItem/_statusText: {FormatBinding(ItemHoverPatches.ArePondFieldsBound)}");
 
         return sb.ToString();
     }
@@ -163,7 +163,7 @@ public sealed class DiagnosticCommands
                 {
                     Quest? q = Quest.getQuestFromId(id);
                     if (q == null) continue;
-                    var preview = Optional_QuestLogObjectivePatch.PreviewQuestBilingualObjectives(
+                    var preview = QuestLogObjectivePatch.PreviewQuestBilingualObjectives(
                         q, _resolver!, _catalog, cfg, liveLocale);
                     if (preview.ItemIds.Count > 0 || preview.Objectives.Count > 0)
                     {
@@ -193,7 +193,7 @@ public sealed class DiagnosticCommands
                 {
                     SpecialOrder? order = SpecialOrder.GetSpecialOrder(key, 0);
                     if (order == null) continue;
-                    var preview = Optional_QuestLogObjectivePatch.PreviewQuestBilingualObjectives(
+                    var preview = QuestLogObjectivePatch.PreviewQuestBilingualObjectives(
                         order, _resolver!, _catalog, cfg, liveLocale);
                     if (preview.ItemIds.Count > 0 || preview.Objectives.Count > 0)
                     {
@@ -213,7 +213,7 @@ public sealed class DiagnosticCommands
 
     private void AppendQuestPreviewLine(StringBuilder sb, string label, IQuest quest, ModConfig cfg, string liveLocale)
     {
-        var preview = Optional_QuestLogObjectivePatch.PreviewQuestBilingualObjectives(
+        var preview = QuestLogObjectivePatch.PreviewQuestBilingualObjectives(
             quest, _resolver!, _catalog, cfg, liveLocale);
         AppendFormattedPreview(sb, label, preview);
     }
@@ -221,7 +221,7 @@ public sealed class DiagnosticCommands
     private static void AppendFormattedPreview(
         StringBuilder sb,
         string label,
-        Optional_QuestLogObjectivePatch.QuestAuditPreview preview)
+        QuestLogObjectivePatch.QuestAuditPreview preview)
     {
         string ids = preview.ItemIds.Count > 0 ? string.Join(", ", preview.ItemIds) : "<none>";
         sb.AppendLine($"  - [{label}] {preview.Summary} | items=[{ids}]");

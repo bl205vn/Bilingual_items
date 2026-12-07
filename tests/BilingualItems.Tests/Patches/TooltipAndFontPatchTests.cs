@@ -8,12 +8,12 @@ using Xunit;
 namespace BilingualItems.Tests.Patches;
 
 [Collection(BilingualStaticStateCollection.Name)]
-public sealed class PipelineATests
+public sealed class TooltipAndFontPatchTests
 {
     [Fact]
     public void BuildTooltipComposition_PreservesCountAndRecipeSuffixesAndRoles()
     {
-        StructuredTextComposition? comp = PipelineA_TooltipPatch.BuildTooltipComposition(
+        StructuredTextComposition? comp = TooltipPatch.BuildTooltipComposition(
             "Chest (Recipe)", "Rương", secondaryFirst: false, hideDuplicates: true);
 
         Assert.NotNull(comp);
@@ -22,7 +22,7 @@ public sealed class PipelineATests
         Assert.Equal(FontRole.Primary, comp.GetRoleAt(0));
         Assert.Equal(FontRole.Secondary, comp.GetRoleAt("Chest (Recipe)\n".Length));
 
-        StructuredTextComposition? countComp = PipelineA_TooltipPatch.BuildTooltipComposition(
+        StructuredTextComposition? countComp = TooltipPatch.BuildTooltipComposition(
             "Parsnip x5", "Củ cải trắng", secondaryFirst: true, hideDuplicates: true);
         Assert.NotNull(countComp);
         Assert.Equal("Củ cải trắng x5\nParsnip", countComp!.FullText);
@@ -32,7 +32,7 @@ public sealed class PipelineATests
         Assert.Equal((FontRole.Primary, true), countComp.GetSpanAt("Củ cải trắng x5\n".Length));
 
         // Localized recipe suffix stays FontRole.Primary even when SecondaryFirst=true so accented glyphs never fail on an English font.
-        var swappedRecipe = PipelineA_TooltipPatch.BuildTooltipComposition("Rương x2 (Công thức)", "Chest", secondaryFirst: true, hideDuplicates: true, overridePrimaryName: null, localizedRecipeSuffix: " (Công thức)");
+        var swappedRecipe = TooltipPatch.BuildTooltipComposition("Rương x2 (Công thức)", "Chest", secondaryFirst: true, hideDuplicates: true, overridePrimaryName: null, localizedRecipeSuffix: " (Công thức)");
         Assert.NotNull(swappedRecipe);
         Assert.Equal("Chest x2 (Công thức)\nRương", swappedRecipe!.FullText);
         Assert.Equal((FontRole.Secondary, false), swappedRecipe.GetSpanAt(0));
@@ -40,15 +40,15 @@ public sealed class PipelineATests
         Assert.Equal((FontRole.Primary, true), swappedRecipe.GetSpanAt("Chest x2 (Công thức)\n".Length));
 
         // Duplicate suppression strips "(Recipe)" and " xN" before comparing base name
-        Assert.Null(PipelineA_TooltipPatch.BuildTooltipComposition("Coffee Bean x3", "coffee bean", false, hideDuplicates: true));
+        Assert.Null(TooltipPatch.BuildTooltipComposition("Coffee Bean x3", "coffee bean", false, hideDuplicates: true));
 
         // Primary override renders resolved English primary and deduplicates against IT (not Vietnamese hoverTitle)
-        Assert.Null(PipelineA_TooltipPatch.BuildTooltipComposition("Củ cải trắng", "Parsnip", false, hideDuplicates: true, overridePrimaryName: "Parsnip"));
-        var localizedRecipe = PipelineA_TooltipPatch.BuildTooltipComposition("Rương (Công thức)", "Chest", false, true, "Rương gỗ", " (Công thức)");
+        Assert.Null(TooltipPatch.BuildTooltipComposition("Củ cải trắng", "Parsnip", false, hideDuplicates: true, overridePrimaryName: "Parsnip"));
+        var localizedRecipe = TooltipPatch.BuildTooltipComposition("Rương (Công thức)", "Chest", false, true, "Rương gỗ", " (Công thức)");
         Assert.Equal("Rương gỗ (Công thức)\nChest", localizedRecipe!.FullText);
 
         // Width budget soft-wraps long bilingual titles onto multiple lines without "..." (D1)
-        StructuredTextComposition? wrappedTitle = PipelineA_TooltipPatch.BuildTooltipComposition(
+        StructuredTextComposition? wrappedTitle = TooltipPatch.BuildTooltipComposition(
             "Quần đùi tím may mắn viền vàng cực kỳ lấp lánh",
             "Trimmed Lucky Purple Shorts Of Legend",
             secondaryFirst: false,
@@ -71,7 +71,7 @@ public sealed class PipelineATests
     [Fact]
     public void BuildBarterComposition_WrapsWhenNoTrailingSuffixAndPreservesJapaneseSuffixInline()
     {
-        StructuredTextComposition? vi = PipelineA_TooltipPatch.BuildBarterComposition(
+        StructuredTextComposition? vi = TooltipPatch.BuildBarterComposition(
             "Yêu cầu 1\nCà-rốt Hang", "Cà-rốt Hang", "Cave Carrot");
         Assert.NotNull(vi);
         Assert.Equal("Yêu cầu 1\nCà-rốt Hang\nCave Carrot", vi!.FullText);
@@ -82,7 +82,7 @@ public sealed class PipelineATests
         Assert.Equal(22f, vi.ExtraBottomPadding);
 
         // SecondaryFirst=true puts Cave Carrot as prominent on line 1 after prose prefix and keeps Cà-rốt Hang subordinate on line 2.
-        StructuredTextComposition? viSwapped = PipelineA_TooltipPatch.BuildBarterComposition(
+        StructuredTextComposition? viSwapped = TooltipPatch.BuildBarterComposition(
             "Yêu cầu 1\nCà-rốt Hang", "Cà-rốt Hang", "Cave Carrot", secondaryFirst: true);
         Assert.NotNull(viSwapped);
         Assert.Equal("Yêu cầu 1\nCave Carrot\nCà-rốt Hang", viSwapped!.FullText);
@@ -97,7 +97,7 @@ public sealed class PipelineATests
         Assert.Equal(1f, viSwapped.PrimaryScaleFactor);
 
         // NFD decomposed inputs normalize cleanly to NFC before computing role spans
-        StructuredTextComposition? nfd = PipelineA_TooltipPatch.BuildBarterComposition(
+        StructuredTextComposition? nfd = TooltipPatch.BuildBarterComposition(
             "1 a\u0301", "a\u0301", "b\u0301");
         Assert.NotNull(nfd);
         Assert.Equal("1 \u00E1\n\u1E03".Replace("\u1E03", "b\u0301".Normalize(System.Text.NormalizationForm.FormC)), nfd!.FullText);
@@ -105,7 +105,7 @@ public sealed class PipelineATests
         Assert.Equal(FontRole.Primary, nfd.GetRoleAt(nfdSecStart - 2));
         Assert.Equal(FontRole.Secondary, nfd.GetRoleAt(nfdSecStart));
 
-        StructuredTextComposition? ja = PipelineA_TooltipPatch.BuildBarterComposition(
+        StructuredTextComposition? ja = TooltipPatch.BuildBarterComposition(
             "1つの\n洞窟ニンジンが必要", "洞窟ニンジン", "Cave Carrot");
         Assert.NotNull(ja);
         Assert.Equal("1つの\n洞窟ニンジン (Cave Carrot)が必要", ja!.FullText);
@@ -113,7 +113,7 @@ public sealed class PipelineATests
         Assert.Null(ja.InterLinePadOverride);
         Assert.Equal(0f, ja.ExtraBottomPadding);
 
-        StructuredTextComposition? jaSwapped = PipelineA_TooltipPatch.BuildBarterComposition(
+        StructuredTextComposition? jaSwapped = TooltipPatch.BuildBarterComposition(
             "1つの\n洞窟ニンジンが必要", "洞窟ニンジン", "Cave Carrot", secondaryFirst: true);
         Assert.NotNull(jaSwapped);
         Assert.Equal("1つの\nCave Carrot (洞窟ニンジン)が必要", jaSwapped!.FullText);
@@ -126,22 +126,22 @@ public sealed class PipelineATests
     public void ComputeClampedTooltipOverrideY_PreventsBarterOverflowWithoutTouchingNormalTooltips()
     {
         // Fits within screen -> -1 (no override)
-        Assert.Equal(-1, PipelineA_TooltipPatch.ComputeClampedTooltipOverrideY(
+        Assert.Equal(-1, TooltipPatch.ComputeClampedTooltipOverrideY(
             startY: 200, mainHeight: 300, barterExtraHeight: 110, safeTop: 0, safeBottom: 720));
 
         // Magic Rock Candy scenario: main box fits to 720, but barter extra height (115px) spills past bottom edge
-        Assert.Equal(720 - 520 - 115, PipelineA_TooltipPatch.ComputeClampedTooltipOverrideY(
+        Assert.Equal(720 - 520 - 115, TooltipPatch.ComputeClampedTooltipOverrideY(
             startY: 360, mainHeight: 520, barterExtraHeight: 115, safeTop: 0, safeBottom: 720));
 
         // Ultra-tall screen-exceeding tooltip clamps safely to safeTop + 4 without going off the top
-        Assert.Equal(24, PipelineA_TooltipPatch.ComputeClampedTooltipOverrideY(
+        Assert.Equal(24, TooltipPatch.ComputeClampedTooltipOverrideY(
             startY: 300, mainHeight: 650, barterExtraHeight: 140, safeTop: 20, safeBottom: 720));
     }
 
     [Fact]
     public void PatchSignatureValidator_MatchesAllPhase1Stardew1615Signatures()
     {
-        IReadOnlyList<PatchTargetDescriptor> descriptors = PatchSignatureValidator.BuildPhase1Descriptors();
+        IReadOnlyList<PatchTargetDescriptor> descriptors = PatchSignatureValidator.BuildFontAndTooltipDescriptors();
         Assert.Equal(11, descriptors.Count);
 
         foreach (PatchTargetDescriptor desc in descriptors)
@@ -174,8 +174,8 @@ public sealed class PipelineATests
         var descriptors = new List<PatchTargetDescriptor>
         {
             new("BrokenTarget", typeof(IClickableMenu), "NonExistentDrawMethod", new[] { typeof(int) },
-                typeof(PipelineA_TooltipPatch.DrawToolTipPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true),
-            PatchSignatureValidator.BuildPhase1Descriptors()[0] // valid SpriteFont.MeasureString(string)
+                typeof(TooltipPatch.DrawToolTipPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true),
+            PatchSignatureValidator.BuildFontAndTooltipDescriptors()[0] // valid SpriteFont.MeasureString(string)
         };
 
         var warnings = new List<string>();

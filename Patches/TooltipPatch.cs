@@ -15,10 +15,10 @@ using StardewValley.Tools;
 namespace BilingualItems.Patches;
 
 /// <summary>
-/// Phase 1 Pipeline A hooks for <c>IClickableMenu.drawToolTip</c> and <c>IClickableMenu.drawHoverText</c>.
+/// Hooks for <c>IClickableMenu.drawToolTip</c> and <c>IClickableMenu.drawHoverText</c>.
 /// Preserves <c>ModNameTooltip</c> coexistence strictly (zero IL Transpiler on drawHoverText, LOCK-06).
 /// </summary>
-public static class PipelineA_TooltipPatch
+public static class TooltipPatch
 {
     private static readonly Regex CountSuffixRegex = new(@"(\s+x\d+)$", RegexOptions.Compiled);
     private const int MaxBarterMemoEntries = 256;
@@ -153,9 +153,9 @@ public static class PipelineA_TooltipPatch
         if (maxTitleWidth > 0f)
         {
             Func<StructuredTextComposition, Vector2> measureFn =
-                measureTitle ?? (static c => PipelineC_CraftingRecipePatch.MeasureCompositionSize(Game1.dialogueFont, c, 12f));
+                measureTitle ?? (static c => CompositionLayout.MeasureCompositionSize(Game1.dialogueFont, c, 12f));
             if (measureFn(comp).X > maxTitleWidth)
-                comp = PipelineC_CraftingRecipePatch.WrapTwoRoleCompositionToWidth(comp, maxTitleWidth, measureFn);
+                comp = CompositionLayout.WrapTwoRoleCompositionToWidth(comp, maxTitleWidth, measureFn);
         }
 
         return comp;
@@ -532,7 +532,7 @@ public static class PipelineA_TooltipPatch
                 extraItemToShowIndex = NormalizeBarterItemIdForVanillaSizing(extraItemToShowIndex);
 
             if (string.IsNullOrEmpty(boldTitleText) &&
-                PipelineB_MuseumGeodeStoragePatch.TryConsumeDescriptionOnlyTitle(text, out StructuredTextComposition? descTitleComp) &&
+                MuseumGeodeStoragePatch.TryConsumeDescriptionOnlyTitle(text, out StructuredTextComposition? descTitleComp) &&
                 descTitleComp != null)
             {
                 boldTitleText = descTitleComp.FullText;
@@ -812,7 +812,7 @@ public static class PipelineA_TooltipPatch
                 extraItemToShowIndex = NormalizeBarterItemIdForVanillaSizing(extraItemToShowIndex);
 
             if (string.IsNullOrEmpty(boldTitleText) && text != null && text.Length > 0 &&
-                PipelineB_MuseumGeodeStoragePatch.TryConsumeDescriptionOnlyTitle(text.ToString(), out StructuredTextComposition? descTitleComp) &&
+                MuseumGeodeStoragePatch.TryConsumeDescriptionOnlyTitle(text.ToString(), out StructuredTextComposition? descTitleComp) &&
                 descTitleComp != null)
             {
                 boldTitleText = descTitleComp.FullText;

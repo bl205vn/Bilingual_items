@@ -10,29 +10,27 @@ public static class BilingualRenderScope
 {
     private const int MaxPooledDictionariesPerThread = 8;
 
-    private static readonly ThreadLocal<int> Depth = new(() => 0);
     private static readonly ThreadLocal<Stack<Dictionary<string, StructuredTextComposition>?>> ScopedSubStack =
         new(() => new Stack<Dictionary<string, StructuredTextComposition>?>());
     private static readonly ThreadLocal<Stack<Dictionary<string, StructuredTextComposition>>> DictPool =
         new(() => new Stack<Dictionary<string, StructuredTextComposition>>());
 
-    public static int CurrentDepth => Depth.Value;
-    public static bool IsActive => Depth.Value > 0;
+    public static int CurrentDepth => ScopedSubStack.Value!.Count;
+    public static bool IsActive => CurrentDepth > 0;
 
     public static ScopeCookie Begin()
     {
-        Depth.Value++;
         ScopedSubStack.Value!.Push(null);
         return new ScopeCookie();
     }
 
     public static void RegisterScopedSubstitution(string? vanillaText, StructuredTextComposition? composition)
     {
-        if (Depth.Value <= 0 || string.IsNullOrEmpty(vanillaText) || composition == null)
+        if (!IsActive || string.IsNullOrEmpty(vanillaText) || composition == null)
             return;
 
         Stack<Dictionary<string, StructuredTextComposition>?> stack = ScopedSubStack.Value!;
-        Dictionary<string, StructuredTextComposition>? dict = stack.Count > 0 ? stack.Pop() : null;
+        Dictionary<string, StructuredTextComposition>? dict = stack.Pop();
         if (dict == null)
         {
             Stack<Dictionary<string, StructuredTextComposition>> pool = DictPool.Value!;
@@ -50,7 +48,7 @@ public static class BilingualRenderScope
     public static bool TryGetScopedSubstitution(string text, out StructuredTextComposition? composition)
     {
         composition = null;
-        if (Depth.Value <= 0 || string.IsNullOrEmpty(text))
+        if (!IsActive || string.IsNullOrEmpty(text))
             return false;
 
         string? nfc = null;
@@ -71,39 +69,19 @@ public static class BilingualRenderScope
 
     public static void Exit()
     {
-        if (Depth.Value > 0)
-        {
-            Depth.Value--;
-            Stack<Dictionary<string, StructuredTextComposition>?> stack = ScopedSubStack.Value!;
-            if (stack.Count > 0)
-            {
-                Dictionary<string, StructuredTextComposition>? dict = stack.Pop();
-                if (dict != null)
-                {
-                    dict.Clear();
-                    Stack<Dictionary<string, StructuredTextComposition>> pool = DictPool.Value!;
-                    if (pool.Count < MaxPooledDictionariesPerThread)
-                        pool.Push(dict);
-                }
-            }
-        }
+        if (!ScopedSubStack.Value!.TryPop(out var substitutions) || substitutions == null)
+            return;
+
+        substitutions.Clear();
+        var pool = DictPool.Value!;
+        if (pool.Count < MaxPooledDictionariesPerThread)
+            pool.Push(substitutions);
     }
 
     public static void Reset()
     {
-        Depth.Value = 0;
-        Stack<Dictionary<string, StructuredTextComposition>?> stack = ScopedSubStack.Value!;
-        Stack<Dictionary<string, StructuredTextComposition>> pool = DictPool.Value!;
-        while (stack.Count > 0)
-        {
-            Dictionary<string, StructuredTextComposition>? dict = stack.Pop();
-            if (dict != null)
-            {
-                dict.Clear();
-                if (pool.Count < MaxPooledDictionariesPerThread)
-                    pool.Push(dict);
-            }
-        }
+        while (IsActive)
+            Exit();
     }
 
     public sealed class ScopeCookie : IDisposable

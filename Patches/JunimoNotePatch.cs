@@ -9,11 +9,11 @@ using StardewValley.Menus;
 namespace BilingualItems.Patches;
 
 /// <summary>
-/// Phase 2 Pipeline B hook for <see cref="JunimoNoteMenu.performHoverAction(int, int)"/>.
+/// Hook for <see cref="JunimoNoteMenu.performHoverAction(int, int)"/>.
 /// Appends compact bilingual secondary names to bundle ingredient hover text while preserving
 /// <c>scrambledText</c> and <c>!canReadJunimoText</c> "???" spoiler locks (LOCK-03).
 /// </summary>
-public static class PipelineB_JunimoNotePatch
+public static class JunimoNotePatch
 {
     private static readonly AccessTools.FieldRef<JunimoNoteMenu, bool>? SingleBundleMenuRef =
         TryCreateSingleBundleMenuRef();
@@ -68,9 +68,7 @@ public static class PipelineB_JunimoNotePatch
         if (hideDuplicates && ItemNameResolver.AreEquivalentNames(trimmedPrimary, trimmedSecondary))
             return null;
 
-        return secondaryFirst
-            ? StructuredTextComposition.CreateTwoLine(trimmedSecondary, FontRole.Secondary, trimmedPrimary, FontRole.Primary)
-            : StructuredTextComposition.CreateTwoLine(trimmedPrimary, FontRole.Primary, trimmedSecondary, FontRole.Secondary);
+        return StructuredTextComposition.CreateTwoLine(trimmedPrimary, trimmedSecondary, secondaryFirst);
     }
 
     private static bool IsSingleBundleMenu(JunimoNoteMenu menu) =>

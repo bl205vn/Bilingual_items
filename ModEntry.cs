@@ -60,10 +60,10 @@ public sealed class ModEntry : Mod, IDisposable
         Func<string> getLiveLocale = () => LocalizedContentManager.CurrentLanguageString ?? "en";
         Action<string> warnOnce = msg => Monitor.Log(msg, LogLevel.Warn);
 
-        PipelineA_TooltipPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, warnOnce);
-        PipelineB_CollectionsPatch.Configure(_itemResolver, _catalog, () => _config, () => _config.ShowCollectionsAndBundles, warnOnce);
-        PipelineB_JunimoNotePatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowCollectionsAndBundles, warnOnce);
-        PipelineB_MuseumGeodeStoragePatch.Configure(
+        TooltipPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, warnOnce);
+        CollectionsPatch.Configure(_itemResolver, _catalog, () => _config, () => _config.ShowCollectionsAndBundles, warnOnce);
+        JunimoNotePatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowCollectionsAndBundles, warnOnce);
+        MuseumGeodeStoragePatch.Configure(
             _itemResolver,
             _catalog,
             () => _config,
@@ -71,14 +71,14 @@ public sealed class ModEntry : Mod, IDisposable
             () => _config.ShowMuseumAndContainers,
             () => _config.ShowMuseumPlaque,
             warnOnce);
-        PipelineC_CraftingRecipePatch.Configure(_itemResolver, _catalog, () => _config, () => _config.ShowCraftingIngredients, warnOnce);
-        PipelineC_CarpenterMenuPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowCarpenterIngredients, warnOnce);
-        PipelineC_HudMessagePatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowHudMessage, warnOnce);
-        Optional_PowersTabPatch.Configure(_powerResolver, _catalog, () => _config, () => _config.ShowPowersTab, warnOnce);
-        Optional_QuestLogObjectivePatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowQuestObjective, warnOnce);
-        Phase3_AdditionalItemSurfacesPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
-        Phase4_DirectItemSurfacesPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
-        Compat_CjbAndBetterCrafting.Configure(_itemResolver, _catalog, () => _config);
+        CraftingRecipePatch.Configure(_itemResolver, _catalog, () => _config, () => _config.ShowCraftingIngredients, warnOnce);
+        CarpenterMenuPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowCarpenterIngredients, warnOnce);
+        HudMessagePatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowHudMessage, warnOnce);
+        PowersTabPatch.Configure(_powerResolver, _catalog, () => _config, () => _config.ShowPowersTab, warnOnce);
+        QuestLogObjectivePatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowQuestObjective, warnOnce);
+        ItemHoverPatches.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
+        ItemLabelPatches.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
+        CjbAndBetterCrafting.Configure(_itemResolver, _catalog, () => _config);
 
         _diagnostics = new DiagnosticCommands(
             _catalog,
@@ -119,8 +119,8 @@ public sealed class ModEntry : Mod, IDisposable
     {
         RefreshInstalledModsAndPacks();
 
-        Compat_CjbAndBetterCrafting.TryApply(_harmony, Helper.ModRegistry, Monitor);
-        Compat_CjbAndBetterCrafting.TryCheckBetterCrafting(Helper.ModRegistry, Monitor);
+        CjbAndBetterCrafting.TryApply(_harmony, Helper.ModRegistry, Monitor);
+        CjbAndBetterCrafting.TryCheckBetterCrafting(Helper.ModRegistry, Monitor);
 
         var gmcm = Helper.ModRegistry.GetApi<IGenericModConfigMenuApi>("spacechase0.GenericModConfigMenu");
         if (gmcm != null && _catalog != null)
@@ -177,16 +177,7 @@ public sealed class ModEntry : Mod, IDisposable
 
     private void OnLocaleChanged(object? sender, LocaleChangedEventArgs e)
     {
-        BilingualRenderScope.Reset();
-        BilingualStringTracker.Clear();
-        BilingualRunPlanner.ClearCache();
-        PipelineA_TooltipPatch.InvalidateCaches();
-        Optional_QuestLogObjectivePatch.InvalidateCaches();
-        PipelineC_CarpenterMenuPatch.InvalidateCaches();
-        PipelineC_CraftingRecipePatch.InvalidateCaches();
-        PipelineC_HudMessagePatch.InvalidateCaches();
-        Phase3_AdditionalItemSurfacesPatch.InvalidateCaches();
-        Phase4_DirectItemSurfacesPatch.InvalidateCaches();
+        ClearRenderAndPatchCaches();
         _itemResolver?.InvalidateCache();
         _fontManager?.Invalidate();
     }
@@ -200,13 +191,7 @@ public sealed class ModEntry : Mod, IDisposable
         {
             _catalog?.Invalidate();
             _itemResolver?.InvalidateCache();
-            PipelineA_TooltipPatch.InvalidateCaches();
-            Optional_QuestLogObjectivePatch.InvalidateCaches();
-            PipelineC_CarpenterMenuPatch.InvalidateCaches();
-            PipelineC_CraftingRecipePatch.InvalidateCaches();
-            PipelineC_HudMessagePatch.InvalidateCaches();
-            Phase3_AdditionalItemSurfacesPatch.InvalidateCaches();
-            Phase4_DirectItemSurfacesPatch.InvalidateCaches();
+            ClearPatchCaches();
             _fontManager?.Invalidate();
         }
     }
@@ -297,13 +282,18 @@ public sealed class ModEntry : Mod, IDisposable
         BilingualRenderScope.Reset();
         BilingualStringTracker.Clear();
         BilingualRunPlanner.ClearCache();
-        PipelineA_TooltipPatch.InvalidateCaches();
-        Optional_QuestLogObjectivePatch.InvalidateCaches();
-        PipelineC_CarpenterMenuPatch.InvalidateCaches();
-        PipelineC_CraftingRecipePatch.InvalidateCaches();
-        PipelineC_HudMessagePatch.InvalidateCaches();
-        Phase3_AdditionalItemSurfacesPatch.InvalidateCaches();
-        Phase4_DirectItemSurfacesPatch.InvalidateCaches();
+        ClearPatchCaches();
+    }
+
+    private static void ClearPatchCaches()
+    {
+        TooltipPatch.InvalidateCaches();
+        QuestLogObjectivePatch.InvalidateCaches();
+        CarpenterMenuPatch.InvalidateCaches();
+        CraftingRecipePatch.InvalidateCaches();
+        HudMessagePatch.InvalidateCaches();
+        ItemHoverPatches.InvalidateCaches();
+        ItemLabelPatches.InvalidateCaches();
     }
 
     private sealed class DiagnosticConfigOverrideScope : IDisposable
@@ -318,13 +308,7 @@ public sealed class ModEntry : Mod, IDisposable
     private void SaveAndApplyConfig()
     {
         Helper.WriteConfig(_config);
-        PipelineA_TooltipPatch.InvalidateCaches();
-        Optional_QuestLogObjectivePatch.InvalidateCaches();
-        PipelineC_CarpenterMenuPatch.InvalidateCaches();
-        PipelineC_CraftingRecipePatch.InvalidateCaches();
-        PipelineC_HudMessagePatch.InvalidateCaches();
-        Phase3_AdditionalItemSurfacesPatch.InvalidateCaches();
-        Phase4_DirectItemSurfacesPatch.InvalidateCaches();
+        ClearPatchCaches();
         _itemResolver?.InvalidateCache();
         _fontManager?.Reconfigure(
             SourceId.Parse(_config.SecondaryLanguage),

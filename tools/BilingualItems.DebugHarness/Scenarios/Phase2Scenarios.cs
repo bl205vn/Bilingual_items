@@ -372,7 +372,7 @@ public static class Phase2Scenarios
     {
         public string Id => "15_powers_tab";
         public string Phase => "P2";
-        public string Description => "GameMenu PowersTab hover (Optional_PowersTabPatch)";
+        public string Description => "GameMenu PowersTab hover (PowersTabPatch)";
 
         public void Open(ScenarioContext ctx)
         {

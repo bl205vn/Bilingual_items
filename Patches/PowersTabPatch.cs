@@ -7,10 +7,10 @@ using StardewValley.Menus;
 namespace BilingualItems.Patches;
 
 /// <summary>
-/// Phase 2 optional Harmony patch on <see cref="PowersTab.performHoverAction(int, int)"/>
+/// Harmony patch on <see cref="PowersTab.performHoverAction(int, int)"/>
 /// to display bilingual titles for unlocked special powers while preserving "???" spoilers (LOCK-03).
 /// </summary>
-public static class Optional_PowersTabPatch
+public static class PowersTabPatch
 {
     private static PowerNameResolver? _powerResolver;
     private static ISourceCatalog? _catalog;
@@ -56,9 +56,7 @@ public static class Optional_PowersTabPatch
         if (hideDuplicates && ItemNameResolver.AreEquivalentNames(primary, secondary))
             return null;
 
-        return secondaryFirst
-            ? StructuredTextComposition.CreateTwoLine(secondary, FontRole.Secondary, primary, FontRole.Primary)
-            : StructuredTextComposition.CreateTwoLine(primary, FontRole.Primary, secondary, FontRole.Secondary);
+        return StructuredTextComposition.CreateTwoLine(primary, secondary, secondaryFirst);
     }
 
     internal static class PerformHoverActionPatch
