@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using BilingualItems.Core.Sources;
 using BilingualItems.Integration;
 using BilingualItems.Patches;
@@ -76,6 +78,8 @@ public sealed class IntegrationAndConfigTests
         Assert.Contains("bool:gmcm.secondary-first.name", fakeGmcm.RegisteredFields);
         Assert.Contains("text:gmcm.secondary-size.name", fakeGmcm.RegisteredFields);
         Assert.Contains("bool:gmcm.diacritic-search.name", fakeGmcm.RegisteredFields);
+        Assert.Equal(2, fakeGmcm.TextAllowedValues.Count);
+        Assert.DoesNotContain("section:gmcm.section.advanced", fakeGmcm.RegisteredFields);
 
         Assert.DoesNotContain("vanilla:th", fakeGmcm.TextAllowedValues["gmcm.secondary-language.name"]!, StringComparer.OrdinalIgnoreCase);
         Assert.Equal(
@@ -87,6 +91,26 @@ public sealed class IntegrationAndConfigTests
         Assert.Equal("default", config.SecondaryLanguage);
         Assert.Equal(SecondaryFontSizeMode.MatchPrimary, config.SecondaryFontSize);
         Assert.Equal(1, saveCount);
+    }
+
+    [Fact]
+    public void LegacyConfig_IgnoresCustomFontPathAndPreservesLanguageAndSizeOnSave()
+    {
+        const string legacy = @"{
+            ""SecondaryLanguage"": ""pack:Kou.ViethoaSV"",
+            ""SecondaryFontSize"": ""Large"",
+            ""CustomSecondaryFontPath"": ""missing/legacy.ttf"",
+            ""SecondaryFirst"": true
+        }";
+        string json = ModConfig.MigrateLegacyConfigJson(legacy, out _);
+        var options = new JsonSerializerOptions { Converters = { new JsonStringEnumConverter() } };
+        var config = JsonSerializer.Deserialize<ModConfig>(json, options);
+
+        Assert.NotNull(config);
+        Assert.Equal("pack:Kou.ViethoaSV", config.SecondaryLanguage);
+        Assert.Equal(SecondaryFontSizeMode.Large, config.SecondaryFontSize);
+        Assert.True(config.SecondaryFirst);
+        Assert.DoesNotContain("CustomSecondaryFontPath", JsonSerializer.Serialize(config, options));
     }
 
     [Fact]

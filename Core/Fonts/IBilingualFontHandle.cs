@@ -17,8 +17,7 @@ public readonly record struct FontOpticalMetrics(float CapTop, float InkBottom, 
 }
 
 /// <summary>
-/// Unified abstraction over Stardew Valley's 3 secondary font backends:
-/// XNB <see cref="SpriteFont"/>, disk BMFont XML/text + PNG pages, and TrueType (.ttf/.otf).
+/// Measures and draws XNB <see cref="SpriteFont"/> assets and BMFont glyphs from PNG pages.
 /// </summary>
 public interface IBilingualFontHandle : IDisposable
 {

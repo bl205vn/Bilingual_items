@@ -22,7 +22,7 @@ public sealed record TextRunPlan(
 
 /// <summary>
 /// Plans NFC-normalized, Fixed-Role text runs over abstracted <see cref="IBilingualFontHandle"/> instances
-/// across .xnb, .fnt, and .ttf backends, with metrics-driven optical inter-line spacing,
+/// across .xnb and .fnt backends, with metrics-driven optical inter-line spacing,
 /// bottom breathing padding, and inline midpoint alignment.
 /// </summary>
 public static class BilingualRunPlanner

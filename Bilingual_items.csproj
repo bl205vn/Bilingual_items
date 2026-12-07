@@ -21,7 +21,6 @@
 
   <ItemGroup>
     <PackageReference Include="Pathoschild.Stardew.ModBuildConfig" Version="4.4.0" PrivateAssets="all" />
-    <PackageReference Include="FontStashSharp.PlatformAgnostic" Version="1.6.2" />
   </ItemGroup>
 
   <ItemGroup>

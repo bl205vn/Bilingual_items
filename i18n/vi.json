@@ -31,10 +31,6 @@
   "gmcm.show-extra-surfaces.name": "Các giao diện khác",
   "gmcm.show-extra-surfaces.tooltip": "Hiện tên song ngữ khi bán đồ ở tiệm, câu cá, Hang Tinh thông, Ao cá, Tổng kết cuối ngày, Đồ rơi trong mỏ, Công thức Lên cấp/Thư và Thưởng Nhiệm vụ đặc biệt.",
 
-  "gmcm.section.advanced": "Nâng cao",
-  "gmcm.custom-font.name": "Đường dẫn font phụ tùy chỉnh",
-  "gmcm.custom-font.tooltip": "Đường dẫn tùy chọn tới tệp .ttf, .otf hoặc .fnt cho ngôn ngữ phụ.",
-
   "gmcm.size.small": "Nhỏ",
   "gmcm.size.match-primary": "Bằng tên thứ nhất",
   "gmcm.size.large": "Lớn",

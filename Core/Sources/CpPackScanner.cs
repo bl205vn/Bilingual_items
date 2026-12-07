@@ -733,7 +733,6 @@ public sealed class CpPackScanner
     {
         ".xnb" => FontBackendKind.Xnb,
         ".fnt" => FontBackendKind.BmFont,
-        ".ttf" or ".otf" => FontBackendKind.TrueType,
         _ => FontBackendKind.None
     };
 

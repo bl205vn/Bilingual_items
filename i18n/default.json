@@ -31,10 +31,6 @@
   "gmcm.show-extra-surfaces.name": "Other Item Screens",
   "gmcm.show-extra-surfaces.tooltip": "Show bilingual names when selling in shops, catching fish, viewing Mastery Cave, Fish Ponds, end-of-day Shipping, Mine Loss List, Level-Up/Letter recipes, and Special Orders rewards.",
 
-  "gmcm.section.advanced": "Advanced",
-  "gmcm.custom-font.name": "Custom Secondary Font Path",
-  "gmcm.custom-font.tooltip": "Optional .ttf, .otf, or .fnt font file path for the secondary language.",
-
   "gmcm.size.small": "Small",
   "gmcm.size.match-primary": "Match First Name",
   "gmcm.size.large": "Large",

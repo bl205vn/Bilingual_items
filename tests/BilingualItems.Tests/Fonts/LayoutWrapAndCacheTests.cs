@@ -176,7 +176,7 @@ public sealed class LayoutWrapAndCacheTests
         Assert.Equal(3, TextLayoutWrapHelper.SnapLengthToGraphemeBoundary(honey, 1)); // น+\u0E49+\u0E33
         Assert.Equal(3, TextLayoutWrapHelper.SnapLengthToGraphemeBoundary(honey, 2));
 
-        // Measure width by grapheme clusters (combining marks have zero advance, like real Thai BMFont/TTF)
+        // Measure width by grapheme clusters (combining marks have zero advance, like real Thai BMFont)
         static float MeasureThaiWidth(string s) =>
             new System.Globalization.StringInfo(s).LengthInTextElements * 12f;
 

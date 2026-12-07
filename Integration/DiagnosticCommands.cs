@@ -49,7 +49,7 @@ public sealed class DiagnosticCommands
         sb.AppendLine($"Live Locale: {liveLocale}");
         sb.AppendLine($"Primary Source (auto): {primary}");
         sb.AppendLine($"Secondary Language: {secondary} (config='{cfg.SecondaryLanguage}', fallbackToEn={cfg.FallbackToVanillaEnglish})");
-        sb.AppendLine($"Font Size Mode: {cfg.SecondaryFontSize}, CustomFont: '{cfg.CustomSecondaryFontPath}'");
+        sb.AppendLine($"Font Size Mode: {cfg.SecondaryFontSize}");
 
         if (_catalog.TryResolveFont(secondary, FontRoleKind.SmallFont, out FontDescriptor? smallDesc) && smallDesc != null)
             sb.AppendLine($"Resolved Small Font: [{smallDesc.Backend}] {smallDesc.AssetOrFilePath}");

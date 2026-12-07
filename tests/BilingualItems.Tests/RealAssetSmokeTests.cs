@@ -9,7 +9,7 @@ namespace BilingualItems.Tests;
 
 /// <summary>
 /// Wave 8 (T-012) offline smoke tests against real Stardew Valley 1.6.15 assemblies,
-/// real Content Patcher packs (Kou.ViethoaSV, ELL.StardewValleyTHAI), real .fnt/.ttf fonts,
+/// real Content Patcher packs (Kou.ViethoaSV, ELL.StardewValleyTHAI), real .fnt fonts,
 /// and the full Phase 1 + Phase 2 Harmony signature catalog.
 /// </summary>
 public sealed class RealAssetSmokeTests
@@ -63,7 +63,7 @@ public sealed class RealAssetSmokeTests
     }
 
     [Fact]
-    public void RealThaiBmFontAndSystemTrueType_MeasureWithoutCrash()
+    public void RealThaiBmFont_MeasureWithoutCrash()
     {
         if (File.Exists(ThaiFntPath))
         {
@@ -75,48 +75,5 @@ public sealed class RealAssetSmokeTests
             Assert.True(size.Y > 0f);
             Assert.True(handle.OpticalMetrics.VisualHeight > 0f);
         }
-
-        string? ttfPath = new[]
-        {
-            @"C:\Windows\Fonts\segoeui.ttf",
-            @"C:\Windows\Fonts\arial.ttf",
-            @"C:\Windows\Fonts\tahoma.ttf"
-        }.FirstOrDefault(File.Exists);
-
-        if (ttfPath != null)
-        {
-            using var ttf = new TrueTypeFontHandle(ttfPath, 24f, getGraphicsDevice: () => null);
-            Assert.True(ttf.LineSpacing > 0);
-            Assert.True(ttf.OpticalMetrics.VisualHeight > 0f);
-            Assert.True(ttf.OpticalMetrics.EffectiveBodyHeight > 8f);
-            Assert.True(ttf.MeasureString("Parsnip").X > 0f);
-
-            // TrueType fonts must participate in optical scaling across SmallFont and DialogueFont modes.
-            var mockSmall = new StubFontHandle(28, new FontOpticalMetrics(2f, 20f, 13f));
-            float ttfSmallMode = BilingualFontRenderer.ResolveSmallSurfaceOpticalScale(SecondaryFontSizeMode.Small, mockSmall, ttf);
-            float ttfMatchMode = BilingualFontRenderer.ResolveSmallSurfaceOpticalScale(SecondaryFontSizeMode.MatchPrimary, mockSmall, ttf);
-            Assert.True(ttfSmallMode < ttfMatchMode);
-
-            var mockDlg = new StubFontHandle(42, new FontOpticalMetrics(4f, 32f, 22f));
-            float dlgSmall = BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Small, mockDlg, ttf, isDialogue: true);
-            float dlgMatch = BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.MatchPrimary, mockDlg, ttf, isDialogue: true);
-            float dlgLarge = BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Large, mockDlg, ttf, isDialogue: true);
-            Assert.True(dlgSmall < dlgMatch && dlgMatch < dlgLarge);
-        }
-    }
-
-    private sealed class StubFontHandle : IBilingualFontHandle
-    {
-        public int LineSpacing { get; }
-        public FontOpticalMetrics OpticalMetrics { get; }
-        public StubFontHandle(int lineSpacing, FontOpticalMetrics metrics)
-        {
-            LineSpacing = lineSpacing;
-            OpticalMetrics = metrics;
-        }
-        public bool SupportsChar(char ch) => true;
-        public Vector2 MeasureString(string text) => new(text.Length * 10f, LineSpacing);
-        public void DrawString(Microsoft.Xna.Framework.Graphics.SpriteBatch sb, string t, Vector2 p, Color c, float r, Vector2 o, Vector2 s, Microsoft.Xna.Framework.Graphics.SpriteEffects e, float l) { }
-        public void Dispose() { }
     }
 }

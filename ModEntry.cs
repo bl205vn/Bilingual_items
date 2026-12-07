@@ -54,7 +54,6 @@ public sealed class ModEntry : Mod, IDisposable
             () => Game1.content?.ServiceProvider,
             SourceId.Parse(_config.SecondaryLanguage),
             _config.SecondaryFontSize,
-            ResolveCustomFontPath(_config.CustomSecondaryFontPath),
             msg => Monitor.Log(msg, LogLevel.Warn));
 
         Func<string> getLiveLocale = () => LocalizedContentManager.CurrentLanguageString ?? "en";
@@ -253,8 +252,7 @@ public sealed class ModEntry : Mod, IDisposable
         {
             _fontManager?.Reconfigure(
                 SourceId.Parse(_config.SecondaryLanguage),
-                _config.SecondaryFontSize,
-                ResolveCustomFontPath(_config.CustomSecondaryFontPath));
+                _config.SecondaryFontSize);
         }
 
         _itemResolver?.InvalidateCache();
@@ -269,8 +267,7 @@ public sealed class ModEntry : Mod, IDisposable
             {
                 _fontManager?.Reconfigure(
                     SourceId.Parse(_config.SecondaryLanguage),
-                    _config.SecondaryFontSize,
-                    ResolveCustomFontPath(_config.CustomSecondaryFontPath));
+                    _config.SecondaryFontSize);
             }
             _itemResolver?.InvalidateCache();
             ClearRenderAndPatchCaches();
@@ -312,8 +309,7 @@ public sealed class ModEntry : Mod, IDisposable
         _itemResolver?.InvalidateCache();
         _fontManager?.Reconfigure(
             SourceId.Parse(_config.SecondaryLanguage),
-            _config.SecondaryFontSize,
-            ResolveCustomFontPath(_config.CustomSecondaryFontPath));
+            _config.SecondaryFontSize);
     }
 
     private void MigrateLegacyConfigFile(IModHelper helper)
@@ -333,15 +329,6 @@ public sealed class ModEntry : Mod, IDisposable
         {
             Monitor.Log($"Failed migrating legacy config.json values: {ex.Message}", LogLevel.Warn);
         }
-    }
-
-    private string ResolveCustomFontPath(string? configuredPath)
-    {
-        if (string.IsNullOrWhiteSpace(configuredPath))
-            return string.Empty;
-        return PathContainmentGuard.TryResolveExplicitOrWithinRoot(Helper.DirectoryPath, configuredPath, out string resolved)
-            ? resolved
-            : string.Empty;
     }
 
     public new void Dispose()

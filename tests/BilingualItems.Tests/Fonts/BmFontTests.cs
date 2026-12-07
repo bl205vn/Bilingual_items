@@ -4,7 +4,7 @@ using Xunit;
 
 namespace BilingualItems.Tests.Fonts;
 
-public sealed class BmFontAndTrueTypeTests
+public sealed class BmFontTests
 {
     [Fact]
     public void BmFontParser_ParsesRealThaiXmlWithExtensionlessPngPages()
@@ -64,31 +64,7 @@ page id=0 file=""../../escape.png""");
     }
 
     [Fact]
-    public void TrueTypeFontHandle_LoadsAndMeasuresRealSystemTtfHeadlessly()
-    {
-        string? ttfPath = new[]
-        {
-            @"C:\Windows\Fonts\segoeui.ttf",
-            @"C:\Windows\Fonts\arial.ttf",
-            @"C:\Windows\Fonts\tahoma.ttf"
-        }.FirstOrDefault(File.Exists);
-
-        if (ttfPath == null)
-            return;
-
-        using var handle = new TrueTypeFontHandle(ttfPath, 22f, getGraphicsDevice: () => null);
-        Assert.True(handle.LineSpacing > 0);
-        Assert.True(handle.SupportsChar('A'));
-        Assert.True(handle.SupportsChar('ệ'));
-
-        Vector2 enSize = handle.MeasureString("Parsnip");
-        Vector2 viSize = handle.MeasureString("Củ cải trắng");
-        Assert.True(enSize.X > 0f && enSize.Y > 0f);
-        Assert.True(viSize.X > enSize.X);
-    }
-
-    [Fact]
-    public void ThaiBmFontAndTahomaTtf_ComputeOpticalMetricsAndMeasureCombiningVowelsAndTones()
+    public void ThaiBmFont_ComputeOpticalMetricsAndMeasureCombiningVowelsAndTones()
     {
         // 1. Synthetic Thai-only BMFont (no Latin glyphs) with base consonants, above/below vowels, and tone marks
         string tempDir = Path.Combine(Path.GetTempPath(), "bi_thai_bmf_" + Guid.NewGuid().ToString("N"));
@@ -158,20 +134,6 @@ page id=0 file=""../../escape.png""");
             Vector2 realMeasure = realHandle.MeasureString("กุ้งมังกร น้ำผึ้งป่า พาร์สนิป");
             Assert.True(realMeasure.X > 100f);
             Assert.Equal(realData.LineHeight, realMeasure.Y);
-        }
-
-        // 3. System tahoma.ttf (Thai + Latin + Vietnamese) if present
-        string tahomaPath = @"C:\Windows\Fonts\tahoma.ttf";
-        if (File.Exists(tahomaPath))
-        {
-            using var tahoma = new TrueTypeFontHandle(tahomaPath, 24f, getGraphicsDevice: () => null);
-            Assert.True(tahoma.SupportsChar('ก'));
-            Assert.True(tahoma.SupportsChar('\u0E38'));
-            Assert.True(tahoma.SupportsChar('\u0E49'));
-            Assert.True(tahoma.SupportsChar('\u0E4C'));
-            Assert.True(tahoma.OpticalMetrics.EffectiveBodyHeight > 8f);
-            Vector2 thaiTtfSize = tahoma.MeasureString("กุ้งมังกร");
-            Assert.True(thaiTtfSize.X > 0f && thaiTtfSize.Y > 0f);
         }
     }
 }

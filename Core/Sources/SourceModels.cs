@@ -7,8 +7,7 @@ public enum FontBackendKind
 {
     None = 0,
     Xnb = 1,
-    BmFont = 2,
-    TrueType = 3
+    BmFont = 2
 }
 
 /// <summary>

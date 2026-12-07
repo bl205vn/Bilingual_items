@@ -7,7 +7,7 @@ using StardewValley;
 namespace BilingualItems.Core.Fonts;
 
 /// <summary>
-/// Manages secondary font loading across .xnb, .fnt (BMFont), and .ttf/.otf (FontStashSharp)
+/// Loads XNB and BMFont assets declared by the selected language source
 /// behind <see cref="IBilingualFontHandle"/>, with automatic cleanup on invalidation or disposal.
 /// </summary>
 public sealed class BilingualFontManager : IDisposable
@@ -25,7 +25,6 @@ public sealed class BilingualFontManager : IDisposable
 
     private SourceId _secondarySourceId;
     private SecondaryFontSizeMode _fontSizeMode;
-    private string _customFontPath = string.Empty;
 
     private readonly object _syncLock = new();
     private readonly int _gameThreadId = Environment.CurrentManagedThreadId;
@@ -50,24 +49,21 @@ public sealed class BilingualFontManager : IDisposable
         Func<IServiceProvider?> getServices,
         SourceId secondarySourceId,
         SecondaryFontSizeMode fontSizeMode = SecondaryFontSizeMode.MatchPrimary,
-        string? customFontPath = null,
         Action<string>? onWarn = null)
     {
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         _getServices = getServices ?? (() => null);
         _secondarySourceId = secondarySourceId;
         _fontSizeMode = fontSizeMode;
-        _customFontPath = customFontPath ?? string.Empty;
         _onWarn = onWarn;
         _catalog.OnChanged += Invalidate;
         Instance = this;
     }
 
-    public void Reconfigure(SourceId secondarySourceId, SecondaryFontSizeMode fontSizeMode, string? customFontPath)
+    public void Reconfigure(SourceId secondarySourceId, SecondaryFontSizeMode fontSizeMode)
     {
         _secondarySourceId = secondarySourceId;
         _fontSizeMode = fontSizeMode;
-        _customFontPath = customFontPath ?? string.Empty;
         Invalidate();
     }
 
@@ -133,20 +129,20 @@ public sealed class BilingualFontManager : IDisposable
 
         lock (_syncLock)
         {
-            SpriteFont? effectiveRef = referencePrimary ?? (isDialogue ? Game1.dialogueFont : Game1.smallFont);
-            if (effectiveRef == null)
+            // Don't cache a failed first load before the game has initialized its fonts.
+            if (referencePrimary == null && (isDialogue ? Game1.dialogueFont : Game1.smallFont) == null)
                 return null;
 
-            if (targetRole == FontRoleKind.DialogueFont)
+            if (isDialogue)
             {
                 if (_attemptedDialogue) return _secondaryDialogueHandle;
-                _secondaryDialogueHandle = LoadHandle(FontRoleKind.DialogueFont, effectiveRef);
+                _secondaryDialogueHandle = LoadSecondaryFont(FontRoleKind.DialogueFont);
                 _attemptedDialogue = true;
                 return _secondaryDialogueHandle;
             }
 
             if (_attemptedSmall) return _secondarySmallHandle;
-            _secondarySmallHandle = LoadHandle(FontRoleKind.SmallFont, effectiveRef);
+            _secondarySmallHandle = LoadSecondaryFont(FontRoleKind.SmallFont);
             _attemptedSmall = true;
             return _secondarySmallHandle;
         }
@@ -216,21 +212,8 @@ public sealed class BilingualFontManager : IDisposable
             Instance = null;
     }
 
-    private IBilingualFontHandle? LoadHandle(FontRoleKind role, SpriteFont referencePrimary)
+    private IBilingualFontHandle? LoadSecondaryFont(FontRoleKind role)
     {
-        float targetPixelSize = role == FontRoleKind.DialogueFont
-            ? (_fontSizeMode == SecondaryFontSizeMode.Large
-                ? Math.Max(30f, referencePrimary.LineSpacing * 1.20f)
-                : Math.Max(24f, referencePrimary.LineSpacing * 0.96f))
-            : Math.Max(18f, (Game1.smallFont?.LineSpacing ?? 24) * 0.92f);
-
-        if (!string.IsNullOrWhiteSpace(_customFontPath) && File.Exists(_customFontPath))
-        {
-            IBilingualFontHandle? custom = TryLoadFromDiskPath(_customFontPath, Path.GetDirectoryName(_customFontPath), targetPixelSize);
-            if (custom != null)
-                return custom;
-        }
-
         if (!_catalog.TryResolveFont(_secondarySourceId, role, out FontDescriptor? desc) || desc == null)
         {
             WarnOnce($"missing:{_secondarySourceId}:{role}", $"Secondary font descriptor missing for {_secondarySourceId} ({role}); falling back to primary font.");
@@ -243,9 +226,6 @@ public sealed class BilingualFontManager : IDisposable
             {
                 case FontBackendKind.BmFont:
                     return BmFontDiskHandle.LoadFromFile(desc.AssetOrFilePath, desc.ContentRoot, desc.Scale, desc.LineSpacingOverride);
-
-                case FontBackendKind.TrueType:
-                    return new TrueTypeFontHandle(desc.AssetOrFilePath, targetPixelSize);
 
                 case FontBackendKind.Xnb:
                     IServiceProvider? sp = _getServices();
@@ -267,23 +247,6 @@ public sealed class BilingualFontManager : IDisposable
             WarnOnce($"loaderr:{_secondarySourceId}:{role}", $"Failed loading secondary font '{desc.AssetOrFilePath}': {ex.Message}");
         }
 
-        return null;
-    }
-
-    private IBilingualFontHandle? TryLoadFromDiskPath(string path, string? root, float pixelSize)
-    {
-        try
-        {
-            string ext = Path.GetExtension(path);
-            if (ext.Equals(".fnt", StringComparison.OrdinalIgnoreCase))
-                return BmFontDiskHandle.LoadFromFile(path, root);
-            if (ext.Equals(".ttf", StringComparison.OrdinalIgnoreCase) || ext.Equals(".otf", StringComparison.OrdinalIgnoreCase))
-                return new TrueTypeFontHandle(path, pixelSize);
-        }
-        catch (Exception ex)
-        {
-            WarnOnce($"customfont:{path}", $"Failed loading custom font '{path}': {ex.Message}");
-        }
         return null;
     }
 

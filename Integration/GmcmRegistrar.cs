@@ -189,15 +189,6 @@ public sealed class GmcmRegistrar
             v => _getConfig().ShowExtraItemSurfaces = v,
             () => _t("gmcm.show-extra-surfaces.name"),
             () => _t("gmcm.show-extra-surfaces.tooltip"));
-
-        gmcm.AddSectionTitle(_manifest, () => _t("gmcm.section.advanced"));
-
-        gmcm.AddTextOption(
-            _manifest,
-            () => _getConfig().CustomSecondaryFontPath,
-            v => _getConfig().CustomSecondaryFontPath = v?.Trim() ?? string.Empty,
-            () => _t("gmcm.custom-font.name"),
-            () => _t("gmcm.custom-font.tooltip"));
     }
 
     private static bool IsUnsupportedVanilla(SourceId id) =>

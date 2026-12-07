@@ -826,7 +826,7 @@ public sealed class RunPlannerAndScopeTests
         Assert.True(boundedPlan!.ShiftedVisualBottom - boundedPlan.ShiftedVisualTop <= 68f,
             $"Expected stacked Thai/English row height <= 68px, got {boundedPlan.ShiftedVisualBottom - boundedPlan.ShiftedVisualTop:F2}");
 
-        // 5. Tight optical stacking on Thai BMFont (both Thai-only without Latin and real Thai.fnt / tahoma.ttf)
+        // 5. Tight optical stacking on Thai BMFont (both Thai-only without Latin and real Thai.fnt)
         // must never collide line 1 below-vowels (\u0E38 at y=44) with line 2 above-tone marks (\u0E49 at y=2..4).
         string tempDir = Path.Combine(Path.GetTempPath(), "bi_thai_tight_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempDir);
@@ -878,22 +878,6 @@ public sealed class RunPlannerAndScopeTests
                 float realLine2Top = realTightPlan.Runs[1].Offset.Y + 2f;
                 Assert.True(realLine2Top >= realLine1Bottom,
                     $"Real Thai.fnt tight stack overlap: line1 bottom {realLine1Bottom:F1} > line2 top {realLine2Top:F1}");
-            }
-
-            string tahomaPath = @"C:\Windows\Fonts\tahoma.ttf";
-            if (File.Exists(tahomaPath))
-            {
-                using var tahoma = new TrueTypeFontHandle(tahomaPath, 24f, getGraphicsDevice: () => null);
-                float ttfSmall = BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Small, viDlg, tahoma, isDialogue: true);
-                float ttfMatch = BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.MatchPrimary, viDlg, tahoma, isDialogue: true);
-                float ttfLarge = BilingualFontRenderer.ResolveSecondaryScale(SecondaryFontSizeMode.Large, viDlg, tahoma, isDialogue: true);
-                Assert.True(ttfSmall < ttfMatch && ttfMatch < ttfLarge);
-
-                var viThTtf = StructuredTextComposition.CreateTwoLine("Tôm hùm", FontRole.Primary, "กุ้งมังกร", FontRole.Secondary);
-                TextRunPlan? ttfPlan = BilingualRunPlanner.PlanComposition(viThTtf, viDlg, tahoma, ttfMatch);
-                Assert.NotNull(ttfPlan);
-                Assert.Same(tahoma, ttfPlan!.Runs[1].Handle);
-                Assert.DoesNotContain(ttfPlan.Runs, r => r.Text.Contains('?'));
             }
         }
         finally

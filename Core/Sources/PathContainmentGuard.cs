@@ -49,36 +49,6 @@ public static class PathContainmentGuard
         }
     }
 
-    public static bool TryResolveExplicitOrWithinRoot(string? rootDirectory, string filePath, out string fullPath)
-    {
-        fullPath = string.Empty;
-        if (string.IsNullOrWhiteSpace(filePath))
-            return false;
-
-        if (!string.IsNullOrWhiteSpace(rootDirectory) && !Path.IsPathRooted(filePath))
-            return TryResolveWithinRoot(rootDirectory, filePath, out fullPath);
-
-        if (Path.IsPathRooted(filePath))
-        {
-            foreach (string seg in filePath.Split(new[] { '/', '\\' }, StringSplitOptions.RemoveEmptyEntries))
-            {
-                if (seg == "..")
-                    return false;
-            }
-            try
-            {
-                fullPath = Path.GetFullPath(filePath);
-                return true;
-            }
-            catch
-            {
-                return false;
-            }
-        }
-
-        return false;
-    }
-
     private static string ResolveRealRoot(string normalizedRoot)
     {
         if (!Directory.Exists(normalizedRoot))

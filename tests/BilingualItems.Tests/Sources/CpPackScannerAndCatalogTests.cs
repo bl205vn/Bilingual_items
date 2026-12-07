@@ -91,11 +91,44 @@ public sealed class CpPackScannerAndCatalogTests
         Assert.Equal("Wild Horseradish (Custom EN)", apiVal);
     }
 
+    [Theory]
+    [InlineData("xnb", FontBackendKind.Xnb)]
+    [InlineData("FNT", FontBackendKind.BmFont)]
+    [InlineData("ttf", null)]
+    [InlineData("OTF", null)]
+    public void PackFont_LoadAndAdditionalLanguageOnlyAcceptBitmapAssets(string extension, FontBackendKind? expected)
+    {
+        string root = Path.Combine(Path.GetTempPath(), "bi_fonts_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "manifest.json"), @"{ ""UniqueID"": ""Test.Fonts"", ""Name"": ""Fonts"" }");
+            File.WriteAllText(Path.Combine(root, "fixture." + extension), "");
+            File.WriteAllText(Path.Combine(root, "content.json"), @"{
+                ""Format"": ""2.0.0"",
+                ""Changes"": [
+                    { ""Action"": ""Load"", ""Target"": ""Fonts/SmallFont"", ""FromFile"": ""fixture.EXT"" },
+                    { ""Action"": ""EditData"", ""Target"": ""Data/AdditionalLanguages"",
+                      ""Entries"": { ""Test.Fonts"": { ""LanguageCode"": ""vi"", ""FontFile"": ""fixture.EXT"" } } },
+                    { ""Action"": ""EditData"", ""Target"": ""Strings/Objects"", ""Entries"": { ""24_Name"": ""Test"" } }
+                ]
+            }".Replace("fixture.EXT", "fixture." + extension));
+
+            var pack = Assert.Single(new CpPackScanner().ScanModFolders(new[] { root }));
+            Assert.Equal(expected, pack.Descriptor.SmallFont?.Backend);
+            Assert.Equal(expected, pack.Descriptor.DialogueFont?.Backend);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public void CpPackScanner_ScansRealInstalledViethoaAndThaiPacksIfPresent()
     {
         string viethoaDir = @"E:\SteamLibrary\steamapps\common\Stardew Valley phiên bản - 1.6.15\Mods\Stardew Valley Viethoa";
-        string thaiDir = @"E:\SteamLibrary\steamapps\common\Stardew Valley\Mods\Stardew Valley - THAI";
+        string thaiDir = @"E:\SteamLibrary\steamapps\common\Stardew Valley phiên bản - 1.6.15\Mods\Stardew Valley - THAI";
         var dirs = new List<string>();
         if (Directory.Exists(viethoaDir)) dirs.Add(viethoaDir);
         if (Directory.Exists(thaiDir)) dirs.Add(thaiDir);

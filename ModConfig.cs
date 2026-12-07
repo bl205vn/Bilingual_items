@@ -46,11 +46,6 @@ public sealed class ModConfig
     public bool DiacriticInsensitiveSearch { get; set; } = true;
 
     /// <summary>
-    /// Optional disk path (absolute or relative to the mod folder) to a custom .ttf, .otf, or .fnt secondary font.
-    /// </summary>
-    public string CustomSecondaryFontPath { get; set; } = string.Empty;
-
-    /// <summary>
     /// Fallback to vanilla English ("vanilla:en") if the selected secondary source lacks an item translation.
     /// </summary>
     public bool FallbackToVanillaEnglish { get; set; } = true;

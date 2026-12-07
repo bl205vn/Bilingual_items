@@ -6,7 +6,7 @@ namespace BilingualItems.Core.Fonts;
 
 /// <summary>
 /// Thread-local recursion-guarded coordinator for scoped measurement and drawing across
-/// XNB, BMFont, and TrueType secondary font backends.
+/// XNB and BMFont secondary font backends.
 /// </summary>
 public static class BilingualFontRenderer
 {
@@ -80,7 +80,6 @@ public static class BilingualFontRenderer
 
         string backend = observedHandle switch
         {
-            TrueTypeFontHandle => "TrueType",
             BmFontDiskHandle => "BmFont",
             XnbSpriteFontHandle => "XNB",
             _ => observedHandle?.GetType().Name ?? "Unknown"
