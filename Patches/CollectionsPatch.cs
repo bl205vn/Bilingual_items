@@ -16,6 +16,7 @@ public static class CollectionsPatch
     private static ISourceCatalog? _catalog;
     private static Func<ModConfig>? _getConfig;
     private static Func<bool>? _isEnabled;
+    private static Func<string>? _getLiveLocale;
     private static Action<string>? _warnOnce;
     private static bool _loggedError;
 
@@ -24,13 +25,15 @@ public static class CollectionsPatch
         ISourceCatalog catalog,
         Func<ModConfig> getConfig,
         Func<bool> isEnabled,
-        Action<string>? warnOnce = null)
+        Action<string>? warnOnce = null,
+        Func<string>? getLiveLocale = null)
     {
         _resolver = resolver;
         _catalog = catalog;
         _getConfig = getConfig;
         _isEnabled = isEnabled;
         _warnOnce = warnOnce;
+        _getLiveLocale = getLiveLocale;
         _loggedError = false;
     }
 
@@ -40,7 +43,8 @@ public static class CollectionsPatch
         string? originalDescription,
         string? secondaryName,
         bool secondaryFirst,
-        bool hideDuplicates)
+        bool hideDuplicates,
+        string? overridePrimaryName = null)
     {
         // Only item-collection tabs (Shipped=0, Fish=1, Artifacts=2, Minerals=3) are eligible.
         if (currentTab is < 0 or > 3)
@@ -65,6 +69,9 @@ public static class CollectionsPatch
         string trimmedPrimary = primaryTitle.Trim();
         if (string.Equals(trimmedPrimary, "???", StringComparison.Ordinal))
             return null;
+
+        if (!string.IsNullOrWhiteSpace(overridePrimaryName))
+            trimmedPrimary = overridePrimaryName.Trim();
 
         string trimmedSecondary = secondaryName.Trim();
 
@@ -143,6 +150,10 @@ public static class CollectionsPatch
                     return;
                 }
 
+                string liveLocale = _getLiveLocale?.Invoke() ?? "en";
+                SourceId primarySource = _catalog.ResolvePrimarySource("auto", liveLocale);
+                string? primaryOverride = _resolver.ResolveById(id, primarySource);
+
                 SourceId secSource = SourceId.Parse(cfg.SecondaryLanguage);
                 string? secondaryName = _resolver.ResolveById(id, secSource);
                 if (string.IsNullOrWhiteSpace(secondaryName) && cfg.FallbackToVanillaEnglish && !secSource.IsBaseOrEnglish)
@@ -154,7 +165,8 @@ public static class CollectionsPatch
                     __result,
                     secondaryName,
                     cfg.SecondaryFirst,
-                    cfg.HideDuplicateNames);
+                    cfg.HideDuplicateNames,
+                    primaryOverride);
 
                 if (comp != null)
                 {

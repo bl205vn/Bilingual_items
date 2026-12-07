@@ -20,12 +20,21 @@ public sealed class CpPackScanner
         @"\{\{\s*i18n\s*:\s*([^{}|]+?)\s*\}\}",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+    private static readonly Regex LeadingParenNameRegex = new(
+        @"^\s*\(([^()\r\n]{2,120})\)",
+        RegexOptions.Compiled);
+
+    private static readonly Regex UnclosedOnlyParenNameRegex = new(
+        @"^\s*\(([^()\r\n]{2,60})\s*$",
+        RegexOptions.Compiled);
+
     private static readonly HashSet<string> RelevantTargets = new(StringComparer.OrdinalIgnoreCase)
     {
         "Strings/Objects", "Strings/1_6_Strings", "Strings/BigCraftables",
         "Strings/Weapons", "Strings/Furniture", "Strings/Tools",
         "Strings/Pants", "Strings/Shirts", "Strings/StringsFromCSFiles",
-        "Strings/UI", "Data/Objects", "Data/BigCraftables", "Data/Weapons",
+        "Strings/UI", "Strings/MovieConcessions",
+        "Data/Objects", "Data/BigCraftables", "Data/Weapons",
         "Data/Tools", "Data/Pants", "Data/Shirts", "Data/Furniture",
         "Data/Boots", "Data/hats", "Data/Trinkets", "Data/Powers"
     };
@@ -588,6 +597,154 @@ public sealed class CpPackScanner
                 state.Strings[storageKey] = edit.Value;
             }
         }
+
+        // Step 3: For non-English packs that keep *_Name / display columns in ASCII English while placing
+        // the localized non-Latin item name in leading parentheses at the start of *_Description (e.g. Stardew Valley - THAI),
+        // promote the parenthesized localized name cleanly without touching already-localized entries.
+        PromoteParenthesizedLocalizedNames(state);
+    }
+
+    private static void PromoteParenthesizedLocalizedNames(MutablePackState state)
+    {
+        if (string.IsNullOrWhiteSpace(state.LanguageCode) ||
+            SourceId.CanonicalizeLanguageCode(state.LanguageCode).Equals("en", StringComparison.OrdinalIgnoreCase) ||
+            state.Strings.Count == 0)
+        {
+            return;
+        }
+
+        var snapshot = state.Strings.ToArray();
+        foreach ((string storageKey, string val) in snapshot)
+        {
+            int colonIdx = storageKey.IndexOf(':');
+            if (colonIdx <= 0 || colonIdx + 1 >= storageKey.Length || string.IsNullOrWhiteSpace(val))
+                continue;
+
+            string target = storageKey[..colonIdx];
+            string entryKey = storageKey[(colonIdx + 1)..];
+
+            if (target.Equals("Data/Boots", StringComparison.OrdinalIgnoreCase) ||
+                target.Equals("Data/hats", StringComparison.OrdinalIgnoreCase))
+            {
+                int displayCol = target.Equals("Data/Boots", StringComparison.OrdinalIgnoreCase) ? 6 : 5;
+                string[] cols = val.Split('/');
+                if (cols.Length >= 2 && TryExtractLeadingParenthesizedNonLatinName(cols[1], out string locColName))
+                {
+                    if (cols.Length > displayCol && IsPureAscii(cols[displayCol]))
+                    {
+                        cols[displayCol] = locColName;
+                        state.Strings[storageKey] = string.Join('/', cols);
+                    }
+                    else if (cols.Length == displayCol && IsPureAscii(cols[0]))
+                    {
+                        state.Strings[storageKey] = val + "/" + locColName;
+                    }
+                }
+                continue;
+            }
+
+            if (!target.StartsWith("Strings/", StringComparison.OrdinalIgnoreCase) || !IsPureAscii(val))
+                continue;
+
+            if (entryKey.EndsWith("_Name", StringComparison.OrdinalIgnoreCase))
+            {
+                string baseKey = entryKey[..^5];
+                if (TryFindPairedDescription(state.Strings, target, baseKey, out string? desc) &&
+                    TryExtractLeadingParenthesizedNonLatinName(desc, out string locName))
+                {
+                    state.Strings[storageKey] = AppendTrailingGenderTagIfPresent(val, locName);
+                }
+            }
+            else if (!entryKey.EndsWith("_Description", StringComparison.OrdinalIgnoreCase) &&
+                     !entryKey.EndsWith("_Description2", StringComparison.OrdinalIgnoreCase) &&
+                     !entryKey.Contains("_Flavored_", StringComparison.OrdinalIgnoreCase) &&
+                     !val.TrimEnd().EndsWith(':') &&
+                     state.Strings.TryGetValue($"{target}:{entryKey}_Description", out string? bareDesc) &&
+                     TryExtractLeadingParenthesizedNonLatinName(bareDesc, out string bareLoc))
+            {
+                state.Strings[storageKey] = bareLoc;
+            }
+        }
+    }
+
+    private static bool TryFindPairedDescription(
+        Dictionary<string, string> strings,
+        string target,
+        string baseKey,
+        out string? description)
+    {
+        if (strings.TryGetValue($"{target}:{baseKey}_Description", out description) ||
+            strings.TryGetValue($"{target}:{baseKey}_Description2", out description))
+        {
+            return true;
+        }
+
+        foreach (string genderSuffix in new[] { "Female", "Demale", "Male" })
+        {
+            if (baseKey.Length > genderSuffix.Length &&
+                baseKey.EndsWith(genderSuffix, StringComparison.OrdinalIgnoreCase))
+            {
+                string stem = baseKey[..^genderSuffix.Length];
+                if (strings.TryGetValue($"{target}:{stem}_Description", out description))
+                    return true;
+            }
+        }
+
+        description = null;
+        return false;
+    }
+
+    private static bool TryExtractLeadingParenthesizedNonLatinName(string? description, out string localizedName)
+    {
+        localizedName = string.Empty;
+        if (string.IsNullOrWhiteSpace(description))
+            return false;
+
+        Match m = LeadingParenNameRegex.Match(description);
+        if (!m.Success)
+            m = UnclosedOnlyParenNameRegex.Match(description);
+        if (!m.Success)
+            return false;
+
+        string candidate = m.Groups[1].Value.Trim();
+        if (candidate.Length < 2 || candidate.Contains('{') || candidate.Contains('}') || !ContainsNonLatinLetter(candidate))
+            return false;
+
+        localizedName = candidate;
+        return true;
+    }
+
+    private static string AppendTrailingGenderTagIfPresent(string asciiName, string localizedName)
+    {
+        string trimmed = asciiName.TrimEnd();
+        if (trimmed.EndsWith(" (M)", StringComparison.Ordinal) && !localizedName.EndsWith("(M)", StringComparison.Ordinal))
+            return localizedName + " (M)";
+        if (trimmed.EndsWith(" (F)", StringComparison.Ordinal) && !localizedName.EndsWith("(F)", StringComparison.Ordinal))
+            return localizedName + " (F)";
+        return localizedName;
+    }
+
+    private static bool IsPureAscii(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] > 127)
+                return false;
+        }
+        return true;
+    }
+
+    private static bool ContainsNonLatinLetter(string text)
+    {
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c > 0x024F && char.IsLetter(c))
+                return true;
+        }
+        return false;
     }
 
     private static void ParseAdditionalLanguages(MutablePackState state, JsonObject? entries)

@@ -76,4 +76,48 @@ public sealed class RealAssetSmokeTests
             Assert.True(handle.OpticalMetrics.VisualHeight > 0f);
         }
     }
+
+    [Fact]
+    public void RealThaiPack_ResolvesLocalizedThaiNamesInsteadOfEnglishFallback()
+    {
+        if (!Directory.Exists(ThaiPack1615Path))
+            return;
+
+        string contentRoot = Path.Combine(Stardew1615Path, "Content");
+        using var catalog = new SourceCatalog(null, contentRoot);
+        catalog.ScanPacks(new[] { ThaiPack1615Path });
+
+        SourceId thSource = SourceId.Parse("pack:ELL.StardewValleyTHAI:th");
+        Assert.True(catalog.TryResolveString(thSource, "Strings/Objects", "PrismaticShard_Name", out string? shard));
+        Assert.Equal("สะเก็ดแก้วปริซึม", shard);
+
+        Assert.True(catalog.TryResolveString(thSource, "Strings/Objects", "Parsnip_Name", out string? parsnip));
+        Assert.Equal("หัวผักกาด", parsnip);
+
+        Assert.True(catalog.TryResolveString(thSource, "Strings/MovieConcessions", "AppleSlices_Name", out string? appleSlices));
+        Assert.Equal("แอปเปิลหั่นชิ้น", appleSlices);
+
+        using var resolver = new ItemNameResolver(catalog);
+        Assert.Equal("รองเท้าผ้าใบ", resolver.ResolveById("(B)504", thSource));
+        Assert.Equal("หมวกคาวบอย", resolver.ResolveById("(H)0", thSource));
+
+        string? flavored = resolver.ResolveFlavoredObject(
+            "(O)SmokedFish",
+            StardewValley.Object.PreserveType.SmokedFish,
+            "898",
+            thSource,
+            defaultBaseName: "ปลารมควัน",
+            defaultPreservedName: "ลูกปลาคริมสัน");
+        Assert.Equal("ปลารมควัน (ลูกปลาคริมสัน)", flavored);
+
+        StructuredTextComposition? eggAny = CraftingRecipePatch.BuildNegativeCategoryIngredientComposition(
+            "Egg (Any)",
+            "Egg (อันไหนก็ได้)",
+            maxWidth: 400f,
+            measureComposition: static c => new Vector2(c.FullText.Length * 8f, 24f),
+            hideDuplicates: true,
+            secondaryFirst: false);
+        Assert.NotNull(eggAny);
+        Assert.Equal("Egg (Any) / Egg (อันไหนก็ได้)", eggAny!.FullText);
+    }
 }

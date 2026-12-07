@@ -17,7 +17,6 @@ internal static class ItemNameInTextLayout
         public FontRole GlossRole { get; }
         public bool JoinWithoutSpaceBefore { get; }
         public string FallbackPrimaryText { get; }
-        public float RubyScaleOverride { get; set; } = 1f;
         public bool HasRuby => !string.IsNullOrEmpty(GlossText);
 
         public RubyWrapToken(
@@ -37,15 +36,13 @@ internal static class ItemNameInTextLayout
             JoinWithoutSpaceBefore = joinWithoutSpaceBefore;
             FallbackPrimaryText = fallbackPrimaryText;
         }
-
-        public RubyWrapToken WithoutRuby() =>
-            new(FallbackPrimaryText, FontRole.Primary, TrailingPunct, null, GlossRole, JoinWithoutSpaceBefore, FallbackPrimaryText);
     }
 
     /// <summary>
-    /// Builds a True Ruby Text <see cref="StructuredTextComposition"/> from raw quest objective text
-    /// (preserving explicit newlines without vanilla mid-item line-splits), centering the gloss directly
-    /// beneath each matched item and atomically wrapping within <paramref name="maxWidth"/>.
+    /// Builds a True Ruby Text <see cref="StructuredTextComposition"/> from raw quest objective text.
+    /// Stage 1 lays out and wraps the primary sentence completely independently (with zero ruby annotations
+    /// participating in word widths, word spacing, or line breaks). Stage 2 attaches 1-line ruby glosses
+    /// to each matched base word/phrase for glyph-bound optical placement, edge clamping, and local collision handling.
     /// </summary>
     public static StructuredTextComposition? BuildQuestRubyObjectiveComposition(
         string? rawObjectiveText,
@@ -71,7 +68,7 @@ internal static class ItemNameInTextLayout
             regexes.Add(BuildFlexibleWhitespaceRegex(validCandidates[i].Primary));
 
         string[] explicitLines = normalizedInput.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None);
-        var wrappedLineTokenLists = new List<(List<RubyWrapToken> Tokens, float Scale)>(explicitLines.Length);
+        var wrappedLines = new List<List<RubyWrapToken>>(explicitLines.Length);
         bool anyRubyToken = false;
 
         for (int li = 0; li < explicitLines.Length; li++)
@@ -79,7 +76,7 @@ internal static class ItemNameInTextLayout
             string line = explicitLines[li];
             if (line.Length == 0)
             {
-                wrappedLineTokenLists.Add((new List<RubyWrapToken>(0), 1f));
+                wrappedLines.Add(new List<RubyWrapToken>(0));
                 continue;
             }
 
@@ -87,92 +84,26 @@ internal static class ItemNameInTextLayout
             if (lineHasRuby)
                 anyRubyToken = true;
 
-            if (lineTokens.Count == 0)
+            if (lineTokens.Count == 0 || measureLineWidth(BuildBaseOnlyComposition(lineTokens, secondaryFirst)) <= maxWidth)
             {
-                wrappedLineTokenLists.Add((lineTokens, 1f));
-                continue;
-            }
-
-            StructuredTextComposition fullComp = BuildCompositionFromRubyTokens(lineTokens, 1f, secondaryFirst, maxWidth);
-            if (measureLineWidth(fullComp) <= maxWidth)
-            {
-                wrappedLineTokenLists.Add((lineTokens, 1f));
+                wrappedLines.Add(lineTokens);
                 continue;
             }
 
             var currentLine = new List<RubyWrapToken>();
-            float currentScale = 1f;
             for (int ti = 0; ti < lineTokens.Count; ti++)
             {
-                RubyWrapToken tok = lineTokens[ti];
-                if (currentLine.Count == 0)
-                {
-                    if (tok.HasRuby)
-                    {
-                        if (!TryFitSingleRubyToken(tok, secondaryFirst, maxWidth, measureLineWidth, out float fittedScale, out RubyWrapToken fittedTok))
-                        {
-                            AppendFallbackPlainTokens(
-                                currentLine,
-                                ref currentScale,
-                                tok,
-                                tok.JoinWithoutSpaceBefore,
-                                secondaryFirst,
-                                maxWidth,
-                                measureLineWidth,
-                                wrappedLineTokenLists);
-                            continue;
-                        }
-
-                        tok = fittedTok;
-                        currentScale = Math.Min(currentScale, fittedScale);
-                    }
-
-                    currentLine.Add(tok);
-                    continue;
-                }
-
-                currentLine.Add(tok);
-                float candScale = Math.Min(currentScale, tok.RubyScaleOverride);
-                if (measureLineWidth(BuildCompositionFromRubyTokens(currentLine, candScale, secondaryFirst, maxWidth)) <= maxWidth)
-                {
-                    currentScale = candScale;
-                }
-                else
-                {
-                    currentLine.RemoveAt(currentLine.Count - 1);
-                    wrappedLineTokenLists.Add((currentLine, currentScale));
-                    currentLine = new List<RubyWrapToken>();
-                    currentScale = 1f;
-
-                    if (tok.HasRuby)
-                    {
-                        if (!TryFitSingleRubyToken(tok, secondaryFirst, maxWidth, measureLineWidth, out float newFittedScale, out RubyWrapToken newFittedTok))
-                        {
-                            AppendFallbackPlainTokens(
-                                currentLine,
-                                ref currentScale,
-                                tok,
-                                false,
-                                secondaryFirst,
-                                maxWidth,
-                                measureLineWidth,
-                                wrappedLineTokenLists);
-                        }
-                        else
-                        {
-                            currentScale = newFittedScale;
-                            currentLine.Add(newFittedTok);
-                        }
-                    }
-                    else
-                    {
-                        currentLine.Add(tok);
-                    }
-                }
+                AppendTokenIndependentlyByBaseWidth(
+                    lineTokens[ti],
+                    currentLine,
+                    wrappedLines,
+                    secondaryFirst,
+                    maxWidth,
+                    measureLineWidth);
             }
 
             if (currentLine.Count > 0)
-                wrappedLineTokenLists.Add((currentLine, currentScale));
+                wrappedLines.Add(currentLine);
         }
 
         if (!anyRubyToken)
@@ -181,73 +112,108 @@ internal static class ItemNameInTextLayout
         var finalSb = new StringBuilder(normalizedInput.Length + 32);
         var finalSpans = new List<RoleSpan>();
         var finalRubies = new List<RubyAnnotation>();
-        float finalMinScale = 1f;
-        bool hasAnyFinalRuby = false;
 
-        for (int i = 0; i < wrappedLineTokenLists.Count; i++)
+        for (int i = 0; i < wrappedLines.Count; i++)
         {
             if (i > 0)
                 AppendSpan(finalSb, finalSpans, "\n", FontRole.Primary);
 
-            (List<RubyWrapToken> tokens, float lineScale) = wrappedLineTokenLists[i];
-            if (lineScale < finalMinScale)
-                finalMinScale = lineScale;
-
+            List<RubyWrapToken> tokens = wrappedLines[i];
             if (tokens.Count > 0)
-            {
                 AppendRubyTokensToComposition(tokens, finalSb, finalSpans, finalRubies);
-                for (int t = 0; t < tokens.Count; t++)
-                {
-                    if (tokens[t].HasRuby)
-                    {
-                        hasAnyFinalRuby = true;
-                        break;
-                    }
-                }
-            }
         }
 
-        if (!hasAnyFinalRuby)
+        if (finalRubies.Count == 0)
             return null;
 
         return new StructuredTextComposition(finalSb.ToString(), finalSpans)
         {
-            RubyAnnotations = finalRubies.Count > 0 ? finalRubies : null,
+            RubyAnnotations = finalRubies,
             UseExplicitDialogueSecondary = secondaryFirst,
-            SecondaryScaleFactor = finalMinScale,
+            SecondaryScaleFactor = 1f,
             RubyMaxLineWidth = maxWidth
         };
     }
 
-    private static void AppendFallbackPlainTokens(
+    private static void AppendTokenIndependentlyByBaseWidth(
+        RubyWrapToken tok,
         List<RubyWrapToken> currentLine,
-        ref float currentScale,
-        RubyWrapToken rubyTok,
-        bool joinFirstWithoutSpace,
+        List<List<RubyWrapToken>> wrappedLines,
         bool secondaryFirst,
         float maxWidth,
-        Func<StructuredTextComposition, float> measureLineWidth,
-        List<(List<RubyWrapToken> Tokens, float Scale)> wrappedLineTokenLists)
+        Func<StructuredTextComposition, float> measureLineWidth)
     {
-        List<RubyWrapToken> fallbackTokens = SplitPlainIntoTokens(rubyTok.FallbackPrimaryText + rubyTok.TrailingPunct, joinFirstWithoutSpace);
-        for (int fi = 0; fi < fallbackTokens.Count; fi++)
+        if (currentLine.Count > 0)
         {
-            RubyWrapToken fallbackTok = fallbackTokens[fi];
+            currentLine.Add(tok);
+            if (measureLineWidth(BuildBaseOnlyComposition(currentLine, secondaryFirst)) <= maxWidth)
+                return;
+
+            currentLine.RemoveAt(currentLine.Count - 1);
+            wrappedLines.Add(new List<RubyWrapToken>(currentLine));
+            currentLine.Clear();
+        }
+
+        var singleProbe = new List<RubyWrapToken>(1) { tok };
+        if (!tok.HasRuby || measureLineWidth(BuildBaseOnlyComposition(singleProbe, secondaryFirst)) <= maxWidth)
+        {
+            currentLine.Add(tok);
+            return;
+        }
+
+        // Base item phrase itself exceeds maxWidth on an empty line: split base phrase into word/CJK segments
+        // while keeping the ruby annotation attached to its primary segment so no ruby is dropped.
+        List<RubyWrapToken> baseSubTokens = SplitOversizedBaseTokenPreservingRuby(tok);
+        for (int si = 0; si < baseSubTokens.Count; si++)
+        {
+            RubyWrapToken subTok = baseSubTokens[si];
             if (currentLine.Count == 0)
             {
-                currentLine.Add(fallbackTok);
+                currentLine.Add(subTok);
                 continue;
             }
 
-            currentLine.Add(fallbackTok);
-            if (measureLineWidth(BuildCompositionFromRubyTokens(currentLine, currentScale, secondaryFirst, maxWidth)) > maxWidth)
+            currentLine.Add(subTok);
+            if (measureLineWidth(BuildBaseOnlyComposition(currentLine, secondaryFirst)) > maxWidth)
             {
                 currentLine.RemoveAt(currentLine.Count - 1);
-                wrappedLineTokenLists.Add((currentLine, currentScale));
-                currentLine = new List<RubyWrapToken> { fallbackTok };
-                currentScale = 1f;
+                wrappedLines.Add(new List<RubyWrapToken>(currentLine));
+                currentLine.Clear();
+                currentLine.Add(subTok);
             }
         }
+    }
+
+    private static List<RubyWrapToken> SplitOversizedBaseTokenPreservingRuby(RubyWrapToken tok)
+    {
+        List<RubyWrapToken> rawParts = SplitPlainIntoTokens(tok.Text, firstJoinsWithoutSpace: false);
+        if (rawParts.Count <= 1)
+            return new List<RubyWrapToken>(1) { tok };
+
+        int anchorIdx = 0;
+        for (int i = 1; i < rawParts.Count; i++)
+        {
+            if (rawParts[i].Text.Length > rawParts[anchorIdx].Text.Length)
+                anchorIdx = i;
+        }
+
+        var result = new List<RubyWrapToken>(rawParts.Count);
+        for (int i = 0; i < rawParts.Count; i++)
+        {
+            RubyWrapToken p = rawParts[i];
+            bool isLast = i == rawParts.Count - 1;
+            bool isAnchor = i == anchorIdx;
+            result.Add(new RubyWrapToken(
+                p.Text,
+                tok.Role,
+                isLast ? tok.TrailingPunct : string.Empty,
+                isAnchor ? tok.GlossText : null,
+                tok.GlossRole,
+                i == 0 ? tok.JoinWithoutSpaceBefore : p.JoinWithoutSpaceBefore,
+                p.Text));
+        }
+
+        return result;
     }
 
     private static List<(string Primary, string Secondary)> PrepareValidCandidates(
@@ -313,6 +279,18 @@ internal static class ItemNameInTextLayout
             int punctEnd = matchEnd;
             while (punctEnd < line.Length && IsTrailingPunctuation(line[punctEnd]))
                 punctEnd++;
+            if (punctEnd == matchEnd && punctEnd < line.Length && line[punctEnd] is '-' or '\'' or '\u2019')
+            {
+                int cliticEnd = punctEnd + 1;
+                while (cliticEnd < line.Length && !IsBreakableSpace(line[cliticEnd]) && !IsCjkOrKana(line[cliticEnd]))
+                    cliticEnd++;
+                if (cliticEnd - punctEnd <= 8)
+                {
+                    var (nextMatchIdx, _, _) = FindNextItemName(line, punctEnd, validCandidates, regexes);
+                    if (nextMatchIdx < 0 || nextMatchIdx >= cliticEnd)
+                        punctEnd = cliticEnd;
+                }
+            }
             string trailingPunct = punctEnd > matchEnd ? line.Substring(matchEnd, punctEnd - matchEnd) : string.Empty;
 
             string baseText = secondaryFirst ? bestSecondary : matchedPrimary;
@@ -417,60 +395,26 @@ internal static class ItemNameInTextLayout
         return false;
     }
 
-    private static bool TryFitSingleRubyToken(
-        RubyWrapToken token,
-        bool secondaryFirst,
-        float maxWidth,
-        Func<StructuredTextComposition, float> measureLineWidth,
-        out float fittedScale,
-        out RubyWrapToken fittedToken)
-    {
-        float[] candidateScales = { 1f, 0.80f, 0.72f };
-        for (int i = 0; i < candidateScales.Length; i++)
-        {
-            float sc = candidateScales[i];
-            var testList = new List<RubyWrapToken>(1) { token };
-            StructuredTextComposition comp = BuildCompositionFromRubyTokens(testList, sc, secondaryFirst, maxWidth);
-            if (measureLineWidth(comp) <= maxWidth)
-            {
-                fittedScale = sc;
-                fittedToken = new RubyWrapToken(
-                    token.Text,
-                    token.Role,
-                    token.TrailingPunct,
-                    token.GlossText,
-                    token.GlossRole,
-                    token.JoinWithoutSpaceBefore,
-                    token.FallbackPrimaryText)
-                {
-                    RubyScaleOverride = sc
-                };
-                return true;
-            }
-        }
-
-        fittedScale = 1f;
-        fittedToken = token.WithoutRuby();
-        return false;
-    }
-
-    private static StructuredTextComposition BuildCompositionFromRubyTokens(
+    private static StructuredTextComposition BuildBaseOnlyComposition(
         List<RubyWrapToken> tokens,
-        float secondaryScaleFactor,
-        bool secondaryFirst,
-        float maxWidth = 0f)
+        bool secondaryFirst)
     {
         var sb = new StringBuilder();
         var spans = new List<RoleSpan>(tokens.Count * 2);
-        var rubies = new List<RubyAnnotation>(2);
-        AppendRubyTokensToComposition(tokens, sb, spans, rubies);
+        for (int i = 0; i < tokens.Count; i++)
+        {
+            RubyWrapToken tok = tokens[i];
+            if (i > 0 && !tok.JoinWithoutSpaceBefore)
+                AppendSpan(sb, spans, " ", FontRole.Primary);
+
+            AppendSpan(sb, spans, tok.Text, tok.Role);
+            if (!string.IsNullOrEmpty(tok.TrailingPunct))
+                AppendSpan(sb, spans, tok.TrailingPunct, FontRole.Primary);
+        }
 
         return new StructuredTextComposition(sb.ToString(), spans)
         {
-            RubyAnnotations = rubies.Count > 0 ? rubies : null,
-            UseExplicitDialogueSecondary = secondaryFirst,
-            SecondaryScaleFactor = secondaryScaleFactor,
-            RubyMaxLineWidth = maxWidth
+            UseExplicitDialogueSecondary = secondaryFirst
         };
     }
 

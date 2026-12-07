@@ -132,8 +132,14 @@ public static class JunimoNotePatch
                     cfg.FallbackToVanillaEnglish,
                     cfg.HideDuplicateNames);
 
+                string primaryHover = !string.IsNullOrWhiteSpace(pair.Primary) &&
+                    !string.Equals(JunimoNoteMenu.hoverText.Trim(), "???", StringComparison.Ordinal) &&
+                    ItemNameResolver.AreEquivalentNames(JunimoNoteMenu.hoverText, hoveredIngredient.item.DisplayName)
+                    ? pair.Primary
+                    : JunimoNoteMenu.hoverText;
+
                 StructuredTextComposition? comp = TryBuildJunimoIngredientComposition(
-                    JunimoNoteMenu.hoverText,
+                    primaryHover,
                     pair.Secondary,
                     __instance.scrambledText,
                     canReadJunimo,

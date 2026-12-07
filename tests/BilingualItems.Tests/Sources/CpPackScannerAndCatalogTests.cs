@@ -289,4 +289,104 @@ public sealed class CpPackScannerAndCatalogTests
             Directory.Delete(tempPack, recursive: true);
         }
     }
+
+    [Fact]
+    public void CpPackScanner_PromotesParenthesizedNonLatinNamesFromDescriptionsAndMovieConcessions()
+    {
+        string tempPack = Path.Combine(Path.GetTempPath(), "bi_thaiparens_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempPack);
+        try
+        {
+            File.WriteAllText(Path.Combine(tempPack, "manifest.json"), @"{
+              ""Name"": ""Thai Description Name Pack"",
+              ""UniqueID"": ""Test.ThaiParenPack"",
+              ""Version"": ""1.0.0""
+            }");
+            File.WriteAllText(Path.Combine(tempPack, "objects.json"), @"{
+              ""PrismaticShard_Name"": ""Prismatic Shard"",
+              ""PrismaticShard_Description"": ""(สะเก็ดแก้วปริซึม) หายากมาก"",
+              ""SmokedFish_Name"": ""Smoked"",
+              ""SmokedFish_Description"": ""(ปลารมควัน) ปลาทั้งตัว"",
+              ""SonofCrimsonfish_Name"": ""Son of Crimsonfish"",
+              ""SonofCrimsonfish_Description"": ""(ลูกปลาคริมสัน) ลูกปลา"",
+              ""AlreadyLocalized_Name"": ""ชื่อไทยเดิม"",
+              ""AlreadyLocalized_Description"": ""(ไม่ควรทับ) คำอธิบาย"",
+              ""AsciiNote_Name"": ""Plain Item"",
+              ""AsciiNote_Description"": ""(ASCII Note) Not a non-Latin localized title""
+            }");
+            File.WriteAllText(Path.Combine(tempPack, "strings16.json"), @"{
+              ""ForestMagic"": ""Forest Magic"",
+              ""ForestMagic_Description"": ""(ป่าเวทมนตร์) คุณเป็นหนึ่งเดียวกับป่า"",
+              ""Trinkets"": ""Trinkets:"",
+              ""Trinkets_Description"": ""(ของล้ำค่า) ปลดล็อกช่องสวมใส่"",
+              ""CursedMannequinMale_Name"": ""Cursed Mannequin (M)"",
+              ""CursedMannequinDemale_Name"": ""Cursed Mannequin (F)"",
+              ""CursedMannequin_Description"": ""(หุ่นลองชุดต้องสาป) คุณสามารถแต่งตัว"",
+              ""MannequinMale_Name"": ""Mannequin (M)"",
+              ""Mannequin_Description"": ""(หุ่นลองเสื้อ""
+            }");
+            File.WriteAllText(Path.Combine(tempPack, "concessions.json"), @"{
+              ""CottonCandy_Name"": ""Cotton Candy"",
+              ""CottonCandy_Description"": ""(สายไหม) ขนมหวานสีชมพู""
+            }");
+            File.WriteAllText(Path.Combine(tempPack, "boots.json"), @"{
+              ""504"": ""Sneakers/(รองเท้าผ้าใบ) ทันสมัยดี!/50/1/0/0/Sneakers""
+            }");
+            File.WriteAllText(Path.Combine(tempPack, "hats.json"), @"{
+              ""0"": ""Cowboy Hat/(หมวกคาวบอย) หนังมันเก่า/false/true//Cowboy Hat""
+            }");
+            File.WriteAllText(Path.Combine(tempPack, "content.json"), @"{
+              ""Format"": ""2.0.0"",
+              ""Changes"": [
+                {
+                  ""Action"": ""EditData"",
+                  ""Target"": ""Data/AdditionalLanguages"",
+                  ""Entries"": { ""th"": { ""LanguageCode"": ""th"" } }
+                },
+                { ""Action"": ""Load"", ""Target"": ""Strings/Objects"", ""FromFile"": ""objects.json"" },
+                { ""Action"": ""Load"", ""Target"": ""Strings/1_6_Strings"", ""FromFile"": ""strings16.json"" },
+                { ""Action"": ""Load"", ""Target"": ""Strings/MovieConcessions"", ""FromFile"": ""concessions.json"" },
+                { ""Action"": ""Load"", ""Target"": ""Data/Boots"", ""FromFile"": ""boots.json"" },
+                { ""Action"": ""Load"", ""Target"": ""Data/hats"", ""FromFile"": ""hats.json"" }
+              ]
+            }");
+
+            using var catalog = new SourceCatalog(null, string.Empty);
+            catalog.ScanPacks(new[] { tempPack });
+            SourceId th = SourceId.Parse("pack:Test.ThaiParenPack:th");
+
+            Assert.True(catalog.TryResolveString(th, "Strings/Objects", "PrismaticShard_Name", out string? shard));
+            Assert.Equal("สะเก็ดแก้วปริซึม", shard);
+
+            Assert.True(catalog.TryResolveString(th, "Strings/Objects", "AlreadyLocalized_Name", out string? kept));
+            Assert.Equal("ชื่อไทยเดิม", kept);
+
+            Assert.True(catalog.TryResolveString(th, "Strings/Objects", "AsciiNote_Name", out string? asciiKept));
+            Assert.Equal("Plain Item", asciiKept);
+
+            Assert.True(catalog.TryResolveString(th, "Strings/1_6_Strings", "ForestMagic", out string? forest));
+            Assert.Equal("ป่าเวทมนตร์", forest);
+
+            Assert.True(catalog.TryResolveString(th, "Strings/1_6_Strings", "Trinkets", out string? trinketsLabel));
+            Assert.Equal("Trinkets:", trinketsLabel);
+
+            Assert.True(catalog.TryResolveString(th, "Strings/1_6_Strings", "CursedMannequinMale_Name", out string? cmMale));
+            Assert.Equal("หุ่นลองชุดต้องสาป (M)", cmMale);
+            Assert.True(catalog.TryResolveString(th, "Strings/1_6_Strings", "CursedMannequinDemale_Name", out string? cmFemale));
+            Assert.Equal("หุ่นลองชุดต้องสาป (F)", cmFemale);
+            Assert.True(catalog.TryResolveString(th, "Strings/1_6_Strings", "MannequinMale_Name", out string? mMale));
+            Assert.Equal("หุ่นลองเสื้อ (M)", mMale);
+
+            Assert.True(catalog.TryResolveString(th, "Strings/MovieConcessions", "CottonCandy_Name", out string? candy));
+            Assert.Equal("สายไหม", candy);
+
+            using var resolver = new BilingualItems.Core.Resolution.ItemNameResolver(catalog);
+            Assert.Equal("รองเท้าผ้าใบ", resolver.ResolveById("(B)504", th));
+            Assert.Equal("หมวกคาวบอย", resolver.ResolveById("(H)0", th));
+        }
+        finally
+        {
+            Directory.Delete(tempPack, recursive: true);
+        }
+    }
 }

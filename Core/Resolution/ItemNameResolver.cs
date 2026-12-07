@@ -404,23 +404,34 @@ public sealed class ItemNameResolver : IItemNameResolver
         string? qualifiedPreserved = preservedItemId != null ? SafeQualifyId(preservedItemId) : null;
         string? prefix = MapPreservePrefix(preserveType);
 
+        string? preservedName = preservedItemId != null ? (ResolveById(preservedItemId, source) ?? defaultPreservedName) : null;
+        string? baseName = ResolveById(qualifiedItemId, source) ?? defaultBaseName;
+
         if (prefix != null && qualifiedPreserved != null &&
             _catalog.TryResolveString(source, "Strings/Objects", $"{prefix}_Flavored_{qualifiedPreserved}_Name", out string? specific) &&
             !string.IsNullOrWhiteSpace(specific))
         {
             if (specific.Contains("{0}", StringComparison.Ordinal))
             {
-                string? presSpecific = preservedItemId != null ? (ResolveById(preservedItemId, source) ?? defaultPreservedName) : null;
-                if (string.IsNullOrWhiteSpace(presSpecific))
+                if (string.IsNullOrWhiteSpace(preservedName))
                     return null;
-                try { return string.Format(specific, presSpecific, presSpecific.ToLowerInvariant()); }
+                if (!source.IsBaseOrEnglish && IsPureAscii(specific) &&
+                    !string.IsNullOrWhiteSpace(baseName) && ContainsNonLatinLetter(baseName) && ContainsNonLatinLetter(preservedName))
+                {
+                    return $"{baseName} ({preservedName})";
+                }
+                try { return string.Format(specific, preservedName, preservedName.ToLowerInvariant()); }
                 catch (FormatException) { return specific; }
             }
-            return specific;
+
+            if (source.IsBaseOrEnglish || !IsPureAscii(specific) ||
+                string.IsNullOrWhiteSpace(baseName) || string.IsNullOrWhiteSpace(preservedName) ||
+                !ContainsNonLatinLetter(baseName) || !ContainsNonLatinLetter(preservedName))
+            {
+                return specific;
+            }
         }
 
-        string? preservedName = preservedItemId != null ? (ResolveById(preservedItemId, source) ?? defaultPreservedName) : null;
-        string? baseName = ResolveById(qualifiedItemId, source) ?? defaultBaseName;
         if (string.IsNullOrWhiteSpace(preservedName) || prefix == null)
             return baseName;
 
@@ -430,6 +441,15 @@ public sealed class ItemNameResolver : IItemNameResolver
             if (!source.IsBaseOrEnglish)
                 return null;
             template = DefaultFlavoredTemplate(preserveType);
+        }
+
+        if (!source.IsBaseOrEnglish &&
+            string.Equals(template.Trim(), DefaultFlavoredTemplate(preserveType), StringComparison.Ordinal) &&
+            !string.IsNullOrWhiteSpace(baseName) &&
+            ContainsNonLatinLetter(baseName) &&
+            ContainsNonLatinLetter(preservedName))
+        {
+            return $"{baseName} ({preservedName})";
         }
 
         string formatted;
@@ -641,4 +661,29 @@ public sealed class ItemNameResolver : IItemNameResolver
         !string.IsNullOrWhiteSpace(internalName) &&
         !string.Equals(internalName, itemId, StringComparison.OrdinalIgnoreCase) &&
         !int.TryParse(internalName, out _);
+
+    private static bool IsPureAscii(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] > 127)
+                return false;
+        }
+        return true;
+    }
+
+    private static bool ContainsNonLatinLetter(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c > 0x024F && char.IsLetter(c))
+                return true;
+        }
+        return false;
+    }
 }

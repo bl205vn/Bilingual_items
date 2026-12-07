@@ -172,6 +172,8 @@ public static class MissingAndEdgeCaseScenarios
 
     private sealed class JunimoNotePresentScenario : ISurfaceScenario
     {
+        private bool _addedCanReadMail;
+
         public string Id => "09c_junimo_note_present";
         public string Phase => "Missing";
         public string Description => "JunimoNoteMenu bundle reward presentButton hover (Pipeline B)";
@@ -179,6 +181,7 @@ public static class MissingAndEdgeCaseScenarios
         public void Open(ScenarioContext ctx)
         {
             ctx.SnapshotBundleRewards();
+            _addedCanReadMail = Game1.player.mailReceived.Add("canReadJunimoText");
             CommunityCenter cc = Game1.RequireLocation<CommunityCenter>("CommunityCenter");
             int targetBundle = FindFirstBundleIndexForArea(0);
             if (targetBundle >= 0)
@@ -203,7 +206,13 @@ public static class MissingAndEdgeCaseScenarios
             }
         }
 
-        public void Teardown(ScenarioContext ctx) => ctx.RestoreAll();
+        public void Teardown(ScenarioContext ctx)
+        {
+            if (_addedCanReadMail)
+                Game1.player.mailReceived.Remove("canReadJunimoText");
+            _addedCanReadMail = false;
+            ctx.RestoreAll();
+        }
 
         internal static int FindFirstBundleIndexForArea(int area)
         {
@@ -226,6 +235,8 @@ public static class MissingAndEdgeCaseScenarios
         private static readonly MethodInfo? OpenRewardsMethod =
             typeof(JunimoNoteMenu).GetMethod("openRewardsMenu", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
 
+        private bool _addedCanReadMail;
+
         public string Id => "09d_junimo_note_rewards";
         public string Phase => "Missing";
         public string Description => "JunimoNoteMenu openRewardsMenu() ItemGrabMenu hover (Pipeline A)";
@@ -233,6 +244,7 @@ public static class MissingAndEdgeCaseScenarios
         public void Open(ScenarioContext ctx)
         {
             ctx.SnapshotBundleRewards();
+            _addedCanReadMail = Game1.player.mailReceived.Add("canReadJunimoText");
             CommunityCenter cc = Game1.RequireLocation<CommunityCenter>("CommunityCenter");
             int targetBundle = JunimoNotePresentScenario.FindFirstBundleIndexForArea(0);
             if (targetBundle >= 0)
@@ -259,7 +271,13 @@ public static class MissingAndEdgeCaseScenarios
             }
         }
 
-        public void Teardown(ScenarioContext ctx) => ctx.RestoreAll();
+        public void Teardown(ScenarioContext ctx)
+        {
+            if (_addedCanReadMail)
+                Game1.player.mailReceived.Remove("canReadJunimoText");
+            _addedCanReadMail = false;
+            ctx.RestoreAll();
+        }
     }
 
     private sealed class TailoringResultPreviewScenario : ISurfaceScenario

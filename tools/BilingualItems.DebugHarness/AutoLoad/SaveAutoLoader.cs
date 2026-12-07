@@ -10,9 +10,12 @@ namespace BilingualItems.DebugHarness.AutoLoad;
 /// </summary>
 public sealed class SaveAutoLoader
 {
+    private const string DedicatedTestFarmPrefix = "BilingualItemsTest_";
+
     private readonly IMonitor _monitor;
     private string? _pendingSaveFolder;
     private bool _loadTriggered;
+    private bool _creatingDedicatedSave;
     private int _titleSettleTicks;
     private int _worldSettleTicks;
     private Action? _onWorldReady;
@@ -29,6 +32,7 @@ public sealed class SaveAutoLoader
     {
         _pendingSaveFolder = saveFolderOrLatest;
         _loadTriggered = false;
+        _creatingDedicatedSave = false;
         _titleSettleTicks = 30;
         _worldSettleTicks = 45;
         _onWorldReady = onWorldReady;
@@ -52,6 +56,16 @@ public sealed class SaveAutoLoader
 
         if (Context.IsWorldReady)
         {
+            if (_creatingDedicatedSave)
+            {
+                if (string.IsNullOrWhiteSpace(ResolveSaveFolder(_pendingSaveFolder!)))
+                    return;
+
+                Game1.saveOnNewDay = false;
+                _creatingDedicatedSave = false;
+                _monitor.Log($"Dedicated test save '{_pendingSaveFolder}' created and persisted cleanly.", LogLevel.Info);
+            }
+
             if (_worldSettleTicks > 0)
             {
                 _worldSettleTicks--;
@@ -79,6 +93,9 @@ public sealed class SaveAutoLoader
         string? resolved = ResolveSaveFolder(_pendingSaveFolder!);
         if (string.IsNullOrWhiteSpace(resolved))
         {
+            if (TryBootstrapDedicatedTestSave(titleMenu, _pendingSaveFolder!))
+                return;
+
             string err = $"Auto-load save '{_pendingSaveFolder}' could not be found under %APPDATA%\\StardewValley\\Saves.";
             _monitor.Log(err, LogLevel.Error);
             Action<string>? fail = _onLoadFailed;
@@ -95,10 +112,35 @@ public sealed class SaveAutoLoader
         Game1.exitActiveMenu();
     }
 
+    private bool TryBootstrapDedicatedTestSave(TitleMenu titleMenu, string requestedFolder)
+    {
+        if (!requestedFolder.StartsWith(DedicatedTestFarmPrefix, StringComparison.Ordinal) ||
+            !ulong.TryParse(requestedFolder[DedicatedTestFarmPrefix.Length..], out ulong gameSeed) ||
+            gameSeed == 0)
+        {
+            return false;
+        }
+
+        _loadTriggered = true;
+        _creatingDedicatedSave = true;
+        _worldSettleTicks = 60;
+        Game1.options.pauseWhenOutOfFocus = false;
+        Game1.startingGameSeed = gameSeed;
+        Game1.uniqueIDForThisGame = gameSeed;
+        Game1.whichFarm = 0;
+        Game1.player.Name = "BilingualQA";
+        Game1.player.farmName.Value = "BilingualItemsTest";
+        Game1.player.favoriteThing.Value = "Languages";
+        _monitor.Log($"Bootstrapping dedicated test save '{requestedFolder}' via TitleMenu.createdNewCharacter...", LogLevel.Info);
+        titleMenu.createdNewCharacter(skipIntro: true);
+        return true;
+    }
+
     public void Clear()
     {
         _pendingSaveFolder = null;
         _loadTriggered = false;
+        _creatingDedicatedSave = false;
         _titleSettleTicks = 0;
         _worldSettleTicks = 0;
         _onWorldReady = null;

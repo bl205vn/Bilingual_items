@@ -88,6 +88,21 @@ public sealed class FileQueueIpcHost
 
         if (Context.IsWorldReady)
         {
+            string currentSave = Constants.SaveFolderName ?? string.Empty;
+            string requestedSave = (req.AutoLoadSave ?? string.Empty).Trim();
+            string requestedLeaf = Path.GetFileName(requestedSave.TrimEnd('\\', '/'));
+            if (!string.IsNullOrWhiteSpace(requestedLeaf) &&
+                !string.Equals(requestedLeaf, "latest", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(currentSave, requestedLeaf, StringComparison.OrdinalIgnoreCase))
+            {
+                string msg = $"Safety abort: game is currently loaded in save '{currentSave}', refusing to run request targeting '{requestedSave}'.";
+                _monitor.Log(msg, LogLevel.Error);
+                WriteErrorPointer(runId, msg);
+                _hasActiveRequest = false;
+                TryDeleteProcessing();
+                return;
+            }
+
             DispatchRequestInWorld(req);
         }
         else
@@ -122,7 +137,9 @@ public sealed class FileQueueIpcHost
     {
         List<ISurfaceScenario> selected = _registry.ResolveSelection(req.Suite, req.Scenarios);
         string runId = req.RunId!;
-        string outputDir = Path.Combine(_helper.DirectoryPath, "test-runs", runId);
+        string outputDir = !string.IsNullOrWhiteSpace(req.OutputDirectory)
+            ? req.OutputDirectory.Trim()
+            : Path.Combine(_helper.DirectoryPath, "test-runs", runId);
 
         var runOptions = new ScenarioRunOptions
         {

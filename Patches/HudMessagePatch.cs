@@ -15,7 +15,7 @@ namespace BilingualItems.Patches;
 public static class HudMessagePatch
 {
     public const float DefaultMaxWidth = 420f;
-    public const float DefaultMaxInkHeight = 60f;
+    public const float DefaultMaxInkHeight = 63f;
     public const float TextOriginToRibbonCenterY = 14f;
     private const int MaxMemoEntries = 256;
 
@@ -300,10 +300,15 @@ public static class HudMessagePatch
                 if (string.IsNullOrWhiteSpace(pair.Secondary))
                     return;
 
+                string renderedPrimary = !string.IsNullOrWhiteSpace(pair.Primary) &&
+                    ItemNameResolver.AreEquivalentNames(messageText, __instance.messageSubject.DisplayName)
+                    ? pair.Primary
+                    : messageText;
+
                 float maxWidth = ComputeAvailableToastWidth();
                 int fontGeneration = BilingualFontManager.Instance?.FlushAndGetGeneration() ?? 0;
                 var memoKey = new HudMemoKey(
-                    messageText,
+                    renderedPrimary,
                     pair.Secondary,
                     (int)MathF.Round(maxWidth),
                     cfg.SecondaryFirst,
@@ -314,7 +319,7 @@ public static class HudMessagePatch
                 if (!ToastCache.TryGetValue(memoKey, out StructuredTextComposition? comp))
                 {
                     comp = BuildHudMessageComposition(
-                        messageText,
+                        renderedPrimary,
                         pair.Secondary,
                         cfg.SecondaryFirst,
                         cfg.HideDuplicateNames,

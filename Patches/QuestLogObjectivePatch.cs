@@ -218,7 +218,7 @@ public static class QuestLogObjectivePatch
         SourceId primarySource = catalog.ResolvePrimarySource("auto", liveLocale);
         SourceId secondarySource = SourceId.Parse(cfg.SecondaryLanguage);
         bool isEnglishPrimary = primarySource.IsBaseOrEnglish;
-        var questWideCandidates = BuildCandidates(itemIds, resolver, primarySource, secondarySource, cfg.FallbackToVanillaEnglish, isEnglishPrimary);
+        var questWideCandidates = BuildCandidates(itemIds, resolver, primarySource, secondarySource, cfg.FallbackToVanillaEnglish, isEnglishPrimary, out var questWideLiveAliases);
 
         var results = new List<(string Raw, string Bilingual)>(objectiveLines.Count);
         SpecialOrder? order = quest as SpecialOrder;
@@ -234,10 +234,11 @@ public static class QuestLogObjectivePatch
                 IReadOnlyList<string> perObjIds = ExtractObjectiveItemIds(order.objectives[i]);
                 if (perObjIds.Count > 0)
                 {
-                    var objCandidates = BuildCandidates(perObjIds, resolver, primarySource, secondarySource, cfg.FallbackToVanillaEnglish, isEnglishPrimary);
+                    var objCandidates = BuildCandidates(perObjIds, resolver, primarySource, secondarySource, cfg.FallbackToVanillaEnglish, isEnglishPrimary, out var objLiveAliases);
+                    string preparedLine = NormalizeObjectiveForLocalizedPrimary(line, objCandidates, objLiveAliases, cfg.SecondaryFirst, out var filteredObjCandidates);
                     comp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
-                        line,
-                        objCandidates,
+                        preparedLine,
+                        filteredObjCandidates,
                         cfg.SecondaryFirst,
                         cfg.HideDuplicateNames,
                         Math.Max(1f, wrapWidth),
@@ -247,9 +248,10 @@ public static class QuestLogObjectivePatch
 
             if (comp == null && questWideCandidates.Count > 0)
             {
+                string preparedLine = NormalizeObjectiveForLocalizedPrimary(line, questWideCandidates, questWideLiveAliases, cfg.SecondaryFirst, out var filteredWideCandidates);
                 comp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
-                    line,
-                    questWideCandidates,
+                    preparedLine,
+                    filteredWideCandidates,
                     cfg.SecondaryFirst,
                     cfg.HideDuplicateNames,
                     Math.Max(1f, wrapWidth),
@@ -278,12 +280,16 @@ public static class QuestLogObjectivePatch
         SourceId primarySource,
         SourceId secondarySource,
         bool fallbackToVanillaEnglish,
-        bool isEnglishPrimary = true)
+        bool isEnglishPrimary,
+        out List<(string LiveDisplay, string LocalizedPrimary, string Secondary)> liveAliases)
     {
         var candidates = new List<(string Primary, string Secondary)>();
+        liveAliases = new List<(string LiveDisplay, string LocalizedPrimary, string Secondary)>();
         foreach (string id in itemIds)
         {
-            string? primary = resolver.ResolveById(id, primarySource) ?? TryGetFallbackLiveDisplayName(id);
+            string? resolvedPrimary = resolver.ResolveById(id, primarySource);
+            string? liveDisplay = TryGetFallbackLiveDisplayName(id);
+            string? primary = resolvedPrimary ?? liveDisplay;
             string? secondary = resolver.ResolveById(id, secondarySource);
             if (string.IsNullOrWhiteSpace(secondary) && fallbackToVanillaEnglish && !secondarySource.IsBaseOrEnglish)
                 secondary = resolver.ResolveById(id, SourceId.VanillaEnglish);
@@ -297,9 +303,73 @@ public static class QuestLogObjectivePatch
                     if (!string.Equals(pluralPrimary, primary, StringComparison.OrdinalIgnoreCase))
                         candidates.Add((pluralPrimary, secondary));
                 }
+
+                if (!string.IsNullOrWhiteSpace(liveDisplay) &&
+                    !ItemNameResolver.AreEquivalentNames(primary, liveDisplay))
+                {
+                    liveAliases.Add((liveDisplay, primary, secondary));
+                }
             }
         }
         return candidates;
+    }
+
+    internal static string NormalizeObjectiveForLocalizedPrimary(
+        string rawLine,
+        IReadOnlyList<(string Primary, string Secondary)> baseCandidates,
+        IReadOnlyList<(string LiveDisplay, string LocalizedPrimary, string Secondary)> liveAliases,
+        bool secondaryFirst,
+        out IReadOnlyList<(string Primary, string Secondary)> effectiveCandidates)
+    {
+        if (string.IsNullOrWhiteSpace(rawLine) || (liveAliases.Count == 0 && baseCandidates.Count == 0))
+        {
+            effectiveCandidates = baseCandidates;
+            return rawLine;
+        }
+
+        string line = rawLine;
+        var extraCandidates = new List<(string Primary, string Secondary)>(baseCandidates.Count + liveAliases.Count);
+
+        // Filter out static-quest candidates that already include an explicit inline "(Secondary)" right after Primary
+        // when SecondaryFirst is false (e.g. Thai static quest "ประดิษฐ์หุ่นไล่กา (Scarecrow)" on th <-> en).
+        for (int i = 0; i < baseCandidates.Count; i++)
+        {
+            (string prim, string sec) = baseCandidates[i];
+            if (!secondaryFirst &&
+                line.IndexOf($"{prim} ({sec})", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                continue;
+            }
+            extraCandidates.Add((prim, sec));
+        }
+
+        for (int i = 0; i < liveAliases.Count; i++)
+        {
+            (string live, string locPrim, string sec) = liveAliases[i];
+            string parenLive = $"({live})";
+            if (line.IndexOf(parenLive, StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                // Static quest with "(EnglishName)" already present: if secondary is a third language (e.g. th <-> vi),
+                // allow matching the parenthesized English alias when LocalizedPrimary itself didn't appear verbatim.
+                if (!ItemNameResolver.AreEquivalentNames(live, sec) &&
+                    line.IndexOf(locPrim, StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    extraCandidates.Add((live, sec));
+                }
+                continue;
+            }
+
+            // Procedural quest where SDV formatted live DisplayName (ASCII English) into a localized sentence:
+            // restore the pack's localized primary name so ruby placement works identically to native localized packs.
+            int idx = line.IndexOf(live, StringComparison.Ordinal);
+            if (idx >= 0)
+            {
+                line = string.Concat(line[..idx], locPrim, line[(idx + live.Length)..]);
+            }
+        }
+
+        effectiveCandidates = extraCandidates;
+        return line;
     }
 
     private static void TryExtractItemIdsFromRawQuestData(string questId, HashSet<string> seen, List<string> ids)
@@ -598,8 +668,9 @@ public static class QuestLogObjectivePatch
             SourceId primarySource = _catalog!.ResolvePrimarySource("auto", liveLocale);
             SourceId secondarySource = SourceId.Parse(cfg.SecondaryLanguage);
             bool isEnglishPrimary = primarySource.IsBaseOrEnglish;
+            List<(string LiveDisplay, string LocalizedPrimary, string Secondary)> questWideAliases = new();
             List<(string Primary, string Secondary)> questWideCandidates = questWideIds.Count > 0
-                ? BuildCandidates(questWideIds, _resolver!, primarySource, secondarySource, cfg.FallbackToVanillaEnglish, isEnglishPrimary)
+                ? BuildCandidates(questWideIds, _resolver!, primarySource, secondarySource, cfg.FallbackToVanillaEnglish, isEnglishPrimary, out questWideAliases)
                 : new List<(string Primary, string Secondary)>();
 
             string? questTitle = TrySafeRead(() => shownQuest.GetName());
@@ -641,11 +712,18 @@ public static class QuestLogObjectivePatch
                             primarySource,
                             secondarySource,
                             cfg.FallbackToVanillaEnglish,
-                            isEnglishPrimary);
-
-                        rubyComp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
+                            isEnglishPrimary,
+                            out var perObjAliases);
+                        string preparedPerObjLine = NormalizeObjectiveForLocalizedPrimary(
                             genderRawLine,
                             perObjCandidates,
+                            perObjAliases,
+                            cfg.SecondaryFirst,
+                            out var filteredPerObjCandidates);
+
+                        rubyComp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
+                            preparedPerObjLine,
+                            filteredPerObjCandidates,
                             cfg.SecondaryFirst,
                             cfg.HideDuplicateNames,
                             objectiveMaxWidth,
@@ -653,11 +731,17 @@ public static class QuestLogObjectivePatch
                     }
                 }
 
-                if (rubyComp == null && questWideCandidates.Count > 0)
+                if (rubyComp == null && (questWideCandidates.Count > 0 || questWideAliases.Count > 0))
                 {
-                    rubyComp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
+                    string preparedWideLine = NormalizeObjectiveForLocalizedPrimary(
                         genderRawLine,
                         questWideCandidates,
+                        questWideAliases,
+                        cfg.SecondaryFirst,
+                        out var filteredWideCandidates);
+                    rubyComp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
+                        preparedWideLine,
+                        filteredWideCandidates,
                         cfg.SecondaryFirst,
                         cfg.HideDuplicateNames,
                         objectiveMaxWidth,

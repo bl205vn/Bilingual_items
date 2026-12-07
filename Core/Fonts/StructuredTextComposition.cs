@@ -13,7 +13,7 @@ public readonly record struct RubyAnnotation(int BaseStart, int BaseLength, stri
 public sealed class StructuredTextComposition
 {
     // Rows that measure the final layout can allow a smaller Large step before fitting.
-    internal const float FixedRowLargeMultiplier = 1.12f;
+    internal const float FixedRowLargeMultiplier = 1.16f;
 
     public string FullText { get; }
     public IReadOnlyList<RoleSpan> Spans { get; }
@@ -72,6 +72,12 @@ public sealed class StructuredTextComposition
     /// preventing SecondaryFontSize = Large from overflowing fixed-height rows.
     /// </summary>
     public float MaxSubordinateScaleMultiplier { get; init; }
+
+    /// <summary>
+    /// When true on multi-line blocks drawn inside a centered bounding box (e.g., fishing catch popup),
+    /// centers shorter lines horizontally within the composition's maximum line width.
+    /// </summary>
+    public bool CenterLinesHorizontally { get; init; }
 
     public StructuredTextComposition(string fullText, IReadOnlyList<RoleSpan> spans)
     {

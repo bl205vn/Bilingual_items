@@ -3,6 +3,7 @@ namespace BilingualItems.DebugHarness.Ipc;
 public sealed class IpcSuiteRequest
 {
     public string? RunId { get; set; }
+    public string? OutputDirectory { get; set; }
     public string? Suite { get; set; } = "all";
     public List<string>? Scenarios { get; set; }
     public string? AutoLoadSave { get; set; }

@@ -19,6 +19,7 @@ public sealed class BmFontDiskHandle : IBilingualFontHandle
     private const string LowercaseSamples = "acemnosux";
     private const string ThaiBodySamples = "กขคงจชซดตทนบปผพฟมยรลวสอ";
     private const string CjkSamples = "あかさたなはまやらわ한글漢語";
+    private const string BaselineSamples = "AHMT0Eacemnosuxกขคงあかさた漢";
     private readonly BmFontData _data;
     private readonly float _scale;
     private readonly Func<GraphicsDevice?> _getGraphicsDevice;
@@ -84,6 +85,45 @@ public sealed class BmFontDiskHandle : IBilingualFontHandle
             maxWidth = currentX;
 
         return new Vector2(maxWidth, lineCount * LineSpacing);
+    }
+
+    public (float InkLeft, float InkRight) MeasureHorizontalInkBounds(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return (0f, 0f);
+
+        float currentX = 0f;
+        float minInkX = float.MaxValue;
+        float maxInkX = float.MinValue;
+        char? prevChar = null;
+
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c is '\r' or '\n')
+                break;
+
+            if (prevChar.HasValue && _data.Kernings.TryGetValue((prevChar.Value, c), out int kern))
+                currentX += kern * _scale;
+
+            if (TryResolveGlyph(c, out BmFontGlyph glyph))
+            {
+                if (!char.IsWhiteSpace(c) && glyph.SourceRect.Width > 0)
+                {
+                    float gLeft = currentX + (glyph.XOffset * _scale);
+                    float gRight = gLeft + (glyph.SourceRect.Width * _scale);
+                    if (gLeft < minInkX) minInkX = gLeft;
+                    if (gRight > maxInkX) maxInkX = gRight;
+                }
+                currentX += glyph.XAdvance * _scale;
+            }
+
+            prevChar = c;
+        }
+
+        return minInkX < maxInkX
+            ? (MathF.Max(0f, minInkX), MathF.Max(0f, maxInkX))
+            : (0f, currentX);
     }
 
     public void DrawString(
@@ -241,7 +281,8 @@ public sealed class BmFontDiskHandle : IBilingualFontHandle
             }
 
             float bodyHeight = ComputeOpticalBodyHeight(data, scale, inkBottom - capTop);
-            return new FontOpticalMetrics(capTop, inkBottom, bodyHeight);
+            float baselineY = ComputeBaselineY(data, scale, lineSpacing);
+            return new FontOpticalMetrics(capTop, inkBottom, bodyHeight, baselineY);
         }
 
         return FontOpticalMetrics.Fallback(lineSpacing);
@@ -288,6 +329,25 @@ public sealed class BmFontDiskHandle : IBilingualFontHandle
             return 0f;
         heights.Sort();
         return heights[heights.Count / 2];
+    }
+
+    private static float ComputeBaselineY(BmFontData data, float scale, int lineSpacing)
+    {
+        float capH = MeasureMedianHeight(data, CapSamples, scale);
+        float lowerH = MeasureMedianHeight(data, LowercaseSamples, scale);
+        if (capH > 0f && lowerH > 0f && MathF.Abs(capH - lowerH) < 0.5f && capH >= data.LineHeight * scale * 0.92f)
+            return 0f;
+
+        var bottoms = new List<float>(BaselineSamples.Length);
+        foreach (char ch in BaselineSamples)
+        {
+            if (data.Glyphs.TryGetValue(ch, out BmFontGlyph g) && g.SourceRect.Height > 0)
+                bottoms.Add(MathF.Min(lineSpacing, (g.YOffset + g.SourceRect.Height) * scale));
+        }
+        if (bottoms.Count == 0)
+            return 0f;
+        bottoms.Sort();
+        return bottoms[bottoms.Count / 2];
     }
 
     public void Dispose()

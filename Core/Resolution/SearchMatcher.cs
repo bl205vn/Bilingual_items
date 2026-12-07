@@ -199,6 +199,9 @@ public static class SearchMatcher
     {
         try
         {
+            string? live = LocalizedContentManager.CurrentLanguageString;
+            if (!string.IsNullOrWhiteSpace(live))
+                return live;
             return LocalizedContentManager.LanguageCodeString(LocalizedContentManager.CurrentLanguageCode);
         }
         catch

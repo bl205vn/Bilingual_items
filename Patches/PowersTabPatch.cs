@@ -16,6 +16,7 @@ public static class PowersTabPatch
     private static ISourceCatalog? _catalog;
     private static Func<ModConfig>? _getConfig;
     private static Func<bool>? _isEnabled;
+    private static Func<string>? _getLiveLocale;
     private static Action<string>? _warnOnce;
     private static bool _loggedError;
 
@@ -24,13 +25,15 @@ public static class PowersTabPatch
         ISourceCatalog catalog,
         Func<ModConfig> getConfig,
         Func<bool> isEnabled,
-        Action<string>? warnOnce = null)
+        Action<string>? warnOnce = null,
+        Func<string>? getLiveLocale = null)
     {
         _powerResolver = powerResolver;
         _catalog = catalog;
         _getConfig = getConfig;
         _isEnabled = isEnabled;
         _warnOnce = warnOnce;
+        _getLiveLocale = getLiveLocale;
         _loggedError = false;
     }
 
@@ -78,19 +81,24 @@ public static class PowersTabPatch
                 if (__instance.powers == null || __instance.currentPage < 0 || __instance.currentPage >= __instance.powers.Count)
                     return;
 
+                string liveLocale = _getLiveLocale?.Invoke() ?? "en";
+                SourceId primarySource = _catalog.ResolvePrimarySource("auto", liveLocale);
                 SourceId secSource = SourceId.Parse(cfg.SecondaryLanguage);
 
                 foreach (ClickableTextureComponent c in __instance.powers[__instance.currentPage])
                 {
                     if (c.containsPoint(x, y) && c.drawShadow)
                     {
+                        string? primaryTitle = !string.Equals(c.label?.Trim(), "???", StringComparison.Ordinal)
+                            ? (_powerResolver.GetSecondaryPowerName(c.name, primarySource, fallbackToEn: false) ?? c.label)
+                            : c.label;
                         string? secondaryTitle = _powerResolver.GetSecondaryPowerName(
                             c.name,
                             secSource,
                             cfg.FallbackToVanillaEnglish);
 
                         StructuredTextComposition? comp = TryBuildPowersTitleComposition(
-                            c.label,
+                            primaryTitle,
                             secondaryTitle,
                             cfg.SecondaryFirst,
                             cfg.HideDuplicateNames);

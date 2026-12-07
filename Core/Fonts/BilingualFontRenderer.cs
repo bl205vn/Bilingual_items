@@ -254,7 +254,9 @@ public static class BilingualFontRenderer
         float primarySubordinateScale;
         var primary = manager.GetPrimaryHandle(font);
         bool forceDialogue = comp?.UseExplicitDialogueSecondary == true;
-        bool honorSmallSize = !forceDialogue && comp?.HonorSecondaryFontSizeOnSmallSurface == true && !BilingualFontManager.IsDialogueFont(font);
+        bool honorSmallSize = !forceDialogue
+            && (comp?.HonorSecondaryFontSizeOnSmallSurface == true || comp?.MaxSubordinateScaleMultiplier > 1f)
+            && !BilingualFontManager.IsDialogueFont(font);
         bool isDialogue = forceDialogue || BilingualFontManager.IsDialogueFont(font);
         SecondaryFontSizeMode effectiveSecondaryMode = forceDialogue
             ? SecondaryFontSizeMode.MatchPrimary
@@ -302,9 +304,7 @@ public static class BilingualFontRenderer
 
         if (comp?.RubyAnnotations is { Count: > 0 })
         {
-            rubySizeMode = manager.SecondaryFontSize == SecondaryFontSizeMode.Small
-                ? SecondaryFontSizeMode.Small
-                : SecondaryFontSizeMode.MatchPrimary;
+            rubySizeMode = sizeOverride ?? manager.SecondaryFontSize;
 
             if (rubySizeMode == SecondaryFontSizeMode.Small)
             {
@@ -364,9 +364,9 @@ public static class BilingualFontRenderer
         if (mode == SecondaryFontSizeMode.Small)
         {
             float ratio = sH / pH;
-            if (ratio >= 0.78f && ratio <= 0.88f)
+            if (ratio >= 0.71f && ratio <= 0.81f)
                 return 1f;
-            return Math.Clamp((pH * 0.84f) / sH, 0.45f, 1.00f);
+            return Math.Clamp((pH * 0.76f) / sH, 0.42f, 1.00f);
         }
 
         if (mode == SecondaryFontSizeMode.Large && allowLarge)

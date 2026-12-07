@@ -282,8 +282,11 @@ public static class TooltipPatch
         ModConfig cfg)
     {
         var entries = new List<(string VanillaKey, StructuredTextComposition Comp)>(2);
+        string liveLocale = _getLiveLocale?.Invoke() ?? "en";
+        SourceId primarySource = _catalog!.ResolvePrimarySource("auto", liveLocale);
         SourceId secSource = SourceId.Parse(cfg.SecondaryLanguage);
-        string? secondaryName = _resolver!.ResolveById(extraItemToShowIndex, secSource);
+        string? primaryResolved = _resolver!.ResolveById(extraItemToShowIndex, primarySource);
+        string? secondaryName = _resolver.ResolveById(extraItemToShowIndex, secSource);
         if (string.IsNullOrWhiteSpace(secondaryName) && cfg.FallbackToVanillaEnglish && !secSource.IsBaseOrEnglish)
             secondaryName = _resolver.ResolveById(extraItemToShowIndex, SourceId.VanillaEnglish);
 
@@ -297,16 +300,21 @@ public static class TooltipPatch
             string sizeObjName = extraItemToShowAmount > 1
                 ? SafeLexiconMakePlural(sizeData.DisplayName)
                 : sizeData.DisplayName;
-            if (!cfg.HideDuplicateNames || !ItemNameResolver.AreEquivalentNames(sizeObjName, secondaryName))
-                TryAddBarterVariant(entries, extraItemToShowAmount, sizeObjName, secondaryName, cfg.SecondaryFirst);
+            string effectiveSizePrimary = !string.IsNullOrWhiteSpace(primaryResolved) &&
+                !ItemNameResolver.AreEquivalentNames(primaryResolved, sizeData.DisplayName)
+                ? primaryResolved
+                : sizeObjName;
+            if (!cfg.HideDuplicateNames || !ItemNameResolver.AreEquivalentNames(effectiveSizePrimary, secondaryName))
+                TryAddBarterVariant(entries, extraItemToShowAmount, sizeObjName, secondaryName, cfg.SecondaryFirst, effectiveSizePrimary);
         }
 
         // 2. Vanilla draw path uses extraItemToShowIndex directly (singular)
         var drawData = ItemRegistry.GetDataOrErrorItem(extraItemToShowIndex);
         if (drawData != null && !drawData.IsErrorItem && !string.IsNullOrWhiteSpace(drawData.DisplayName))
         {
-            if (!cfg.HideDuplicateNames || !ItemNameResolver.AreEquivalentNames(drawData.DisplayName, secondaryName))
-                TryAddBarterVariant(entries, extraItemToShowAmount, drawData.DisplayName, secondaryName, cfg.SecondaryFirst);
+            string effectiveDrawPrimary = !string.IsNullOrWhiteSpace(primaryResolved) ? primaryResolved : drawData.DisplayName;
+            if (!cfg.HideDuplicateNames || !ItemNameResolver.AreEquivalentNames(effectiveDrawPrimary, secondaryName))
+                TryAddBarterVariant(entries, extraItemToShowAmount, drawData.DisplayName, secondaryName, cfg.SecondaryFirst, effectiveDrawPrimary);
         }
 
         return entries;
@@ -316,21 +324,25 @@ public static class TooltipPatch
         string fullReq,
         string primaryDisplay,
         string secondaryName,
-        bool secondaryFirst = false)
+        bool secondaryFirst = false,
+        string? overridePrimaryDisplay = null)
     {
         if (string.IsNullOrEmpty(fullReq) || string.IsNullOrWhiteSpace(primaryDisplay) || string.IsNullOrWhiteSpace(secondaryName))
             return null;
 
         string normReq = NormalizeNfc(fullReq);
-        string normPrimary = NormalizeNfc(primaryDisplay);
+        string normMatchPrimary = NormalizeNfc(primaryDisplay);
+        string normPrimary = !string.IsNullOrWhiteSpace(overridePrimaryDisplay)
+            ? NormalizeNfc(overridePrimaryDisplay.Trim())
+            : normMatchPrimary;
         string normSecondary = NormalizeNfc(secondaryName.Trim());
 
-        int idx = normReq.LastIndexOf(normPrimary, StringComparison.Ordinal);
+        int idx = normReq.LastIndexOf(normMatchPrimary, StringComparison.Ordinal);
         if (idx < 0)
             return null;
 
         string prefix = normReq[..idx];
-        string suffix = normReq[(idx + normPrimary.Length)..];
+        string suffix = normReq[(idx + normMatchPrimary.Length)..];
 
         if (!secondaryFirst)
         {
@@ -434,7 +446,8 @@ public static class TooltipPatch
         int amount,
         string primaryDisplay,
         string secondaryName,
-        bool secondaryFirst)
+        bool secondaryFirst,
+        string? overridePrimaryDisplay = null)
     {
         if (Game1.content == null)
             return;
@@ -442,7 +455,7 @@ public static class TooltipPatch
         try
         {
             string fullReq = Game1.content.LoadString("Strings\\UI:ItemHover_Requirements", amount, primaryDisplay);
-            StructuredTextComposition? comp = BuildBarterComposition(fullReq, primaryDisplay, secondaryName, secondaryFirst);
+            StructuredTextComposition? comp = BuildBarterComposition(fullReq, primaryDisplay, secondaryName, secondaryFirst, overridePrimaryDisplay);
             if (comp != null)
             {
                 for (int i = 0; i < entries.Count; i++)
@@ -480,14 +493,22 @@ public static class TooltipPatch
                 SourceId secondarySource = SourceId.Parse(cfg.SecondaryLanguage);
                 BilingualNamePair pair = _resolver.Resolve(hoveredItem, primarySource, secondarySource, cfg.FallbackToVanillaEnglish, cfg.HideDuplicateNames);
 
+                string? recipeSuffix = TryLoadLiveRecipeSuffix();
+                SplitTooltipSuffix(hoverTitle, out string liveBase, out _, recipeSuffix);
+                string? overridePrimary = !string.IsNullOrWhiteSpace(pair.Primary) &&
+                    !ItemNameResolver.AreEquivalentNames(pair.Primary, hoveredItem.DisplayName) &&
+                    ItemNameResolver.AreEquivalentNames(liveBase, hoveredItem.DisplayName)
+                    ? pair.Primary
+                    : null;
+
                 float maxTitleW = ComputeMaxTooltipTitleWidth(craftingIngredients, additionalCraftMaterials);
                 StructuredTextComposition? comp = BuildTooltipComposition(
                     hoverTitle,
                     pair.Secondary,
                     cfg.SecondaryFirst,
                     cfg.HideDuplicateNames,
-                    overridePrimaryName: null,
-                    TryLoadLiveRecipeSuffix(),
+                    overridePrimaryName: overridePrimary,
+                    recipeSuffix,
                     maxTitleWidth: maxTitleW);
 
                 if (comp != null)

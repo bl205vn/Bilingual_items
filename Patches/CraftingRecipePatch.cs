@@ -60,6 +60,7 @@ public static class CraftingRecipePatch
     private static ISourceCatalog? _catalog;
     private static Func<ModConfig>? _getConfig;
     private static Func<bool>? _isEnabled;
+    private static Func<string>? _getLiveLocale;
     private static Action<string>? _warnOnce;
     private static bool _loggedError;
 
@@ -70,13 +71,15 @@ public static class CraftingRecipePatch
         ISourceCatalog catalog,
         Func<ModConfig> getConfig,
         Func<bool> isEnabled,
-        Action<string>? warnOnce = null)
+        Action<string>? warnOnce = null,
+        Func<string>? getLiveLocale = null)
     {
         _resolver = resolver;
         _catalog = catalog;
         _getConfig = getConfig;
         _isEnabled = isEnabled;
         _warnOnce = warnOnce;
+        _getLiveLocale = getLiveLocale;
         _loggedError = false;
     }
 
@@ -135,13 +138,16 @@ public static class CraftingRecipePatch
         bool primHasParen = TrySplitTrailingParens(primary, out string primRoot, out string primParen);
         bool secHasParen = TrySplitTrailingParens(secondary, out string secRoot, out string secParen);
 
-        if (hideDuplicates && ItemNameResolver.AreEquivalentNames(primRoot, secRoot))
+        bool sameRoot = ItemNameResolver.AreEquivalentNames(primRoot, secRoot);
+        bool sameParen = (!primHasParen && !secHasParen) ||
+                         (primHasParen && secHasParen && ItemNameResolver.AreEquivalentNames(primParen, secParen));
+        if (hideDuplicates && sameRoot && sameParen)
             return null;
 
         Func<StructuredTextComposition, Vector2> measureFn =
             measureComposition ?? (static c => new Vector2(c.FullText.Length * 10f, 24f));
 
-        bool shareSingleParen = primHasParen && secHasParen;
+        bool shareSingleParen = primHasParen && secHasParen && (!sameRoot || sameParen);
         string sharedParenSuffix = shareSingleParen
             ? " " + (secondaryFirst ? secParen : primParen)
             : string.Empty;
@@ -153,55 +159,14 @@ public static class CraftingRecipePatch
             ? (secondaryFirst ? primRoot : secRoot)
             : (secondaryFirst ? primary : secondary);
 
-        StructuredTextComposition BuildSlashCandidate(string subText, float promScale = 1f, float subScale = 1f)
-        {
-            if (!secondaryFirst)
-            {
-                string left = fullProm + " / ";
-                string full = left + subText + sharedParenSuffix;
-                var spans = new List<RoleSpan>(3)
-                {
-                    new(0, left.Length, FontRole.Primary, IsSubordinate: false),
-                    new(left.Length, subText.Length, FontRole.Secondary, IsSubordinate: true)
-                };
-                if (sharedParenSuffix.Length > 0)
-                    spans.Add(new(left.Length + subText.Length, sharedParenSuffix.Length, FontRole.Primary, IsSubordinate: false));
-                return new StructuredTextComposition(full, spans)
-                {
-                    PrimaryScaleFactor = promScale,
-                    SecondaryScaleFactor = subScale,
-                    IsInlineSubordinate = true
-                };
-            }
-            else
-            {
-                string full = fullProm + " / " + subText + sharedParenSuffix;
-                var spans = new List<RoleSpan>(4)
-                {
-                    new(0, fullProm.Length, FontRole.Secondary, IsSubordinate: false),
-                    new(fullProm.Length, 3, FontRole.Primary, IsSubordinate: false),
-                    new(fullProm.Length + 3, subText.Length, FontRole.Primary, IsSubordinate: true)
-                };
-                if (sharedParenSuffix.Length > 0)
-                    spans.Add(new(fullProm.Length + 3 + subText.Length, sharedParenSuffix.Length, FontRole.Secondary, IsSubordinate: false));
-                return new StructuredTextComposition(full, spans)
-                {
-                    PrimaryScaleFactor = subScale,
-                    SecondaryScaleFactor = promScale,
-                    SwapRoleProminence = true,
-                    IsInlineSubordinate = true
-                };
-            }
-        }
-
-        StructuredTextComposition fullComp = BuildSlashCandidate(fullSub);
+        StructuredTextComposition fullComp = BuildNegativeCategorySlashCandidate(fullProm, fullSub, sharedParenSuffix, secondaryFirst);
         if (measureFn(fullComp).X <= maxWidth)
             return fullComp;
 
         for (int sIdx = 0; sIdx < CompactShrinkLadder.Length; sIdx++)
         {
             (float pScale, float sScale) = CompactShrinkLadder[sIdx];
-            StructuredTextComposition shrunk = BuildSlashCandidate(fullSub, pScale, sScale);
+            StructuredTextComposition shrunk = BuildNegativeCategorySlashCandidate(fullProm, fullSub, sharedParenSuffix, secondaryFirst, pScale, sScale);
             if (measureFn(shrunk).X <= maxWidth)
                 return shrunk;
         }
@@ -242,6 +207,64 @@ public static class CraftingRecipePatch
         return CompositionLayout.WrapTwoRoleCompositionToWidth(floorTwoLine, maxWidth, measureFn);
     }
 
+    private static StructuredTextComposition BuildNegativeCategorySlashCandidate(
+        string fullProm,
+        string subText,
+        string sharedParenSuffix,
+        bool secondaryFirst,
+        float promScale = 1f,
+        float subScale = 1f)
+    {
+        if (!secondaryFirst)
+        {
+            string left = fullProm + " / ";
+            string full = left + subText + sharedParenSuffix;
+            var spans = new List<RoleSpan>(3)
+            {
+                new(0, left.Length, FontRole.Primary, IsSubordinate: false),
+                new(left.Length, subText.Length, FontRole.Secondary, IsSubordinate: true)
+            };
+            if (sharedParenSuffix.Length > 0)
+                spans.Add(new(left.Length + subText.Length, sharedParenSuffix.Length, FontRole.Primary, IsSubordinate: false));
+            return new StructuredTextComposition(full, spans)
+            {
+                PrimaryScaleFactor = promScale,
+                SecondaryScaleFactor = subScale,
+                IsInlineSubordinate = true,
+                MaxSubordinateScaleMultiplier = StructuredTextComposition.FixedRowLargeMultiplier
+            };
+        }
+
+        string swappedFull = fullProm + " / " + subText + sharedParenSuffix;
+        var swappedSpans = new List<RoleSpan>(5)
+        {
+            new(0, fullProm.Length, FontRole.Secondary, IsSubordinate: false),
+            new(fullProm.Length, 3, FontRole.Primary, IsSubordinate: false),
+            new(fullProm.Length + 3, subText.Length, FontRole.Primary, IsSubordinate: true)
+        };
+        if (sharedParenSuffix.Length > 0)
+        {
+            int suffixStart = fullProm.Length + 3 + subText.Length;
+            if (sharedParenSuffix[0] == ' ' && sharedParenSuffix.Length > 1)
+            {
+                swappedSpans.Add(new(suffixStart, 1, FontRole.Primary, IsSubordinate: false));
+                swappedSpans.Add(new(suffixStart + 1, sharedParenSuffix.Length - 1, FontRole.Secondary, IsSubordinate: false));
+            }
+            else
+            {
+                swappedSpans.Add(new(suffixStart, sharedParenSuffix.Length, FontRole.Secondary, IsSubordinate: false));
+            }
+        }
+        return new StructuredTextComposition(swappedFull, swappedSpans)
+        {
+            PrimaryScaleFactor = subScale,
+            SecondaryScaleFactor = promScale,
+            SwapRoleProminence = true,
+            IsInlineSubordinate = true,
+            MaxSubordinateScaleMultiplier = StructuredTextComposition.FixedRowLargeMultiplier
+        };
+    }
+
     public static StructuredTextComposition? BuildClampedCompactIngredient(
         string primaryName,
         string? secondaryName,
@@ -280,7 +303,13 @@ public static class CraftingRecipePatch
             return null;
 
         Func<StructuredTextComposition, Vector2> measureFn = measureComposition ?? (static c => new Vector2(c.FullText.Length * 10f, 24f));
-        StructuredTextComposition fullComp = StructuredTextComposition.CreateCompact(string.Empty, primary, secondary, secondaryFirst);
+        StructuredTextComposition baseCompact = StructuredTextComposition.CreateCompact(string.Empty, primary, secondary, secondaryFirst);
+        var fullComp = new StructuredTextComposition(baseCompact.FullText, baseCompact.Spans)
+        {
+            SwapRoleProminence = baseCompact.SwapRoleProminence,
+            IsInlineSubordinate = true,
+            MaxSubordinateScaleMultiplier = StructuredTextComposition.FixedRowLargeMultiplier
+        };
         if (measureFn(fullComp).X <= maxWidth)
             return fullComp;
 
@@ -293,7 +322,8 @@ public static class CraftingRecipePatch
                 PrimaryScaleFactor = secondaryFirst ? subScale : promScale,
                 SecondaryScaleFactor = secondaryFirst ? promScale : subScale,
                 SwapRoleProminence = secondaryFirst,
-                IsInlineSubordinate = true
+                IsInlineSubordinate = true,
+                MaxSubordinateScaleMultiplier = StructuredTextComposition.FixedRowLargeMultiplier
             };
             if (measureFn(shrunkComp).X <= maxWidth)
                 return shrunkComp;
@@ -384,6 +414,8 @@ public static class CraftingRecipePatch
 
                 __state = BilingualRenderScope.Begin();
 
+                string liveLocale = _getLiveLocale?.Invoke() ?? "en";
+                SourceId primarySource = _catalog.ResolvePrimarySource("auto", liveLocale);
                 SourceId secondarySource = SourceId.Parse(cfg.SecondaryLanguage);
                 float maxIngredientWidth = ComputeMaxIngredientWidth(
                     width,
@@ -404,12 +436,16 @@ public static class CraftingRecipePatch
 
                     StructuredTextComposition? comp = null;
                     bool isNegativeCategory = IsNegativeCategoryKey(pair.Key);
+                    string renderedPrimary = !isNegativeCategory &&
+                        _resolver.ResolveById(pair.Key, primarySource) is { Length: > 0 } resolvedPrim
+                        ? resolvedPrim
+                        : primaryDisplay;
                     string? secondary = ResolveIngredientSecondary(pair.Key, _resolver, secondarySource, cfg.FallbackToVanillaEnglish, _catalog);
                     if (!string.IsNullOrWhiteSpace(secondary))
                     {
                         int fontMode = (int)cfg.SecondaryFontSize;
                         var memoKey = new IngredientMemoKey(
-                            primaryDisplay,
+                            renderedPrimary,
                             secondary,
                             (int)MathF.Round(maxIngredientWidth),
                             cfg.SecondaryFirst,
@@ -422,14 +458,14 @@ public static class CraftingRecipePatch
                         {
                             comp = isNegativeCategory
                                 ? BuildNegativeCategoryIngredientComposition(
-                                    primaryDisplay,
+                                    renderedPrimary,
                                     secondary,
                                     maxIngredientWidth,
                                     c => CompositionLayout.MeasureCompositionSize(Game1.smallFont, c, 10f),
                                     cfg.HideDuplicateNames,
                                     cfg.SecondaryFirst)
                                 : BuildClampedCompactComposition(
-                                    primaryDisplay,
+                                    renderedPrimary,
                                     secondary,
                                     maxIngredientWidth,
                                     c => CompositionLayout.MeasureCompositionSize(Game1.smallFont, c, 10f),

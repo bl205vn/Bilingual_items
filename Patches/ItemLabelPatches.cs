@@ -214,26 +214,32 @@ public static class ItemLabelPatches
         float maxWidth,
         Func<StructuredTextComposition, Vector2> measureComposition,
         bool hideDuplicates,
-        bool secondaryFirst)
+        bool secondaryFirst,
+        string? overridePrimaryRecipeName = null)
     {
         if (string.IsNullOrEmpty(fullSentence) || string.IsNullOrWhiteSpace(primaryRecipeName) || string.IsNullOrWhiteSpace(secondaryName))
             return null;
 
         string normSentence = fullSentence.Normalize(NormalizationForm.FormC);
-        string normPrimary = primaryRecipeName.Trim().Normalize(NormalizationForm.FormC);
+        string normMatchPrimary = primaryRecipeName.Trim().Normalize(NormalizationForm.FormC);
+        string normRenderedPrimary = !string.IsNullOrWhiteSpace(overridePrimaryRecipeName)
+            ? overridePrimaryRecipeName.Trim().Normalize(NormalizationForm.FormC)
+            : normMatchPrimary;
         string normSecondary = secondaryName.Trim().Normalize(NormalizationForm.FormC);
-        if (hideDuplicates && ItemNameResolver.AreEquivalentNames(normPrimary, normSecondary))
+        if (hideDuplicates && ItemNameResolver.AreEquivalentNames(normRenderedPrimary, normSecondary))
             return null;
 
-        int idx = normSentence.IndexOf(normPrimary, StringComparison.Ordinal);
+        int idx = normSentence.IndexOf(normMatchPrimary, StringComparison.Ordinal);
         if (idx < 0)
-            idx = normSentence.IndexOf(normPrimary, StringComparison.OrdinalIgnoreCase);
+            idx = normSentence.IndexOf(normMatchPrimary, StringComparison.OrdinalIgnoreCase);
         if (idx < 0)
             return null;
 
         string before = normSentence[..idx];
-        string matchedPrimary = normSentence.Substring(idx, normPrimary.Length);
-        string after = normSentence[(idx + normPrimary.Length)..];
+        string matchedPrimary = !string.IsNullOrWhiteSpace(overridePrimaryRecipeName)
+            ? normRenderedPrimary
+            : normSentence.Substring(idx, normMatchPrimary.Length);
+        string after = normSentence[(idx + normMatchPrimary.Length)..];
 
         StructuredTextComposition compact = StructuredTextComposition.CreateCompact(before, matchedPrimary, normSecondary, secondaryFirst);
         string finalFullText = compact.FullText + after;
@@ -314,6 +320,7 @@ public static class ItemLabelPatches
                 DrawOffsetY = -24f,
                 InterLinePadOverride = 2f,
                 UseTightOpticalStack = true,
+                CenterLinesHorizontally = true,
                 PrimaryScaleFactor = sc,
                 SecondaryScaleFactor = sc,
                 SwapRoleProminence = secondaryFirst,
@@ -328,6 +335,7 @@ public static class ItemLabelPatches
             DrawOffsetY = -28f,
             InterLinePadOverride = 2f,
             UseTightOpticalStack = true,
+            CenterLinesHorizontally = true,
             PrimaryScaleFactor = scales[^1],
             SecondaryScaleFactor = scales[^1],
             SwapRoleProminence = secondaryFirst,
@@ -415,6 +423,17 @@ public static class ItemLabelPatches
         SourceId secondarySource = SourceId.Parse(cfg.SecondaryLanguage);
         pair = _resolver.Resolve(item, primarySource, secondarySource, cfg.FallbackToVanillaEnglish, cfg.HideDuplicateNames);
         return !string.IsNullOrWhiteSpace(pair.Secondary);
+    }
+
+    private static string? TryResolveRecipePrimary(string qualifiedId)
+    {
+        if (_resolver == null || _catalog == null || string.IsNullOrWhiteSpace(qualifiedId))
+            return null;
+
+        string liveLocale = _getLiveLocale?.Invoke() ?? "en";
+        SourceId primarySource = _catalog.ResolvePrimarySource("auto", liveLocale);
+        string? prim = _resolver.ResolveById(qualifiedId, primarySource);
+        return string.IsNullOrWhiteSpace(prim) ? null : prim;
     }
 
     private static string? TryResolveRecipeSecondary(string qualifiedId, ModConfig cfg)
@@ -572,8 +591,9 @@ public static class ItemLabelPatches
                     int textY = (int)position.Y + 12;
                     float availWidth = Math.Max(120f, totalPosX - textX - 18f);
 
+                    string renderedPrimary = !string.IsNullOrWhiteSpace(pair.Primary) ? pair.Primary : item.DisplayName;
                     StructuredTextComposition? comp = BuildDirectRowComposition(
-                        item.DisplayName,
+                        renderedPrimary,
                         pair.Secondary,
                         " x" + singlePriceText,
                         availWidth,
@@ -665,8 +685,9 @@ public static class ItemLabelPatches
 
                     if (TryResolveItemPair(item, cfg, out BilingualNamePair? pair) && pair?.Secondary != null)
                     {
+                        string renderedPrimary = !string.IsNullOrWhiteSpace(pair.Primary) ? pair.Primary : item.DisplayName;
                         StructuredTextComposition? comp = BuildDirectRowComposition(
-                            item.DisplayName,
+                            renderedPrimary,
                             pair.Secondary,
                             string.Empty,
                             availWidth,
@@ -753,6 +774,7 @@ public static class ItemLabelPatches
                     if (string.IsNullOrWhiteSpace(qid))
                         continue;
 
+                    string? primaryOverride = TryResolveRecipePrimary(qid);
                     string? secondary = TryResolveRecipeSecondary(qid, cfg);
                     if (string.IsNullOrWhiteSpace(secondary))
                         continue;
@@ -762,7 +784,7 @@ public static class ItemLabelPatches
                     string vanillaMsg = Game1.content.LoadString("Strings\\UI:LevelUp_NewRecipe", cookingOrCrafting, recipe.DisplayName);
 
                     var key = new InlineRecipeMemoKey(
-                        recipe.DisplayName,
+                        primaryOverride ?? recipe.DisplayName,
                         secondary,
                         vanillaMsg,
                         (int)MathF.Round(maxWidth),
@@ -780,7 +802,8 @@ public static class ItemLabelPatches
                             maxWidth,
                             MeasureCompositionWithSmallFont,
                             cfg.HideDuplicateNames,
-                            cfg.SecondaryFirst);
+                            cfg.SecondaryFirst,
+                            primaryOverride);
                         InlineRecipeCache.Set(key, comp);
                     }
 
@@ -838,6 +861,7 @@ public static class ItemLabelPatches
                 if (string.IsNullOrWhiteSpace(qid))
                     return;
 
+                string? primaryOverride = TryResolveRecipePrimary(qid);
                 string? secondary = TryResolveRecipeSecondary(qid, cfg);
                 if (string.IsNullOrWhiteSpace(secondary))
                     return;
@@ -847,7 +871,7 @@ public static class ItemLabelPatches
                 int fontGen = BilingualFontManager.Instance?.FlushAndGetGeneration() ?? 0;
 
                 var key = new InlineRecipeMemoKey(
-                    __instance.learnedRecipe,
+                    primaryOverride ?? __instance.learnedRecipe,
                     secondary,
                     expectedFooter,
                     (int)MathF.Round(maxWidth),
@@ -865,7 +889,8 @@ public static class ItemLabelPatches
                         maxWidth,
                         MeasureCompositionWithDialogueFont,
                         cfg.HideDuplicateNames,
-                        cfg.SecondaryFirst);
+                        cfg.SecondaryFirst,
+                        primaryOverride);
                     InlineRecipeCache.Set(key, comp);
                 }
 
@@ -969,8 +994,9 @@ public static class ItemLabelPatches
             if (!TryResolveItemPair(rewardObj, cfg, out BilingualNamePair? pair) || pair?.Secondary == null)
                 return;
 
+            string renderedPrimary = !string.IsNullOrWhiteSpace(pair.Primary) ? pair.Primary : data.DisplayName;
             StructuredTextComposition? comp = BuildSpecialOrderRewardComposition(
-                data.DisplayName,
+                renderedPrimary,
                 pair.Secondary,
                 maxWidth: 360f,
                 MeasureCompositionWithDialogueFont,

@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Builds, deploys, launches Stardew Valley 1.6.15 via SMAPI, auto-loads a test save,
     triggers BilingualItems.DebugHarness visual + telemetry tests, and prints the summary.
@@ -7,6 +7,8 @@
 param(
     [string]$GamePath = "E:\SteamLibrary\steamapps\common\Stardew Valley phiên bản - 1.6.15",
     [string]$SaveFolder = "latest",
+    [string]$RunId = "",
+    [string]$OutputDirectory = "",
     [string]$Suite = "all",
     [string[]]$Scenarios = @(),
     [ValidateSet("current", "false", "true", "both")][string]$SecondaryFirstMode = "current",
@@ -50,7 +52,7 @@ $harnessModDir = Join-Path $GamePath "Mods\BilingualItems.DebugHarness"
 $ipcDir = Join-Path $harnessModDir "ipc"
 New-Item -ItemType Directory -Force -Path $ipcDir | Out-Null
 
-$runId = Get-Date -Format "yyyyMMdd_HHmmss"
+$runId = if (-not [string]::IsNullOrWhiteSpace($RunId)) { $RunId.Trim() } else { Get-Date -Format "yyyyMMdd_HHmmss" }
 $requestPath = Join-Path $ipcDir "request.json"
 $latestResultPath = Join-Path $ipcDir "latest_result.json"
 
@@ -66,6 +68,7 @@ else { @() }
 
 $requestObj = [ordered]@{
     runId                  = $runId
+    outputDirectory        = if ([string]::IsNullOrWhiteSpace($OutputDirectory)) { $null } else { $OutputDirectory.Trim() }
     suite                  = $Suite
     scenarios              = $scenarioList
     secondaryFirstModes    = $sfModes
@@ -135,6 +138,7 @@ Write-Host "  Summary    : $($resultPtr.summaryPath)"
 
 if ($resultPtr.summaryPath -and (Test-Path $resultPtr.summaryPath)) {
     $summary = ([System.IO.File]::ReadAllText($resultPtr.summaryPath, $Utf8NoBom)) | ConvertFrom-Json
+    Write-Host "  LoadedSave : $($summary.environment.saveFolder) (locale=$($summary.environment.liveLocale))" -ForegroundColor Green
     Write-Host "`n--- Scenarios ---" -ForegroundColor Cyan
     $summary.scenarios | ForEach-Object {
         $draws = $_.telemetry.drawCount
@@ -148,6 +152,18 @@ if ($resultPtr.summaryPath -and (Test-Path $resultPtr.summaryPath)) {
         if ($_.error) {
             Write-Host "           ERROR: $($_.error)" -ForegroundColor Red
         }
+    }
+}
+
+if ($ExitAfterRun) {
+    $exitDeadline = (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $exitDeadline) {
+        $proc = Get-Process -Name "StardewModdingAPI" -ErrorAction SilentlyContinue
+        if (-not $proc) {
+            Write-Host "Confirmed StardewModdingAPI process exited cleanly." -ForegroundColor DarkGreen
+            break
+        }
+        Start-Sleep -Milliseconds 500
     }
 }
 

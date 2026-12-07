@@ -167,36 +167,40 @@ public static class ItemHoverPatches
         string? itemDisplayName,
         string? secondaryName,
         bool secondaryFirst,
-        bool hideDuplicates)
+        bool hideDuplicates,
+        string? overridePrimaryName = null)
     {
         if (string.IsNullOrWhiteSpace(hoverText) || string.IsNullOrWhiteSpace(itemDisplayName) || string.IsNullOrWhiteSpace(secondaryName))
             return null;
 
-        string primaryItem = itemDisplayName.Trim();
-        if (primaryItem == "???")
+        string liveItem = itemDisplayName.Trim();
+        if (liveItem == "???")
             return null;
 
+        string primaryItem = !string.IsNullOrWhiteSpace(overridePrimaryName) ? overridePrimaryName.Trim() : liveItem;
         string secondary = secondaryName.Trim();
         if (hideDuplicates && ItemNameResolver.AreEquivalentNames(primaryItem, secondary))
             return null;
 
         // ShopMenu sets hoverText = i2.DisplayName + " x" + i2.Stack (+ optional "\n\n" + desc + "\n")
-        if (!hoverText.StartsWith(primaryItem, StringComparison.Ordinal))
+        if (!hoverText.StartsWith(liveItem, StringComparison.Ordinal))
             return null;
 
         int firstLineEnd = hoverText.IndexOfAny(new[] { '\r', '\n' });
         string headerLine = firstLineEnd < 0 ? hoverText : hoverText[..firstLineEnd];
+        string countSuffix = headerLine[liveItem.Length..];
+        string renderedHeaderLine = string.Concat(primaryItem, countSuffix);
         string bodySuffix = firstLineEnd < 0 ? string.Empty : hoverText[firstLineEnd..];
 
         if (!secondaryFirst)
         {
-            string fullText = string.Concat(headerLine, "\n", secondary, bodySuffix);
-            int line2Start = headerLine.Length + 1;
+            string fullText = string.Concat(renderedHeaderLine, "\n", secondary, bodySuffix);
+            int line2Start = renderedHeaderLine.Length + 1;
             int suffixStart = line2Start + secondary.Length;
 
             var spans = new List<RoleSpan>(3)
             {
-                new(0, headerLine.Length, FontRole.Primary, IsSubordinate: false),
+                new(0, renderedHeaderLine.Length, FontRole.Primary, IsSubordinate: false),
                 new(line2Start, secondary.Length, FontRole.Secondary, IsSubordinate: true)
             };
             if (bodySuffix.Length > 0)
@@ -205,7 +209,6 @@ public static class ItemHoverPatches
             return new StructuredTextComposition(fullText, spans);
         }
 
-        string countSuffix = headerLine[primaryItem.Length..];
         string line1 = string.Concat(secondary, countSuffix);
         string swappedText = string.Concat(line1, "\n", primaryItem, bodySuffix);
         var swappedSpans = new List<RoleSpan>(4);
@@ -318,6 +321,7 @@ public static class ItemHoverPatches
                 DrawOffsetY = rung.OffsetY,
                 InterLinePadOverride = rung.Pad,
                 UseTightOpticalStack = true,
+                CenterLinesHorizontally = true,
                 PrimaryScaleFactor = secondaryFirst ? rung.SubScale : rung.PromScale,
                 SecondaryScaleFactor = secondaryFirst ? rung.PromScale : rung.SubScale,
                 SwapRoleProminence = secondaryFirst
@@ -333,6 +337,7 @@ public static class ItemHoverPatches
             DrawOffsetY = floorRung.OffsetY,
             InterLinePadOverride = floorRung.Pad,
             UseTightOpticalStack = true,
+            CenterLinesHorizontally = true,
             PrimaryScaleFactor = secondaryFirst ? floorRung.SubScale : floorRung.PromScale,
             SecondaryScaleFactor = secondaryFirst ? floorRung.PromScale : floorRung.SubScale,
             SwapRoleProminence = secondaryFirst
@@ -515,6 +520,9 @@ public static class ItemHoverPatches
                         string boldTitle = __instance.boldTitleText;
                         if (!string.IsNullOrWhiteSpace(boldTitle) && boldTitle.Trim() != "???")
                         {
+                            string? primarySalable = __instance.hoveredItem is MovieConcession mcPrim
+                                ? ResolveMovieConcessionSecondary(mcPrim, _resolver, _catalog, primarySource, fallbackToEn: false)
+                                : _resolver.ResolveById(__instance.hoveredItem.QualifiedItemId, primarySource);
                             string? secondary = __instance.hoveredItem is MovieConcession concession
                                 ? ResolveMovieConcessionSecondary(concession, _resolver, _catalog, secondarySource, cfg.FallbackToVanillaEnglish)
                                 : _resolver.ResolveById(__instance.hoveredItem.QualifiedItemId, secondarySource);
@@ -522,8 +530,9 @@ public static class ItemHoverPatches
                             if (string.IsNullOrWhiteSpace(secondary) && cfg.FallbackToVanillaEnglish && !secondarySource.IsBaseOrEnglish)
                                 secondary = _resolver.ResolveById(__instance.hoveredItem.QualifiedItemId, SourceId.VanillaEnglish);
 
+                            string effectiveTitle = !string.IsNullOrWhiteSpace(primarySalable) ? primarySalable : boldTitle;
                             if (!string.IsNullOrWhiteSpace(secondary) &&
-                                (!cfg.HideDuplicateNames || !ItemNameResolver.AreEquivalentNames(boldTitle, secondary)))
+                                (!cfg.HideDuplicateNames || !ItemNameResolver.AreEquivalentNames(effectiveTitle, secondary)))
                             {
                                 float maxTitleW = TooltipPatch.ComputeMaxTooltipTitleWidth(null);
                                 StructuredTextComposition? titleComp = TooltipPatch.BuildTooltipComposition(
@@ -531,6 +540,7 @@ public static class ItemHoverPatches
                                     secondary,
                                     cfg.SecondaryFirst,
                                     cfg.HideDuplicateNames,
+                                    overridePrimaryName: primarySalable,
                                     maxTitleWidth: maxTitleW);
 
                                 if (titleComp != null)
@@ -554,7 +564,8 @@ public static class ItemHoverPatches
                                 sellItem.DisplayName,
                                 pair.Secondary,
                                 cfg.SecondaryFirst,
-                                cfg.HideDuplicateNames);
+                                cfg.HideDuplicateNames,
+                                pair.Primary);
 
                             if (sellComp != null)
                             {
@@ -770,10 +781,13 @@ public static class ItemHoverPatches
                 if (data == null || data.IsErrorItem || string.IsNullOrWhiteSpace(data.DisplayName))
                     return;
 
+                string liveLocale = _getLiveLocale?.Invoke() ?? "en";
+                SourceId primarySource = _catalog.ResolvePrimarySource("auto", liveLocale);
+                string renderedPrimary = _resolver.ResolveById(data.QualifiedItemId, primarySource) ?? data.DisplayName;
                 int fontGen = BilingualFontManager.Instance?.FlushAndGetGeneration() ?? 0;
                 var memoKey = new FishPopupMemoKey(
                     data.QualifiedItemId,
-                    data.DisplayName,
+                    renderedPrimary,
                     cfg.SecondaryLanguage ?? string.Empty,
                     cfg.SecondaryFirst,
                     cfg.FallbackToVanillaEnglish,
@@ -789,7 +803,7 @@ public static class ItemHoverPatches
                         secondary = _resolver.ResolveById(data.QualifiedItemId, SourceId.VanillaEnglish);
 
                     comp = FishingCatchLayout.BuildFishPopupComposition(
-                        data.DisplayName,
+                        renderedPrimary,
                         secondary,
                         cfg.SecondaryFirst,
                         cfg.HideDuplicateNames,
@@ -885,6 +899,8 @@ public static class ItemHoverPatches
             ModConfig cfg)
         {
             var list = new List<(string VanillaKey, StructuredTextComposition Comp)>();
+            string liveLocale = _getLiveLocale?.Invoke() ?? "en";
+            SourceId primarySource = _catalog!.ResolvePrimarySource("auto", liveLocale);
             SourceId secondarySource = SourceId.Parse(cfg.SecondaryLanguage);
 
             for (int i = 0; i < rewards.Count; i++)
@@ -897,12 +913,13 @@ public static class ItemHoverPatches
                 if (string.IsNullOrWhiteSpace(itemId))
                     continue;
 
-                string? secondary = _resolver!.ResolveById(itemId, secondarySource);
+                string renderedPrimary = _resolver!.ResolveById(itemId, primarySource) ?? c.name;
+                string? secondary = _resolver.ResolveById(itemId, secondarySource);
                 if (string.IsNullOrWhiteSpace(secondary) && cfg.FallbackToVanillaEnglish && !secondarySource.IsBaseOrEnglish)
                     secondary = _resolver.ResolveById(itemId, SourceId.VanillaEnglish);
 
                 StructuredTextComposition? comp = BuildMasteryRewardTitleComposition(
-                    c.name,
+                    renderedPrimary,
                     secondary,
                     cfg.HideDuplicateNames,
                     maxWidth,
@@ -1000,9 +1017,13 @@ public static class ItemHoverPatches
 
             BilingualNamePair fishPair = _resolver!.Resolve(fishItem, primarySource, secondarySource, cfg.FallbackToVanillaEnglish, cfg.HideDuplicateNames);
             string pondTitleKey = Game1.content.LoadString("Strings\\UI:PondQuery_Name", fishItem.DisplayName);
+            string fishPrimary = !string.IsNullOrWhiteSpace(fishPair.Primary) ? fishPair.Primary : fishItem.DisplayName;
+            string renderedPondTitle = !string.Equals(fishPrimary, fishItem.DisplayName, StringComparison.Ordinal)
+                ? pondTitleKey.Replace(fishItem.DisplayName, fishPrimary, StringComparison.Ordinal)
+                : pondTitleKey;
             StructuredTextComposition? titleComp = BuildPondTitleComposition(
-                pondTitleKey,
-                fishItem.DisplayName,
+                renderedPondTitle,
+                fishPrimary,
                 fishPair.Secondary,
                 cfg.HideDuplicateNames,
                 cfg.SecondaryFirst);
@@ -1012,28 +1033,42 @@ public static class ItemHoverPatches
 
             if (!string.IsNullOrWhiteSpace(statusText))
             {
+                string renderedStatusText = statusText;
                 var candidates = new List<(string Primary, string Secondary)>();
                 if (neededItem != null && !string.IsNullOrWhiteSpace(neededItem.DisplayName))
                 {
                     BilingualNamePair needPair = _resolver.Resolve(neededItem, primarySource, secondarySource, cfg.FallbackToVanillaEnglish, cfg.HideDuplicateNames);
+                    string needPrimary = !string.IsNullOrWhiteSpace(needPair.Primary) ? needPair.Primary : neededItem.DisplayName;
+                    if (!string.Equals(needPrimary, neededItem.DisplayName, StringComparison.Ordinal))
+                    {
+                        string pluralLive = ItemNameResolver.LexiconPluralize(neededItem.DisplayName);
+                        if (!string.Equals(pluralLive, neededItem.DisplayName, StringComparison.OrdinalIgnoreCase))
+                            renderedStatusText = renderedStatusText.Replace(pluralLive, needPrimary, StringComparison.Ordinal);
+                        renderedStatusText = renderedStatusText.Replace(neededItem.DisplayName, needPrimary, StringComparison.Ordinal);
+                    }
+
                     if (!string.IsNullOrWhiteSpace(needPair.Secondary))
                     {
-                        candidates.Add((neededItem.DisplayName, needPair.Secondary));
-                        string pluralNeeded = ItemNameResolver.LexiconPluralize(neededItem.DisplayName);
-                        if (!string.Equals(pluralNeeded, neededItem.DisplayName, StringComparison.OrdinalIgnoreCase))
+                        candidates.Add((needPrimary, needPair.Secondary));
+                        string pluralNeeded = ItemNameResolver.LexiconPluralize(needPrimary);
+                        if (!string.Equals(pluralNeeded, needPrimary, StringComparison.OrdinalIgnoreCase))
                             candidates.Add((pluralNeeded, needPair.Secondary));
                     }
                 }
 
                 if (!string.IsNullOrWhiteSpace(fishPair.Secondary))
-                    candidates.Add((fishItem.DisplayName, fishPair.Secondary));
+                {
+                    if (!string.Equals(fishPrimary, fishItem.DisplayName, StringComparison.Ordinal))
+                        renderedStatusText = renderedStatusText.Replace(fishItem.DisplayName, fishPrimary, StringComparison.Ordinal);
+                    candidates.Add((fishPrimary, fishPair.Secondary));
+                }
 
                 if (candidates.Count > 0)
                 {
                     int wrapWidth = Math.Max(1, PondQueryMenu.width - IClickableMenu.spaceToClearSideBorder * 2 - 64);
                     statusKey = Game1.parseText(statusText, Game1.smallFont, wrapWidth);
                     statusComp = BuildPondStatusComposition(
-                        statusText,
+                        renderedStatusText,
                         candidates,
                         cfg.HideDuplicateNames,
                         Math.Max(1f, wrapWidth - 4f),

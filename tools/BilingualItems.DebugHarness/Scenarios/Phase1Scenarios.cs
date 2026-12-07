@@ -247,24 +247,29 @@ public static class Phase1Scenarios
 
         public void Open(ScenarioContext ctx)
         {
-            string parsnipName = ItemRegistry.GetDataOrErrorItem("(O)24").DisplayName;
-            bool isEn = Game1.content.GetCurrentLanguage() == LocalizedContentManager.LanguageCode.en;
-            string objective = isEn
-                ? $"Bring Robin a {parsnipName}."
-                : $"Mang cho Robin 1 {parsnipName}.";
-            string storyDesc = isEn
-                ? $"Robin wants a fresh crop for her kitchen today. Try bringing her a {parsnipName}."
-                : $"Robin đang cần một ít nông sản tươi cho bữa tối hôm nay. Hãy mang cho cô ấy 1 {parsnipName}.";
+            Item parsnipItem = ItemRegistry.Create("(O)24");
+            string parsnipName = parsnipItem.DisplayName;
+            NPC? robin = Game1.getCharacterFromName("Robin");
+
+            string fallbackObj = $"Bring Robin 1 {parsnipName}.";
+            string storyDesc = robin != null
+                ? new DescriptionElement("Strings\\StringsFromCSFiles:ItemDeliveryQuest.cs.13608", robin).loadDescriptionElement()
+                : $"Robin wants a fresh crop today: {parsnipName}.";
 
             var delivery = new ItemDeliveryQuest
             {
-                questTitle = "Bilingual Delivery Test",
+                questTitle = Game1.content.LoadString("Strings\\1_6_Strings:ItemDeliveryQuestTitle", parsnipName),
                 questDescription = storyDesc,
-                currentObjective = objective,
+                currentObjective = fallbackObj,
                 targetMessage = "Thank you!"
             };
             delivery.target.Value = "Robin";
             delivery.ItemId.Value = "(O)24";
+            if (robin != null)
+            {
+                delivery.objective.Value = new DescriptionElement("Strings\\StringsFromCSFiles:ItemDeliveryQuest.cs.13614", robin, parsnipItem);
+                delivery.reloadObjective();
+            }
 
             _injectedQuest = delivery;
             // QuestLog.GetAllQuests() reverses Game1.player.questLog, so append at the end to land at index 0.

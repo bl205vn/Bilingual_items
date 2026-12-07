@@ -426,6 +426,36 @@ public sealed class QuestLogObjectiveTests
     }
 
     [Fact]
+    public void BuildQuestRubyObjectiveComposition_WrapsPrimarySentenceIndependentlyOfRubyWidth()
+    {
+        // Even if a measure delegate were affected by ruby width, BuildQuestRubyObjectiveComposition
+        // must lay out the primary sentence with zero RubyAnnotations attached so ultra-wide rubies
+        // NEVER force premature line breaks or stretch primary word positions (Principles 1 & 2).
+        static float MeasureInflatedIfRubyPresent(StructuredTextComposition comp)
+        {
+            float baseW = comp.FullText.Split('\n').Max(l => l.Length * 10f);
+            return comp.RubyAnnotations is { Count: > 0 } ? baseW + 999f : baseW;
+        }
+
+        // Sentence is 32 chars * 10 = 320px <= 400px maxWidth, while ruby is 65 chars long.
+        // Primary sentence MUST remain on 1 unbroken line, and the ruby must be preserved (never dropped).
+        StructuredTextComposition? comp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
+            "Bring Robin 1 piece of Hardwood.",
+            new[] { ("Hardwood", "Ultra Long Translated Secondary Item Name That Overhangs Both Sides") },
+            secondaryFirst: false,
+            hideDuplicates: true,
+            maxWidth: 400f,
+            MeasureInflatedIfRubyPresent);
+
+        Assert.NotNull(comp);
+        Assert.Equal("Bring Robin 1 piece of Hardwood.", comp!.FullText);
+        Assert.DoesNotContain("\n", comp.FullText);
+        RubyAnnotation ann = Assert.Single(comp.RubyAnnotations!);
+        Assert.Equal("Hardwood", comp.FullText.Substring(ann.BaseStart, ann.BaseLength));
+        Assert.Equal("Ultra Long Translated Secondary Item Name That Overhangs Both Sides", ann.GlossText);
+    }
+
+    [Fact]
     public void QuestLogDrawPatch_FinalizerDisposesScopeCleanlyOnException()
     {
         BilingualRenderScope.Reset();
@@ -490,5 +520,27 @@ public sealed class QuestLogObjectiveTests
         Assert.Equal(FontRole.Secondary, multiWordWrapped.GetRoleAt(qSecStart));
         Assert.Equal(FontRole.Secondary, multiWordWrapped.GetRoleAt(qSecStart + "(Refined Quartz)".Length - 1));
         Assert.Equal(FontRole.Primary, multiWordWrapped.GetRoleAt(multiWordWrapped.FullText.Length - 1));
+    }
+
+    [Fact]
+    public void BuildQuestRubyObjectiveComposition_KeepsHyphenatedSuffixAttachedWhenWrappingAndExcludesFromRubyAnchor()
+    {
+        var huCandidates = new List<(string Primary, string Secondary)> { ("Paszternák", "Parsnip") };
+
+        // Full sentence length = 38 chars * 10 = 380px; with maxWidth = 360px, "Paszternák-t." must wrap together
+        // onto line 2 (never orphaning "-t." alone), while RubyAnnotation anchors strictly to "Paszternák".
+        StructuredTextComposition? comp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
+            "Vigyél Robin részére egy Paszternák-t.",
+            huCandidates,
+            secondaryFirst: false,
+            hideDuplicates: true,
+            maxWidth: 360f,
+            static c => c.FullText.Length * 10f);
+
+        Assert.NotNull(comp);
+        Assert.Equal("Vigyél Robin részére egy\nPaszternák-t.", comp!.FullText);
+        RubyAnnotation ruby = Assert.Single(comp.RubyAnnotations!);
+        Assert.Equal("Paszternák", comp.FullText.Substring(ruby.BaseStart, ruby.BaseLength));
+        Assert.Equal("Parsnip", ruby.GlossText);
     }
 }

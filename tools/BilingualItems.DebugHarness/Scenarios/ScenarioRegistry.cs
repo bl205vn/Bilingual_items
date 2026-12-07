@@ -30,6 +30,7 @@ public sealed class ScenarioRegistry
                      .Concat(Phase2Scenarios.CreateAll())
                      .Concat(MissingAndEdgeCaseScenarios.CreateMissingScenarios())
                      .Concat(MissingAndEdgeCaseScenarios.CreateEdgeCaseScenarios())
+                     .Concat(RubyTextScenarios.CreateAll())
                      .Concat(QuestAuditScenarios.CreateAll()))
         {
             _scenarios.Add(s);
@@ -62,8 +63,9 @@ public sealed class ScenarioRegistry
             "missing" => _scenarios.Where(s => s.Phase == "Missing").ToList(),
             "edge" => _scenarios.Where(s => s.Phase == "Edge").ToList(),
             "bench" or "benchmark" => _scenarios.Where(s => BenchIds.Contains(s.Id)).ToList(),
+            "ruby" => _scenarios.Where(s => s.Phase == "Ruby").ToList(),
             "audit" => _scenarios.Where(s => s.Phase == "Audit").ToList(),
-            _ => _scenarios.Where(s => s.Phase != "Audit").ToList()
+            _ => _scenarios.Where(s => s.Phase != "Audit" && s.Phase != "Ruby").ToList()
         };
     }
 }

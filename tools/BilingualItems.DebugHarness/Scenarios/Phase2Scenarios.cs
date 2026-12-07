@@ -25,7 +25,8 @@ public static class Phase2Scenarios
         yield return new JunimoNoteBundleScenario();
         yield return new MuseumMenuScenario();
         yield return new MuseumPlaqueScenario();
-        yield return new GeodeMenuScenario();
+        yield return new GeodeMenuScenario(hoverInventory: true);
+        yield return new GeodeMenuScenario(hoverInventory: false);
         yield return new StorageContainerScenario();
         yield return new QuestContainerScenario();
         yield return new CarpenterMenuScenario("Robin", "14a_carpenter_robin");
@@ -260,9 +261,18 @@ public static class Phase2Scenarios
 
     private sealed class GeodeMenuScenario : ISurfaceScenario
     {
-        public string Id => "12_geode_menu";
+        private readonly bool _hoverInventory;
+
+        public GeodeMenuScenario(bool hoverInventory = true)
+        {
+            _hoverInventory = hoverInventory;
+        }
+
+        public string Id => _hoverInventory ? "12_geode_menu" : "12b_geode_treasure_unhovered";
         public string Phase => "P2";
-        public string Description => "GeodeMenu treasure display (Pipeline B)";
+        public string Description => _hoverInventory
+            ? "GeodeMenu inventory hover + cracked treasure (Pipeline B)"
+            : "GeodeMenu cracked geodeTreasure label on anvil without tooltip overlay (Pipeline B)";
 
         public void Open(ScenarioContext ctx)
         {
@@ -279,8 +289,13 @@ public static class Phase2Scenarios
 
         public void ApplyHover(ScenarioContext ctx, IClickableMenu? activeMenu)
         {
-            if (activeMenu is GeodeMenu gm && gm.inventory?.inventory.Count > 0)
-                SyntheticCursorController.HoverComponent(activeMenu, gm.inventory.inventory[0]);
+            if (activeMenu is GeodeMenu gm)
+            {
+                if (_hoverInventory && gm.inventory?.inventory.Count > 0)
+                    SyntheticCursorController.HoverComponent(activeMenu, gm.inventory.inventory[0]);
+                else
+                    SyntheticCursorController.HoverComponent(activeMenu, gm.geodeSpot);
+            }
         }
 
         public void Teardown(ScenarioContext ctx) => ctx.RestoreAll();

@@ -7,9 +7,11 @@ namespace BilingualItems.Patches;
 
 internal static class FishingCatchLayout
 {
-    public const float FishPopupMaxWidth = 268f;
-    public const float FishPopupMaxInkHeight = 46f;
-    private const float FishPopupTargetCenterY = 21f;
+    public const float FishPopupMaxWidth = 244f;
+    public const float FishPopupMaxInkHeight = 45f;
+    private const float FishPopupTargetCenterY = 20f;
+    private const float FishPopupSafeMinTopY = -3f;
+    private const float FishPopupSafeMaxBottomY = 43f;
     private static readonly (float PromScale, float SubScale)[] FishOneLineRungs =
     {
         (1.00f, 1.00f),
@@ -138,10 +140,8 @@ internal static class FishingCatchLayout
             float inkH = MathF.Max(0f, vBot - vTop);
             if (w <= maxWidth && inkH <= FishPopupMaxInkHeight)
             {
-                float centeredOffsetY = Math.Clamp(MathF.Round(FishPopupTargetCenterY - ((vTop + vBot) * 0.5f)), -8f, 3f);
-                if (vBot + centeredOffsetY > 48f)
-                    centeredOffsetY -= (vBot + centeredOffsetY) - 48f;
-                return CreateFishTwoLine(primary, secondary, secondaryFirst, promScale, subScale, centeredOffsetY, pad);
+                float centeredOffsetY = ClampPopupOffsetY(vTop, vBot, -14f, 3f);
+                return CreateFishTwoLine(primary, secondary, secondaryFirst, promScale, subScale, MathF.Round(centeredOffsetY), pad);
             }
         }
 
@@ -156,9 +156,7 @@ internal static class FishingCatchLayout
         (float wrapWidth, float wrapTop, float wrapBot) = measureFn(wrapped);
         if (wrapWidth > maxWidth || wrapBot - wrapTop > FishPopupMaxInkHeight)
             return null;
-        float wrapOffsetY = Math.Clamp(MathF.Round(FishPopupTargetCenterY - ((wrapTop + wrapBot) * 0.5f)), -16f, 2f);
-        if (wrapBot + wrapOffsetY > 48f)
-            wrapOffsetY = Math.Max(-24f, wrapOffsetY - ((wrapBot + wrapOffsetY) - 48f));
+        float wrapOffsetY = ClampPopupOffsetY(wrapTop, wrapBot, -16f, 2f, -24f);
         return new StructuredTextComposition(wrapped.FullText, wrapped.Spans)
         {
             DrawOffsetY = wrapOffsetY,
@@ -166,6 +164,7 @@ internal static class FishingCatchLayout
             PrimaryScaleFactor = floorBase.PrimaryScaleFactor,
             SecondaryScaleFactor = floorBase.SecondaryScaleFactor,
             UseTightOpticalStack = true,
+            CenterLinesHorizontally = true,
             SwapRoleProminence = secondaryFirst,
             HonorSecondaryFontSizeOnSmallSurface = true,
             MaxSubordinateScaleMultiplier = StructuredTextComposition.FixedRowLargeMultiplier
@@ -190,9 +189,20 @@ internal static class FishingCatchLayout
             PrimaryScaleFactor = secondaryFirst ? subordinateScale : prominentScale,
             SecondaryScaleFactor = secondaryFirst ? prominentScale : subordinateScale,
             UseTightOpticalStack = true,
+            CenterLinesHorizontally = true,
             SwapRoleProminence = secondaryFirst,
             HonorSecondaryFontSizeOnSmallSurface = true,
             MaxSubordinateScaleMultiplier = StructuredTextComposition.FixedRowLargeMultiplier
         };
+    }
+
+    private static float ClampPopupOffsetY(float vTop, float vBot, float minClamp, float maxClamp, float minBottomFloor = float.NegativeInfinity)
+    {
+        float offsetY = Math.Clamp(MathF.Round(FishPopupTargetCenterY - ((vTop + vBot) * 0.5f)), minClamp, maxClamp);
+        if (vBot + offsetY > FishPopupSafeMaxBottomY)
+            offsetY = MathF.Max(minBottomFloor, offsetY - ((vBot + offsetY) - FishPopupSafeMaxBottomY));
+        if (vTop + offsetY < FishPopupSafeMinTopY)
+            offsetY += FishPopupSafeMinTopY - (vTop + offsetY);
+        return offsetY;
     }
 }

@@ -885,4 +885,202 @@ public sealed class RunPlannerAndScopeTests
             Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    [Fact]
+    public void Planner_RubyPrinciples_ThreeDistinctSizes_EdgeClamp_LocalCollisionScale_AndUntouchedBaseSentence()
+    {
+        BilingualRunPlanner.ClearCache();
+        BilingualStringTracker.Clear();
+
+        var primDlg = new MockFontHandle(
+            "PrimDlg",
+            44,
+            10f,
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,!",
+            new FontOpticalMetrics(4f, 32f, 20f, 28f));
+        var secDlg = new MockFontHandle(
+            "SecDlg",
+            44,
+            10f,
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,!-",
+            new FontOpticalMetrics(4f, 32f, 20f, 28f));
+        var secSmall = new MockFontHandle(
+            "SecSmall",
+            28,
+            7f,
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,!-",
+            new FontOpticalMetrics(3f, 20f, 14f, 18f));
+
+        // 1. All 3 SecondaryFontSize tiers (Small < MatchPrimary < Large) produce strictly distinct ruby widths & heights
+        var singleComp = new StructuredTextComposition(
+            "Bring 1 Parsnip today.",
+            new[] { new RoleSpan(0, 22, FontRole.Primary) })
+        {
+            RubyAnnotations = new[] { new RubyAnnotation(8, 7, "Cu cai vang", FontRole.Secondary) },
+            RubyMaxLineWidth = 400f
+        };
+
+        TextRunPlan? smallPlan = BilingualRunPlanner.PlanComposition(
+            singleComp, primDlg, secDlg, 1f, primDlg, secSmall, SecondaryFontSizeMode.Small);
+        TextRunPlan? matchPlan = BilingualRunPlanner.PlanComposition(
+            singleComp, primDlg, secDlg, 1f, primDlg, secDlg, SecondaryFontSizeMode.MatchPrimary);
+        TextRunPlan? largePlan = BilingualRunPlanner.PlanComposition(
+            singleComp, primDlg, secDlg, 1f, primDlg, secDlg, SecondaryFontSizeMode.Large);
+
+        FontTextRun smallRuby = Assert.Single(smallPlan!.Runs, r => r.Text == "Cu cai vang");
+        FontTextRun matchRuby = Assert.Single(matchPlan!.Runs, r => r.Text == "Cu cai vang");
+        FontTextRun largeRuby = Assert.Single(largePlan!.Runs, r => r.Text == "Cu cai vang");
+
+        Assert.True(smallRuby.Size.X < matchRuby.Size.X && matchRuby.Size.X < largeRuby.Size.X,
+            $"Expected Small ({smallRuby.Size.X}) < MatchPrimary ({matchRuby.Size.X}) < Large ({largeRuby.Size.X})");
+        Assert.True(largeRuby.ScaleMultiplier > matchRuby.ScaleMultiplier);
+
+        // 2. Left-edge clamp & oversized single-ruby local downscale keep ruby inside [0, RubyMaxLineWidth]
+        //    without shifting ANY base sentence character!
+        var oversizedComp = new StructuredTextComposition(
+            "Ore for Clint.",
+            new[] { new RoleSpan(0, 14, FontRole.Primary) })
+        {
+            RubyAnnotations = new[]
+            {
+                new RubyAnnotation(0, 3, "SuperExtraordinarilyLongSingleLineRubyGlossExceedingBox", FontRole.Secondary)
+            },
+            RubyMaxLineWidth = 240f
+        };
+
+        TextRunPlan? overPlan = BilingualRunPlanner.PlanComposition(
+            oversizedComp, primDlg, secDlg, 1f, primDlg, secDlg, SecondaryFontSizeMode.MatchPrimary);
+        Assert.NotNull(overPlan);
+        FontTextRun baseOre = Assert.Single(overPlan!.Runs, r => r.Text == "Ore");
+        FontTextRun baseTail = Assert.Single(overPlan.Runs, r => r.Text == " for Clint.");
+        FontTextRun overRuby = Assert.Single(overPlan.Runs, r => r.Text.StartsWith("SuperExtraordinarily"));
+
+        Assert.Equal(0f, baseOre.Offset.X, precision: 2);
+        Assert.Equal(30f, baseTail.Offset.X, precision: 2); // "Ore" = 3 * 10 = 30px, zero stretching!
+        Assert.True(overRuby.Offset.X >= 0f);
+        Assert.True(overRuby.Offset.X + overRuby.Size.X <= 240.5f);
+        Assert.True(overRuby.ScaleMultiplier < 1f);
+
+        // 3. Adjacent colliding long rubies locally scale down only the colliding rubies while base words stay untouched
+        var collideComp = new StructuredTextComposition(
+            "Get Egg and Milk and Hay.",
+            new[] { new RoleSpan(0, 25, FontRole.Primary) })
+        {
+            RubyAnnotations = new[]
+            {
+                new RubyAnnotation(4, 3, "VeryLongAdjacentEggTranslation", FontRole.Secondary),
+                new RubyAnnotation(12, 4, "VeryLongAdjacentMilkTranslation", FontRole.Secondary),
+                new RubyAnnotation(21, 3, "Co", FontRole.Secondary)
+            },
+            RubyMaxLineWidth = 360f
+        };
+
+        TextRunPlan? colPlan = BilingualRunPlanner.PlanComposition(
+            collideComp, primDlg, secDlg, 1f, primDlg, secDlg, SecondaryFontSizeMode.MatchPrimary);
+        Assert.NotNull(colPlan);
+        FontTextRun rEgg = Assert.Single(colPlan!.Runs, r => r.Text == "VeryLongAdjacentEggTranslation");
+        FontTextRun rMilk = Assert.Single(colPlan.Runs, r => r.Text == "VeryLongAdjacentMilkTranslation");
+        FontTextRun rHay = Assert.Single(colPlan.Runs, r => r.Text == "Co");
+
+        Assert.True(rEgg.Offset.X >= 0f);
+        Assert.True(rMilk.Offset.X >= rEgg.Offset.X + rEgg.Size.X + 7.5f);
+        Assert.True(rHay.Offset.X >= rMilk.Offset.X + rMilk.Size.X + 7.5f);
+        Assert.True(rHay.Offset.X + rHay.Size.X <= 360.5f);
+    }
+
+    [Fact]
+    public void Planner_DialogueFontInlineSmallFont_AlignsToFullBaselineAndDifferentiatesFixedRowTiers()
+    {
+        BilingualRunPlanner.ClearCache();
+
+        var enDialogue = new MockFontHandle(
+            "EnDlg", 44, 11f, "Parsnip x35g ", new FontOpticalMetrics(4f, 34f, 20.5f, BaselineY: 31f));
+        var viSmall = new MockFontHandle(
+            "ViSmall", 26, 8f, "(Củ cải vàng)", new FontOpticalMetrics(2f, 22f, 12.9f, BaselineY: 17f));
+
+        StructuredTextComposition row = StructuredTextComposition.CreateCompact("", "Parsnip", "Củ cải vàng");
+        TextRunPlan? plan = BilingualRunPlanner.PlanComposition(row, enDialogue, viSmall, 1f);
+        Assert.NotNull(plan);
+        Assert.Equal(2, plan!.Runs.Count);
+        Assert.Equal(0f, plan.Runs[0].Offset.Y, precision: 2);
+        Assert.Equal(14f, plan.Runs[1].Offset.Y, precision: 2); // 31f - 17f = +14f (not clamped at 8f)
+
+        var fixedRowComp = new StructuredTextComposition(row.FullText, row.Spans)
+        {
+            IsInlineSubordinate = true,
+            MaxSubordinateScaleMultiplier = StructuredTextComposition.FixedRowLargeMultiplier
+        };
+        float sSmall = BilingualFontRenderer.ResolveSubordinateScale(
+            SecondaryFontSizeMode.Small, viSmall, viSmall, isDialogue: false, honorSmallSize: true, fixedRowComp);
+        float sMatch = BilingualFontRenderer.ResolveSubordinateScale(
+            SecondaryFontSizeMode.MatchPrimary, viSmall, viSmall, isDialogue: false, honorSmallSize: true, fixedRowComp);
+        float sLarge = BilingualFontRenderer.ResolveSubordinateScale(
+            SecondaryFontSizeMode.Large, viSmall, viSmall, isDialogue: false, honorSmallSize: true, fixedRowComp);
+
+        Assert.True(sSmall < sMatch && sMatch < sLarge);
+        Assert.Equal(StructuredTextComposition.FixedRowLargeMultiplier, sLarge, precision: 2);
+
+        // Cross-font narrow-space floor: when a font has a very narrow ' ' glyph (e.g. 2.5px vs 15.5px body height),
+        // inline transition across the space widens to at least round(body * 0.42) = 7px in both 2-run and 3-run splits.
+        var enWide = new VariableSpaceMockHandle("EnSmall", 28, 8f, 6f, "Sturgeon", new FontOpticalMetrics(3f, 19f, 15.5f, 18f));
+        var viNarrowSpace = new VariableSpaceMockHandle("ViSmall", 26, 7f, 2.5f, " (Cá Tầm)", new FontOpticalMetrics(2f, 22f, 12.9f, 17f));
+
+        StructuredTextComposition swappedPond = StructuredTextComposition.CreateCompact("", "Cá Tầm", "Sturgeon", secondaryFirst: true);
+        TextRunPlan? matchPondPlan = BilingualRunPlanner.PlanComposition(swappedPond, viNarrowSpace, enWide, 1f);
+        Assert.NotNull(matchPondPlan);
+        // Run 0: "Sturgeon" (8 * 8 = 64px). Run 1: " (Cá Tầm)" starts with 2.5px space, widened by +4.5px -> '(' sits at 64 + 7 = 71px!
+        Assert.Equal(2, matchPondPlan!.Runs.Count);
+        Assert.Equal(64f + (7f - 2.5f), matchPondPlan.Runs[1].Offset.X, precision: 2);
+
+        TextRunPlan? smallPondPlan = BilingualRunPlanner.PlanComposition(
+            swappedPond, viNarrowSpace, enWide, 1f, primarySubordinateHandle: viNarrowSpace, primarySubordinateScale: 0.76f);
+        Assert.NotNull(smallPondPlan);
+        // 3 runs: "Sturgeon" (64px) -> " " (widened to 7px) -> "(Cá Tầm)" starts at 64 + 7 = 71px (zero double-counting!)
+        Assert.Equal(3, smallPondPlan!.Runs.Count);
+        Assert.Equal(71f, smallPondPlan.Runs[2].Offset.X, precision: 2);
+    }
+
+    private sealed class VariableSpaceMockHandle : IBilingualFontHandle
+    {
+        private readonly float _charWidth;
+        private readonly float _spaceWidth;
+        private readonly HashSet<char> _supported;
+
+        public VariableSpaceMockHandle(string name, int lineSpacing, float charWidth, float spaceWidth, string chars, FontOpticalMetrics metrics)
+        {
+            _ = name;
+            LineSpacing = lineSpacing;
+            _charWidth = charWidth;
+            _spaceWidth = spaceWidth;
+            _supported = new HashSet<char>(chars);
+            OpticalMetrics = metrics;
+        }
+
+        public int LineSpacing { get; }
+        public FontOpticalMetrics OpticalMetrics { get; }
+        public bool SupportsChar(char ch) => _supported.Contains(ch);
+
+        public Microsoft.Xna.Framework.Vector2 MeasureString(string text)
+        {
+            float w = 0f;
+            for (int i = 0; i < text.Length; i++)
+                w += text[i] == ' ' ? _spaceWidth : _charWidth;
+            return new Microsoft.Xna.Framework.Vector2(w, LineSpacing);
+        }
+
+        public void DrawString(
+            Microsoft.Xna.Framework.Graphics.SpriteBatch spriteBatch,
+            string text,
+            Microsoft.Xna.Framework.Vector2 position,
+            Microsoft.Xna.Framework.Color color,
+            float rotation,
+            Microsoft.Xna.Framework.Vector2 origin,
+            Microsoft.Xna.Framework.Vector2 scale,
+            Microsoft.Xna.Framework.Graphics.SpriteEffects effects,
+            float layerDepth)
+        {
+        }
+
+        public void Dispose() { }
+    }
 }
