@@ -138,7 +138,9 @@ public static class PatchSignatureValidator
         all.AddRange(FishingRodPatch.BuildDescriptors());
         all.AddRange(MasteryTrackerMenuPatch.BuildDescriptors());
         all.AddRange(PondQueryMenuPatch.BuildDescriptors());
-        all.AddRange(ItemLabelPatches.BuildDescriptors());
+        all.AddRange(ShippingAndItemListPatch.BuildDescriptors());
+        all.AddRange(LevelUpAndLetterRecipePatch.BuildDescriptors());
+        all.AddRange(SpecialOrdersBoardPatch.BuildDescriptors());
         return all;
     }
 

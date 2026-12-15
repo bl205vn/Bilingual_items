@@ -85,7 +85,9 @@ public sealed class ModEntry : Mod, IDisposable
         FishingRodPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
         MasteryTrackerMenuPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
         PondQueryMenuPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
-        ItemLabelPatches.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
+        ShippingAndItemListPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
+        LevelUpAndLetterRecipePatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
+        SpecialOrdersBoardPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
         CjbItemSpawnerPatch.Configure(_itemResolver, _catalog, () => _config);
         BetterCraftingPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale);
 
@@ -303,7 +305,7 @@ public sealed class ModEntry : Mod, IDisposable
         FishingRodPatch.InvalidateCaches();
         MasteryTrackerMenuPatch.InvalidateCaches();
         PondQueryMenuPatch.InvalidateCaches();
-        ItemLabelPatches.InvalidateCaches();
+        LevelUpAndLetterRecipePatch.InvalidateCaches();
         BetterCraftingPatch.InvalidateCaches();
     }
 

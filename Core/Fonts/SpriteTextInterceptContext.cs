@@ -78,6 +78,30 @@ public static class SpriteTextInterceptContext
         DrawSinglePass(b, font, text, position, inkColor, scaleVec, layerDepth);
     }
 
+    public static void DrawCompositionAt(
+        SpriteBatch b,
+        SpriteFont font,
+        StructuredTextComposition comp,
+        Vector2 position,
+        Color? rawColor,
+        float alpha,
+        float layerDepth)
+    {
+        using (BilingualRenderScope.Begin())
+        {
+            BilingualRenderScope.RegisterScopedSubstitution(comp.FullText, comp);
+            DrawSpriteFontWithSpriteTextStyle(
+                b,
+                font,
+                comp.FullText,
+                position,
+                rawColor,
+                alpha,
+                scale: 1f,
+                layerDepth);
+        }
+    }
+
     private static void DrawSinglePass(
         SpriteBatch b,
         SpriteFont font,

@@ -12,7 +12,18 @@ public sealed class ItemLabelTests
     [Fact]
     public void PatchSignatureValidator_MatchesAllPhase4Stardew1615SignaturesAndFields()
     {
-        IReadOnlyList<PatchTargetDescriptor> descriptors = ItemLabelPatches.BuildDescriptors();
+        IReadOnlyList<PatchTargetDescriptor> shippingDescriptors = ShippingAndItemListPatch.BuildDescriptors();
+        IReadOnlyList<PatchTargetDescriptor> recipeDescriptors = LevelUpAndLetterRecipePatch.BuildDescriptors();
+        IReadOnlyList<PatchTargetDescriptor> boardDescriptors = SpecialOrdersBoardPatch.BuildDescriptors();
+
+        Assert.Equal(2, shippingDescriptors.Count);
+        Assert.Equal(2, recipeDescriptors.Count);
+        Assert.Single(boardDescriptors);
+
+        var descriptors = new List<PatchTargetDescriptor>();
+        descriptors.AddRange(shippingDescriptors);
+        descriptors.AddRange(recipeDescriptors);
+        descriptors.AddRange(boardDescriptors);
         Assert.Equal(5, descriptors.Count);
 
         foreach (PatchTargetDescriptor desc in descriptors)
@@ -22,9 +33,9 @@ public sealed class ItemLabelTests
             Assert.NotNull(method);
         }
 
-        Assert.True(ItemLabelPatches.AreShippingFieldsBound);
-        Assert.True(ItemLabelPatches.AreItemListFieldsBound);
-        Assert.True(ItemLabelPatches.AreLevelUpFieldsBound);
+        Assert.True(ShippingAndItemListPatch.AreShippingFieldsBound);
+        Assert.True(ShippingAndItemListPatch.AreItemListFieldsBound);
+        Assert.True(LevelUpAndLetterRecipePatch.AreLevelUpFieldsBound);
 
         var harmony = new Harmony("test.bilingual.phase4.bind");
         var warnings = new List<string>();
@@ -51,13 +62,13 @@ public sealed class ItemLabelTests
             return new Vector2(maxW, lines.Length * 26f);
         }
 
-        StructuredTextComposition? compact = ItemLabelPatches.BuildDirectRowComposition(
+        StructuredTextComposition? compact = ShippingAndItemListPatch.BuildDirectRowComposition(
             "Parsnip", "Củ cải vàng", " x35", maxWidth: 420f, maxHeight: 58f, MeasureRow, hideDuplicates: true, secondaryFirst: false);
         Assert.NotNull(compact);
         Assert.Equal("Parsnip (Củ cải vàng) x35", compact!.FullText);
         Assert.DoesNotContain("...", compact.FullText);
 
-        StructuredTextComposition? swappedLong = ItemLabelPatches.BuildDirectRowComposition(
+        StructuredTextComposition? swappedLong = ShippingAndItemListPatch.BuildDirectRowComposition(
             "Cá Phỉ hồng con hun khói",
             "Smoked Son of Crimsonfish",
             " x1500",
@@ -73,7 +84,7 @@ public sealed class ItemLabelTests
         Assert.Contains("x1500", swappedLong.FullText);
         Assert.Contains("Cá Phỉ hồng", swappedLong.FullText);
         Assert.True(MeasureRow(swappedLong).X <= 320f);
-        Assert.Null(ItemLabelPatches.BuildDirectRowComposition(
+        Assert.Null(ShippingAndItemListPatch.BuildDirectRowComposition(
             "Cá Phỉ hồng con hun khói", "Smoked Son of Crimsonfish", " x1500",
             maxWidth: 90f, maxHeight: 58f, MeasureRow, hideDuplicates: true, secondaryFirst: true));
     }
@@ -87,7 +98,7 @@ public sealed class ItemLabelTests
             return new Vector2(lines.Max(l => l.Length * 11f), lines.Length * 24f);
         }
 
-        StructuredTextComposition? levelUp = ItemLabelPatches.BuildInlineRecipeSentenceComposition(
+        StructuredTextComposition? levelUp = LevelUpAndLetterRecipePatch.BuildInlineRecipeSentenceComposition(
             "Công thức chế tác mới: Bù nhìn Cao cấp",
             "Bù nhìn Cao cấp",
             "Deluxe Scarecrow",
@@ -101,7 +112,7 @@ public sealed class ItemLabelTests
         Assert.Contains("Deluxe Scarecrow", levelUp.FullText);
         Assert.DoesNotContain("...", levelUp.FullText);
 
-        StructuredTextComposition? letterFooter = ItemLabelPatches.BuildInlineRecipeSentenceComposition(
+        StructuredTextComposition? letterFooter = LevelUpAndLetterRecipePatch.BuildInlineRecipeSentenceComposition(
             "Công thức nấu ăn mới:\n'Trứng Ốp-lết'",
             "Trứng Ốp-lết",
             "Omelet",
@@ -126,7 +137,7 @@ public sealed class ItemLabelTests
             return new Vector2(lines.Max(l => l.Length * 12f * c.PrimaryScaleFactor), lines.Length * 26f);
         }
 
-        StructuredTextComposition? reward = ItemLabelPatches.BuildSpecialOrderRewardComposition(
+        StructuredTextComposition? reward = SpecialOrdersBoardPatch.BuildSpecialOrderRewardComposition(
             "Mảnh Ngũ sắc",
             "Prismatic Shard",
             maxWidth: 260f,
