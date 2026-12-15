@@ -9,6 +9,11 @@ namespace BilingualItems.Patches;
 /// menu row/header/letter interceptions via <see cref="Core.Fonts.SpriteTextInterceptContext"/>
 /// and museum plaque headers via <see cref="MuseumPlaquePatch"/>.
 /// </summary>
+/// <remarks>
+/// Scope bridge consumer: dispatches thread-local entries registered by a menu patch <c>Prefix</c>
+/// (<see cref="Core.Fonts.SpriteTextInterceptContext"/> or <see cref="MuseumPlaquePatch.ActivePlaque"/>)
+/// and returns <c>false</c> to skip vanilla <see cref="SpriteText.drawString"/> only when a bilingual replacement is drawn.
+/// </remarks>
 public static class SpriteTextPatch
 {
     public static IReadOnlyList<PatchTargetDescriptor> BuildDescriptors() => new PatchTargetDescriptor[]

@@ -143,3 +143,18 @@ Commit `352bb6e` đưa ngôn ngữ phụ lên vị trí nổi bật khi bật `S
 Lượt `20261204_103752` trên Stardew Valley 1.6.15 dùng tiếng Việt và tiếng Anh gốc, ba cỡ chữ, hai thứ tự. Cả 90 lượt đều hoàn thành, gồm năm trang phần thưởng Tinh thông và hai vị trí cuộn của GMCM. SMAPI không ghi lỗi hoặc cảnh báo mới trong lượt thử. Telemetry không ghi nhận chữ vượt mép màn hình.
 
 Ở ảnh nguyên liệu đầu tiên trong bảng Pháp sư, phần nét đỏ của `Stone` đứng đầu rộng 57 px ở cả ba mức. Tên `Đá` bên dưới rộng lần lượt 16, 26 và 30 px. Đảo lại, `Đá` đứng đầu rộng 26 px ở cả ba mức, còn `Stone` bên dưới rộng 45, 57 và 65 px. Các số đo là của bộ font Việt–Anh trong lượt thử này.
+
+---
+
+## 2026-12-16 — Tái cấu trúc kiến trúc 7 pha theo SOLID (`b1814be`..`e717d67`)
+
+Sau khi hoàn thiện tính năng, toàn bộ mã nguồn sản phẩm đã được kiểm toán và tách lại qua 6 commit cấu trúc (`b1814be`, `535ea63`, `c2504fc`, `a4236fe`, `90f22d1`, `e717d67`) nhằm loại bỏ các file đa giao diện, gom helper đúng trách nhiệm và giữ nguyên 100% hành vi runtime:
+
+- **Tổ chức lại tầng `Patches/` phẳng, mỗi màn hình/nhóm màn hình 1 file:**
+  - Tách compat check `leclair.bettercrafting` về [Patches/BetterCraftingPatch.cs](../Patches/BetterCraftingPatch.cs) và đổi `CjbAndBetterCrafting` thành [Patches/CjbItemSpawnerPatch.cs](../Patches/CjbItemSpawnerPatch.cs).
+  - Tách logic barter & ước lượng chiều cao box khỏi `TooltipPatch` sang [Patches/TooltipBarterHelper.cs](../Patches/TooltipBarterHelper.cs).
+  - Tách `MuseumGeodeStoragePatch` thành [Patches/MuseumGeodeStoragePatch.cs](../Patches/MuseumGeodeStoragePatch.cs) (6 hooks), [Patches/MuseumPlaquePatch.cs](../Patches/MuseumPlaquePatch.cs) (2 hooks) và [Patches/SpriteTextPatch.cs](../Patches/SpriteTextPatch.cs) (1 dispatcher hook).
+  - Tách `ItemHoverPatches` thành [Patches/ShopMenuPatch.cs](../Patches/ShopMenuPatch.cs), [Patches/FishingRodPatch.cs](../Patches/FishingRodPatch.cs), [Patches/MasteryTrackerMenuPatch.cs](../Patches/MasteryTrackerMenuPatch.cs) và [Patches/PondQueryMenuPatch.cs](../Patches/PondQueryMenuPatch.cs).
+  - Tách `ItemLabelPatches` thành [Patches/ShippingAndItemListPatch.cs](../Patches/ShippingAndItemListPatch.cs), [Patches/LevelUpAndLetterRecipePatch.cs](../Patches/LevelUpAndLetterRecipePatch.cs) và [Patches/SpecialOrdersBoardPatch.cs](../Patches/SpecialOrdersBoardPatch.cs).
+- **Tách helper thuật toán font một chiều trong `Core/Fonts/`:** Tách bộ xếp dòng True Ruby của Quest Log sang [Core/Fonts/QuestRubyTextLayout.cs](../Core/Fonts/QuestRubyTextLayout.cs), bộ giải va chạm ruby ngang sang [Core/Fonts/RubyOverhangLayout.cs](../Core/Fonts/RubyOverhangLayout.cs), và chuyển `DrawCompositionAt` về [Core/Fonts/SpriteTextInterceptContext.cs](../Core/Fonts/SpriteTextInterceptContext.cs).
+- **Ràng buộc & bất biến bảo toàn:** Duy trì phụ thuộc một chiều `Patches -> Core`, giữ đủ `37` Harmony descriptors (`11` font/tooltip) trong [Patches/PatchSignatureValidator.cs](../Patches/PatchSignatureValidator.cs), pass `198/198` unit tests (`0` warning/error trên cả solution lẫn `DebugHarness`). Chi tiết luồng chạy và bảng tra file xem tại [ARCHITECTURE.md](../ARCHITECTURE.md).

@@ -7,6 +7,11 @@ namespace BilingualItems.Core.Fonts;
 /// Thread-local draw-scope registry allowing a single Harmony Prefix on <c>SpriteText.drawString</c>
 /// to intercept specific un-bilingual or truncated <c>SpriteText</c> item/recipe rows cleanly.
 /// </summary>
+/// <remarks>
+/// Scope bridge: a menu patch <c>Prefix</c> pushes <see cref="InterceptEntry"/> handlers via <see cref="BeginScope"/>;
+/// <c>SpriteTextPatch</c> invokes <see cref="TryIntercept"/> during <c>SpriteText.drawString</c> and draws matched labels
+/// via <see cref="DrawCompositionAt"/> (entering <see cref="BilingualRenderScope"/>) until <c>Postfix</c>/<c>Finalizer</c> disposes the scope.
+/// </remarks>
 public static class SpriteTextInterceptContext
 {
     public delegate bool InterceptHandler(

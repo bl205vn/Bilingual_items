@@ -6,6 +6,11 @@ namespace BilingualItems.Core.Fonts;
 /// Thread-local re-entrant scope guarding font interception strictly to active bilingual surfaces.
 /// Holds per-scope temporary display substitutions (e.g. barter requirements) that automatically disappear on exit.
 /// </summary>
+/// <remarks>
+/// Scope bridge: a UI patch <c>Prefix</c> opens <see cref="Begin"/> and registers <c>vanillaText -&gt; StructuredTextComposition</c>
+/// mappings via <see cref="RegisterScopedSubstitution"/>; <c>FontInterceptionPatches</c> intercepts vanilla
+/// <c>MeasureString</c>/<c>DrawString</c> calls to measure and render bilingual runs until <c>Postfix</c>/<c>Finalizer</c> disposes the cookie.
+/// </remarks>
 public static class BilingualRenderScope
 {
     private const int MaxPooledDictionariesPerThread = 8;
