@@ -6,6 +6,7 @@ using BilingualItems.DebugHarness.Telemetry;
 using StardewModdingAPI;
 using StardewValley;
 using StardewValley.GameData;
+using StardewValley.Menus;
 
 namespace BilingualItems.DebugHarness.Scenarios;
 
@@ -64,6 +65,7 @@ public sealed class ScenarioRunner
     private ModLanguage? _originalModLanguage;
     private bool _hasSavedOriginalLocale;
     private IDisposable? _activeConfigOverride;
+    private int _asyncMenuWaitTicks;
 
     private readonly record struct ScenarioWorkItem(
         ISurfaceScenario Scenario,
@@ -218,6 +220,15 @@ public sealed class ScenarioRunner
                 break;
 
             case RunnerPhase.SettleOpen:
+                IClickableMenu? cur = Game1.activeClickableMenu is GameMenu gm ? gm.GetCurrentPage() : Game1.activeClickableMenu;
+                bool isAsyncLoading = cur != null && (
+                    cur.GetType().Name.Contains("TemporaryCraftingPage", StringComparison.Ordinal) ||
+                    cur.GetType().GetProperty("Working", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)?.GetValue(cur) is true);
+                if (isAsyncLoading && _asyncMenuWaitTicks < 180)
+                {
+                    _asyncMenuWaitTicks++;
+                    break;
+                }
                 if (--_ticksRemaining <= 0)
                     _phase = RunnerPhase.ApplyHover;
                 break;
@@ -375,6 +386,7 @@ public sealed class ScenarioRunner
             }
 
             _ticksRemaining = Math.Max(1, _options!.SettleFrames);
+            _asyncMenuWaitTicks = 0;
             _phase = RunnerPhase.SettleOpen;
         }
         catch (Exception ex)

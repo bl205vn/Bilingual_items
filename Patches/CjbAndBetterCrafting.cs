@@ -56,8 +56,8 @@ public static class CjbAndBetterCrafting
 
     /// <summary>
     /// Checks whether Better Crafting (<c>leclair.bettercrafting</c>) is loaded.
-    /// Better Crafting routes item tooltips through <c>IClickableMenu.drawToolTip</c> / <c>drawHoverText</c>,
-    /// so peaceful coexistence requires zero brittle IL transpilers.
+    /// Inventory tooltips inside Better Crafting use <c>IClickableMenu.drawToolTip</c>, while dedicated
+    /// recipe tooltip &amp; search hooks are applied by <see cref="BetterCraftingPatch"/>.
     /// </summary>
     public static bool TryCheckBetterCrafting(IModRegistry? modRegistry, IMonitor? monitor)
     {
@@ -69,7 +69,7 @@ public static class CjbAndBetterCrafting
 
         IsBetterCraftingLoaded = true;
         monitor?.Log(
-            "Detected Better Crafting (leclair.bettercrafting); peaceful bilingual tooltip coexistence enabled via IClickableMenu hooks.",
+            "Detected Better Crafting (leclair.bettercrafting); enabling bilingual compatibility hooks.",
             LogLevel.Info);
         return true;
     }

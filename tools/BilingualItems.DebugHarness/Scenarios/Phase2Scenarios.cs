@@ -42,6 +42,10 @@ public static class Phase2Scenarios
         yield return new MasteryTrackerScenario(4, "17f_mastery_combat");
         yield return new PondQueryScenario();
         yield return new CompatDetectionScenario();
+        yield return new BetterCraftingScenario("19b_better_crafting_crafting", cooking: false, hoverInventory: false);
+        yield return new BetterCraftingScenario("19c_better_crafting_cooking", cooking: true, hoverInventory: false);
+        yield return new BetterCraftingScenario("19d_better_crafting_inventory", cooking: false, hoverInventory: true);
+        yield return new BetterCraftingScenario("19e_better_crafting_search", cooking: true, hoverInventory: false, searchFilter: "bua sang day du");
         yield return new TailoringMenuScenario();
         yield return new DyeMenuScenario();
         yield return new ForgeMenuScenario();
@@ -633,6 +637,277 @@ public static class Phase2Scenarios
         }
 
         public void Teardown(ScenarioContext ctx) => ctx.RestoreAll();
+    }
+
+    private sealed class BetterCraftingScenario : ISurfaceScenario
+    {
+        private readonly string _id;
+        private readonly bool _cooking;
+        private readonly bool _hoverInventory;
+        private readonly string? _searchFilter;
+
+        public BetterCraftingScenario(string id, bool cooking, bool hoverInventory, string? searchFilter = null)
+        {
+            _id = id;
+            _cooking = cooking;
+            _hoverInventory = hoverInventory;
+            _searchFilter = searchFilter;
+        }
+
+        public string Id => _id;
+        public string Phase => "P2";
+        public string Description => _searchFilter != null
+            ? $"BetterCrafting search filter ('{_searchFilter}') & bilingual tooltip hover"
+            : (_hoverInventory
+                ? "BetterCrafting inventory item tooltip hover"
+                : (_cooking
+                    ? "BetterCrafting cooking menu recipe & ingredient tooltip hover"
+                    : "BetterCrafting crafting menu recipe & ingredient tooltip hover"));
+
+        public void Open(ScenarioContext ctx)
+        {
+            if (!ctx.Helper.ModRegistry.IsLoaded("leclair.bettercrafting"))
+            {
+                ctx.SkipCapture = true;
+                ctx.SkipReason = "leclair.bettercrafting is not loaded.";
+                return;
+            }
+
+            if (_cooking)
+            {
+                ctx.UnlockAllCookingRecipes();
+                ctx.BackupAndSetInventorySlot(0, ItemRegistry.Create("(O)176", 5)); // Egg
+                ctx.BackupAndSetInventorySlot(1, ItemRegistry.Create("(O)184", 5)); // Milk
+            }
+            else
+            {
+                ctx.UnlockAllCraftingRecipes();
+                ctx.BackupAndSetInventorySlot(0, ItemRegistry.Create("(O)378", 25)); // Copper Ore
+                ctx.BackupAndSetInventorySlot(1, ItemRegistry.Create("(O)390", 30)); // Stone
+            }
+
+            try
+            {
+                IModInfo? modInfo = ctx.Helper.ModRegistry.Get("leclair.bettercrafting");
+                object? modInstance = modInfo?.GetType()
+                    .GetProperty("Mod", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                    ?.GetValue(modInfo);
+
+                if (modInstance != null)
+                {
+                    Type? bcPageType = modInstance.GetType().Assembly
+                        .GetType("Leclair.Stardew.BetterCrafting.Menus.BetterCraftingPage");
+                    MethodInfo? staticOpen = bcPageType?
+                        .GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                        .FirstOrDefault(m => m.Name == "Open");
+                    if (staticOpen != null)
+                    {
+                        object? pageResult = InvokeOpenWithNamedParams(staticOpen, null, _cooking, modInstance);
+                        if (pageResult is IClickableMenu returnedPage)
+                            Game1.activeClickableMenu = returnedPage;
+                    }
+                }
+
+                if (Game1.activeClickableMenu == null && modInstance != null)
+                {
+                    MethodInfo? getApiOneArg = modInstance.GetType()
+                        .GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                        .FirstOrDefault(m => m.Name == "GetApi" && m.GetParameters().Length == 1);
+                    object? api = getApiOneArg?.Invoke(modInstance, new object?[] { modInfo });
+                    MethodInfo? openMethod = api?.GetType()
+                        .GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                        .FirstOrDefault(m => m.Name == "OpenCraftingMenu");
+                    if (api != null && openMethod != null)
+                    {
+                        object? openResult = InvokeOpenWithNamedParams(openMethod, api, _cooking, modInstance);
+                        if (Game1.activeClickableMenu == null && openResult is IClickableMenu returnedMenu)
+                            Game1.activeClickableMenu = returnedMenu;
+                    }
+                }
+
+                if (Game1.activeClickableMenu == null)
+                {
+                    ctx.SkipCapture = true;
+                    ctx.SkipReason = $"BetterCraftingPage.Open did not produce a menu (modInstance={modInstance != null}).";
+                }
+            }
+            catch (Exception ex)
+            {
+                Exception root = ex is TargetInvocationException tie && tie.InnerException != null ? tie.InnerException : ex;
+                ctx.SkipCapture = true;
+                ctx.SkipReason = $"Failed opening BetterCrafting menu: {root.GetType().Name}: {root.Message}";
+            }
+        }
+
+        public void ApplyHover(ScenarioContext ctx, IClickableMenu? activeMenu)
+        {
+            if (activeMenu == null)
+                return;
+
+            IClickableMenu targetMenu = activeMenu is GameMenu gm ? gm.GetCurrentPage() : activeMenu;
+            Type menuType = targetMenu.GetType();
+
+            if (_hoverInventory)
+            {
+                if (GetMemberValue(targetMenu, menuType, "inventory") is InventoryMenu inv && inv.inventory.Count > 0)
+                {
+                    ClickableComponent slot0 = inv.inventory[0];
+                    SyntheticCursorController.HoverComponent(activeMenu, slot0);
+                    targetMenu.performHoverAction(slot0.bounds.Center.X, slot0.bounds.Center.Y);
+                    object? hovItem = GetMemberValue(targetMenu, menuType, "hoverItem")
+                        ?? GetMemberValue(targetMenu, menuType, "HoveredItem");
+                    ctx.Notes = $"MenuType={menuType.FullName}; HoverInventorySlot0={(hovItem as Item)?.Name ?? "null"}";
+                }
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(_searchFilter))
+            {
+                MethodInfo? updateFilter = menuType.GetMethod(
+                    "UpdateFilter",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                    null,
+                    new[] { typeof(string) },
+                    null);
+                updateFilter?.Invoke(targetMenu, new object?[] { _searchFilter });
+            }
+
+            string preferredRecipe = _cooking ? "Complete Breakfast" : "Furnace";
+            ClickableTextureComponent? chosen = FindRecipeButton(targetMenu, menuType, preferredRecipe, out string? chosenRecipeName, out int candidateCount);
+
+            if (chosen != null)
+            {
+                SyntheticCursorController.HoverComponent(activeMenu, chosen);
+                targetMenu.performHoverAction(chosen.bounds.Center.X, chosen.bounds.Center.Y);
+            }
+
+            object? hoverRecipe = GetMemberValue(targetMenu, menuType, "hoverRecipe");
+            string? finalRecipeName = hoverRecipe != null
+                ? GetMemberValue(hoverRecipe, hoverRecipe.GetType(), "Name") as string
+                  ?? GetMemberValue(hoverRecipe, hoverRecipe.GetType(), "name") as string
+                : chosenRecipeName;
+
+            ctx.Notes = $"MenuType={menuType.FullName}; CandidateCount={candidateCount}; HoverRecipe={finalRecipeName ?? "null"}";
+        }
+
+        private static object? InvokeOpenWithNamedParams(MethodInfo method, object? target, bool cooking, object? modInstance)
+        {
+            ParameterInfo[] ps = method.GetParameters();
+            object?[] args = new object?[ps.Length];
+            for (int i = 0; i < ps.Length; i++)
+            {
+                ParameterInfo p = ps[i];
+                if (modInstance != null && p.ParameterType.IsInstanceOfType(modInstance))
+                {
+                    args[i] = modInstance;
+                }
+                else if (p.ParameterType == typeof(GameLocation))
+                {
+                    args[i] = Game1.currentLocation;
+                }
+                else if (p.ParameterType == typeof(bool))
+                {
+                    if (string.Equals(p.Name, "cooking", StringComparison.OrdinalIgnoreCase))
+                        args[i] = cooking;
+                    else if (string.Equals(p.Name, "standalone_menu", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(p.Name, "standaloneMenu", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(p.Name, "silent_open", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(p.Name, "silentOpen", StringComparison.OrdinalIgnoreCase))
+                        args[i] = true;
+                    else if (string.Equals(p.Name, "discover_containers", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(p.Name, "discoverContainers", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(p.Name, "discover_buildings", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(p.Name, "discoverBuildings", StringComparison.OrdinalIgnoreCase))
+                        args[i] = false;
+                    else if (p.HasDefaultValue)
+                        args[i] = p.DefaultValue;
+                    else
+                        args[i] = false;
+                }
+                else if (p.HasDefaultValue)
+                {
+                    args[i] = p.DefaultValue;
+                }
+                else if (Nullable.GetUnderlyingType(p.ParameterType) != null)
+                {
+                    args[i] = null;
+                }
+                else if (p.ParameterType.IsValueType)
+                {
+                    args[i] = Activator.CreateInstance(p.ParameterType);
+                }
+            }
+            return method.Invoke(target, args);
+        }
+
+        public void Teardown(ScenarioContext ctx) => ctx.RestoreAll();
+
+        private static ClickableTextureComponent? FindRecipeButton(
+            IClickableMenu targetMenu,
+            Type menuType,
+            string preferredName,
+            out string? matchedRecipeName,
+            out int candidateCount)
+        {
+            matchedRecipeName = null;
+            candidateCount = 0;
+
+            var compMap = GetMemberValue(targetMenu, menuType, "ComponentRecipes") as System.Collections.IDictionary;
+            var pageList = (GetMemberValue(targetMenu, menuType, "CurrentPage")
+                ?? GetMemberValue(targetMenu, menuType, "currentPageComponents")) as System.Collections.IEnumerable;
+
+            if (pageList != null)
+            {
+                ClickableTextureComponent? fallback = null;
+                string? fallbackName = null;
+                foreach (object? item in pageList)
+                {
+                    if (item is not ClickableTextureComponent btn)
+                        continue;
+                    if (btn.bounds.X <= 0 || btn.bounds.Y <= 0 ||
+                        string.Equals(btn.hoverText, "ghosted", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    candidateCount++;
+                    object? rec = (compMap != null && compMap.Contains(btn)) ? compMap[btn] : null;
+                    if (rec == null)
+                    {
+                        targetMenu.performHoverAction(btn.bounds.Center.X, btn.bounds.Center.Y);
+                        rec = GetMemberValue(targetMenu, menuType, "hoverRecipe");
+                    }
+
+                    string? rName = rec != null
+                        ? GetMemberValue(rec, rec.GetType(), "Name") as string
+                          ?? GetMemberValue(rec, rec.GetType(), "name") as string
+                        : null;
+
+                    if (fallback == null && rec != null)
+                    {
+                        fallback = btn;
+                        fallbackName = rName;
+                    }
+                    if (string.Equals(rName, preferredName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        matchedRecipeName = rName;
+                        return btn;
+                    }
+                }
+                if (fallback != null)
+                {
+                    matchedRecipeName = fallbackName;
+                    return fallback;
+                }
+            }
+
+            return null;
+        }
+
+        private static object? GetMemberValue(object instance, Type type, string name)
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            return type.GetProperty(name, flags)?.GetValue(instance)
+                ?? type.GetField(name, flags)?.GetValue(instance);
+        }
     }
 
     private sealed class TailoringMenuScenario : ISurfaceScenario

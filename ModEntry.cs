@@ -78,6 +78,7 @@ public sealed class ModEntry : Mod, IDisposable
         ItemHoverPatches.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
         ItemLabelPatches.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
         CjbAndBetterCrafting.Configure(_itemResolver, _catalog, () => _config);
+        BetterCraftingPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale);
 
         _diagnostics = new DiagnosticCommands(
             _catalog,
@@ -120,6 +121,7 @@ public sealed class ModEntry : Mod, IDisposable
 
         CjbAndBetterCrafting.TryApply(_harmony, Helper.ModRegistry, Monitor);
         CjbAndBetterCrafting.TryCheckBetterCrafting(Helper.ModRegistry, Monitor);
+        BetterCraftingPatch.TryApply(_harmony, Helper.ModRegistry, Monitor);
 
         var gmcm = Helper.ModRegistry.GetApi<IGenericModConfigMenuApi>("spacechase0.GenericModConfigMenu");
         if (gmcm != null && _catalog != null)
@@ -291,6 +293,7 @@ public sealed class ModEntry : Mod, IDisposable
         HudMessagePatch.InvalidateCaches();
         ItemHoverPatches.InvalidateCaches();
         ItemLabelPatches.InvalidateCaches();
+        BetterCraftingPatch.InvalidateCaches();
     }
 
     private sealed class DiagnosticConfigOverrideScope : IDisposable
