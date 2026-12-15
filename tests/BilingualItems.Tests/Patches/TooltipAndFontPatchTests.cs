@@ -71,7 +71,7 @@ public sealed class TooltipAndFontPatchTests
     [Fact]
     public void BuildBarterComposition_WrapsWhenNoTrailingSuffixAndPreservesJapaneseSuffixInline()
     {
-        StructuredTextComposition? vi = TooltipPatch.BuildBarterComposition(
+        StructuredTextComposition? vi = TooltipBarterHelper.BuildBarterComposition(
             "Yêu cầu 1\nCà-rốt Hang", "Cà-rốt Hang", "Cave Carrot");
         Assert.NotNull(vi);
         Assert.Equal("Yêu cầu 1\nCà-rốt Hang\nCave Carrot", vi!.FullText);
@@ -82,7 +82,7 @@ public sealed class TooltipAndFontPatchTests
         Assert.Equal(22f, vi.ExtraBottomPadding);
 
         // SecondaryFirst=true puts Cave Carrot as prominent on line 1 after prose prefix and keeps Cà-rốt Hang subordinate on line 2.
-        StructuredTextComposition? viSwapped = TooltipPatch.BuildBarterComposition(
+        StructuredTextComposition? viSwapped = TooltipBarterHelper.BuildBarterComposition(
             "Yêu cầu 1\nCà-rốt Hang", "Cà-rốt Hang", "Cave Carrot", secondaryFirst: true);
         Assert.NotNull(viSwapped);
         Assert.Equal("Yêu cầu 1\nCave Carrot\nCà-rốt Hang", viSwapped!.FullText);
@@ -97,7 +97,7 @@ public sealed class TooltipAndFontPatchTests
         Assert.Equal(1f, viSwapped.PrimaryScaleFactor);
 
         // NFD decomposed inputs normalize cleanly to NFC before computing role spans
-        StructuredTextComposition? nfd = TooltipPatch.BuildBarterComposition(
+        StructuredTextComposition? nfd = TooltipBarterHelper.BuildBarterComposition(
             "1 a\u0301", "a\u0301", "b\u0301");
         Assert.NotNull(nfd);
         Assert.Equal("1 \u00E1\n\u1E03".Replace("\u1E03", "b\u0301".Normalize(System.Text.NormalizationForm.FormC)), nfd!.FullText);
@@ -105,7 +105,7 @@ public sealed class TooltipAndFontPatchTests
         Assert.Equal(FontRole.Primary, nfd.GetRoleAt(nfdSecStart - 2));
         Assert.Equal(FontRole.Secondary, nfd.GetRoleAt(nfdSecStart));
 
-        StructuredTextComposition? ja = TooltipPatch.BuildBarterComposition(
+        StructuredTextComposition? ja = TooltipBarterHelper.BuildBarterComposition(
             "1つの\n洞窟ニンジンが必要", "洞窟ニンジン", "Cave Carrot");
         Assert.NotNull(ja);
         Assert.Equal("1つの\n洞窟ニンジン (Cave Carrot)が必要", ja!.FullText);
@@ -113,7 +113,7 @@ public sealed class TooltipAndFontPatchTests
         Assert.Null(ja.InterLinePadOverride);
         Assert.Equal(0f, ja.ExtraBottomPadding);
 
-        StructuredTextComposition? jaSwapped = TooltipPatch.BuildBarterComposition(
+        StructuredTextComposition? jaSwapped = TooltipBarterHelper.BuildBarterComposition(
             "1つの\n洞窟ニンジンが必要", "洞窟ニンジン", "Cave Carrot", secondaryFirst: true);
         Assert.NotNull(jaSwapped);
         Assert.Equal("1つの\nCave Carrot (洞窟ニンジン)が必要", jaSwapped!.FullText);
@@ -126,15 +126,15 @@ public sealed class TooltipAndFontPatchTests
     public void ComputeClampedTooltipOverrideY_PreventsBarterOverflowWithoutTouchingNormalTooltips()
     {
         // Fits within screen -> -1 (no override)
-        Assert.Equal(-1, TooltipPatch.ComputeClampedTooltipOverrideY(
+        Assert.Equal(-1, TooltipBarterHelper.ComputeClampedTooltipOverrideY(
             startY: 200, mainHeight: 300, barterExtraHeight: 110, safeTop: 0, safeBottom: 720));
 
         // Magic Rock Candy scenario: main box fits to 720, but barter extra height (115px) spills past bottom edge
-        Assert.Equal(720 - 520 - 115, TooltipPatch.ComputeClampedTooltipOverrideY(
+        Assert.Equal(720 - 520 - 115, TooltipBarterHelper.ComputeClampedTooltipOverrideY(
             startY: 360, mainHeight: 520, barterExtraHeight: 115, safeTop: 0, safeBottom: 720));
 
         // Ultra-tall screen-exceeding tooltip clamps safely to safeTop + 4 without going off the top
-        Assert.Equal(24, TooltipPatch.ComputeClampedTooltipOverrideY(
+        Assert.Equal(24, TooltipBarterHelper.ComputeClampedTooltipOverrideY(
             startY: 300, mainHeight: 650, barterExtraHeight: 140, safeTop: 20, safeBottom: 720));
     }
 
