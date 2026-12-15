@@ -297,7 +297,7 @@ public static class QuestLogObjectivePatch
                     cfg.SecondaryFirst,
                     out var filteredPerObjCandidates);
 
-                comp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
+                comp = QuestRubyTextLayout.BuildQuestRubyObjectiveComposition(
                     preparedPerObjLine,
                     filteredPerObjCandidates,
                     cfg.SecondaryFirst,
@@ -316,7 +316,7 @@ public static class QuestLogObjectivePatch
                 cfg.SecondaryFirst,
                 out var filteredWideCandidates);
 
-            comp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
+            comp = QuestRubyTextLayout.BuildQuestRubyObjectiveComposition(
                 preparedWideLine,
                 filteredWideCandidates,
                 cfg.SecondaryFirst,

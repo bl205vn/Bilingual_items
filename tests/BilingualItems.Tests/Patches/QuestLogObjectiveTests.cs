@@ -280,7 +280,7 @@ public sealed class QuestLogObjectiveTests
         }
 
         // 1. SecondaryFirst = false (Image 6: Void Essence): base sentence stays completely intact on 1 line, ruby below item!
-        StructuredTextComposition? viBase = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
+        StructuredTextComposition? viBase = QuestRubyTextLayout.BuildQuestRubyObjectiveComposition(
             "Mang cho Phù thủy một cục Tinh chất Hư không.",
             new[] { ("Tinh chất Hư không", "Void Essence") },
             secondaryFirst: false,
@@ -298,7 +298,7 @@ public sealed class QuestLogObjectiveTests
         Assert.Equal(FontRole.Secondary, viAnn.GlossRole);
 
         // 2. SecondaryFirst = true: English replaces item inline (FontRole.Secondary), Vietnamese primary moves to ruby below!
-        StructuredTextComposition? enBase = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
+        StructuredTextComposition? enBase = QuestRubyTextLayout.BuildQuestRubyObjectiveComposition(
             "Mang cho Phù thủy một cục Tinh chất Hư không.",
             new[] { ("Tinh chất Hư không", "Void Essence") },
             secondaryFirst: true,
@@ -317,7 +317,7 @@ public sealed class QuestLogObjectiveTests
         Assert.Equal(FontRole.Primary, enBase.GetRoleAt(enBase.FullText.Length - 1));
 
         // 3. Multilingual CJK without spaces (Japanese + Chinese) matches & wraps cleanly without stray spaces!
-        StructuredTextComposition? jaComp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
+        StructuredTextComposition? jaComp = QuestRubyTextLayout.BuildQuestRubyObjectiveComposition(
             "パースニップを1個収穫する。",
             new[] { ("パースニップ", "Parsnip") },
             secondaryFirst: false,
@@ -330,7 +330,7 @@ public sealed class QuestLogObjectiveTests
         Assert.Equal("パースニップ", jaComp.FullText.Substring(jaAnn.BaseStart, jaAnn.BaseLength));
         Assert.Equal("Parsnip", jaAnn.GlossText);
 
-        StructuredTextComposition? zhWrapped = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
+        StructuredTextComposition? zhWrapped = QuestRubyTextLayout.BuildQuestRubyObjectiveComposition(
             "收获1个防风草。",
             new[] { ("防风草", "Parsnip") },
             secondaryFirst: false,
@@ -343,9 +343,9 @@ public sealed class QuestLogObjectiveTests
         Assert.Equal("防风草", zhWrapped.FullText.Substring(zhAnn.BaseStart, zhAnn.BaseLength));
 
         // 4. Duplicate names or "???" return null
-        Assert.Null(ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
+        Assert.Null(QuestRubyTextLayout.BuildQuestRubyObjectiveComposition(
             "Harvest 1 Parsnip.", new[] { ("Parsnip", "parsnip") }, false, true, 640f, MeasureRubyMonospace));
-        Assert.Null(ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
+        Assert.Null(QuestRubyTextLayout.BuildQuestRubyObjectiveComposition(
             "Find ???", new[] { ("???", "Secret") }, false, true, 640f, MeasureRubyMonospace));
     }
 
@@ -365,7 +365,7 @@ public sealed class QuestLogObjectiveTests
         }
 
         // 1. Korean Hangul particle ('를') matches item name and stays outside ruby span without stray spaces
-        StructuredTextComposition? koComp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
+        StructuredTextComposition? koComp = QuestRubyTextLayout.BuildQuestRubyObjectiveComposition(
             "기차역 상자에 무지개 껍데기를 넣으세요.",
             new[] { ("무지개 껍데기", "Rainbow Shell") },
             secondaryFirst: false,
@@ -379,7 +379,7 @@ public sealed class QuestLogObjectiveTests
         Assert.Equal("Rainbow Shell", koAnn.GlossText);
 
         // 2. French NBSP (\u00A0 / \u202F) is preserved (not degraded into regular ASCII spaces)
-        StructuredTextComposition? frComp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
+        StructuredTextComposition? frComp = QuestRubyTextLayout.BuildQuestRubyObjectiveComposition(
             "Apporter 1\u00A0Navet\u00A0!",
             new[] { ("Navet", "Parsnip") },
             secondaryFirst: false,
@@ -400,7 +400,7 @@ public sealed class QuestLogObjectiveTests
             return MeasureMonospace11(comp);
         }
 
-        StructuredTextComposition? fallbackWrapped = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
+        StructuredTextComposition? fallbackWrapped = QuestRubyTextLayout.BuildQuestRubyObjectiveComposition(
             "Bring Refined Super Quartz and Beet.",
             new[] { ("Refined Super Quartz", "VeryLongRubyGloss"), ("Beet", "B") },
             secondaryFirst: false,
@@ -439,7 +439,7 @@ public sealed class QuestLogObjectiveTests
 
         // Sentence is 32 chars * 10 = 320px <= 400px maxWidth, while ruby is 65 chars long.
         // Primary sentence MUST remain on 1 unbroken line, and the ruby must be preserved (never dropped).
-        StructuredTextComposition? comp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
+        StructuredTextComposition? comp = QuestRubyTextLayout.BuildQuestRubyObjectiveComposition(
             "Bring Robin 1 piece of Hardwood.",
             new[] { ("Hardwood", "Ultra Long Translated Secondary Item Name That Overhangs Both Sides") },
             secondaryFirst: false,
@@ -529,7 +529,7 @@ public sealed class QuestLogObjectiveTests
 
         // Full sentence length = 38 chars * 10 = 380px; with maxWidth = 360px, "Paszternák-t." must wrap together
         // onto line 2 (never orphaning "-t." alone), while RubyAnnotation anchors strictly to "Paszternák".
-        StructuredTextComposition? comp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
+        StructuredTextComposition? comp = QuestRubyTextLayout.BuildQuestRubyObjectiveComposition(
             "Vigyél Robin részére egy Paszternák-t.",
             huCandidates,
             secondaryFirst: false,
