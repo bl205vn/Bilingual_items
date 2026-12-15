@@ -35,24 +35,6 @@ public sealed class SearchAndApiTests
         protected override Item GetOneNew() => new FakeItem(ItemId, Name, _displayName);
     }
 
-    private sealed class FakeModRegistry : IModRegistry
-    {
-        private readonly HashSet<string> _loadedIds;
-
-        public FakeModRegistry(params string[] loadedIds)
-        {
-            _loadedIds = new HashSet<string>(loadedIds, StringComparer.OrdinalIgnoreCase);
-        }
-
-        public string ModID => "Test.BilingualItems";
-        public bool IsLoaded(string uniqueID) => _loadedIds.Contains(uniqueID);
-        public IEnumerable<IModInfo> GetAll() => Array.Empty<IModInfo>();
-        public IModInfo? Get(string uniqueID) => null;
-        public IModInfo? GetFromNamespacedId(string? namespacedId, bool requirePrefix = false) => null;
-        public TInterface? GetApi<TInterface>(string uniqueID) where TInterface : class => null;
-        public object? GetApi(string uniqueID) => null;
-    }
-
     private sealed class FakeMonitor : IMonitor
     {
         public List<(string Message, LogLevel Level)> Messages { get; } = new();
@@ -203,7 +185,7 @@ public sealed class SearchAndApiTests
     [Fact]
     public void CompatCjb_FakeTypeReflection_FiltersBilingualAndRestoresSearchBoxOnException()
     {
-        CjbAndBetterCrafting.ResetStateForTests();
+        CjbItemSpawnerPatch.ResetStateForTests();
         using SourceCatalog catalog = BuildTestCatalog();
         using var resolver = new ItemNameResolver(catalog);
         var cfg = new ModConfig { SecondaryLanguage = "api:Test.ViPack:vi", DiacriticInsensitiveSearch = true };
@@ -212,23 +194,23 @@ public sealed class SearchAndApiTests
 
         try
         {
-            CjbAndBetterCrafting.Configure(resolver, catalog, () => cfg, () => true);
+            CjbItemSpawnerPatch.Configure(resolver, catalog, () => cfg, () => true);
 
             // Unsupported shape fails gracefully without throwing
-            Assert.False(CjbAndBetterCrafting.TryApplyInternal(harmony, typeof(string), typeof(FakeSpawnableItem), monitor));
-            Assert.True(CjbAndBetterCrafting.WarnedUnsupportedShape);
-            CjbAndBetterCrafting.ResetStateForTests();
-            CjbAndBetterCrafting.Configure(resolver, catalog, () => cfg, () => true);
+            Assert.False(CjbItemSpawnerPatch.TryApplyInternal(harmony, typeof(string), typeof(FakeSpawnableItem), monitor));
+            Assert.True(CjbItemSpawnerPatch.WarnedUnsupportedShape);
+            CjbItemSpawnerPatch.ResetStateForTests();
+            CjbItemSpawnerPatch.Configure(resolver, catalog, () => cfg, () => true);
 
             // Non-assignable List<SpawnableItem> return type must be skipped safely
-            Assert.False(CjbAndBetterCrafting.TryApplyInternal(harmony, typeof(FakeListReturnMenu), typeof(FakeSpawnableItem), monitor));
-            Assert.True(CjbAndBetterCrafting.WarnedUnsupportedShape);
-            CjbAndBetterCrafting.ResetStateForTests();
-            CjbAndBetterCrafting.Configure(resolver, catalog, () => cfg, () => true);
+            Assert.False(CjbItemSpawnerPatch.TryApplyInternal(harmony, typeof(FakeListReturnMenu), typeof(FakeSpawnableItem), monitor));
+            Assert.True(CjbItemSpawnerPatch.WarnedUnsupportedShape);
+            CjbItemSpawnerPatch.ResetStateForTests();
+            CjbItemSpawnerPatch.Configure(resolver, catalog, () => cfg, () => true);
 
-            bool patched = CjbAndBetterCrafting.TryApplyInternal(harmony, typeof(FakeItemMenu), typeof(FakeSpawnableItem), monitor);
+            bool patched = CjbItemSpawnerPatch.TryApplyInternal(harmony, typeof(FakeItemMenu), typeof(FakeSpawnableItem), monitor);
             Assert.True(patched);
-            Assert.True(CjbAndBetterCrafting.IsCjbPatched);
+            Assert.True(CjbItemSpawnerPatch.IsPatched);
 
             var menu = new FakeItemMenu();
             menu.SourceItems.Add(new FakeSpawnableItem
@@ -263,28 +245,8 @@ public sealed class SearchAndApiTests
         finally
         {
             harmony.UnpatchAll(harmony.Id);
-            CjbAndBetterCrafting.ResetStateForTests();
+            CjbItemSpawnerPatch.ResetStateForTests();
         }
-    }
-
-    [Fact]
-    public void CompatBetterCrafting_AbsentAndPresent_HandlesCleanlyWithoutCrash()
-    {
-        CjbAndBetterCrafting.ResetStateForTests();
-        var monitor = new FakeMonitor();
-
-        Assert.False(CjbAndBetterCrafting.TryCheckBetterCrafting(null, null));
-        Assert.False(CjbAndBetterCrafting.IsBetterCraftingLoaded);
-
-        Assert.False(CjbAndBetterCrafting.TryCheckBetterCrafting(new FakeModRegistry("CJBok.ItemSpawner"), monitor));
-        Assert.False(CjbAndBetterCrafting.IsBetterCraftingLoaded);
-        Assert.Empty(monitor.Messages);
-
-        Assert.True(CjbAndBetterCrafting.TryCheckBetterCrafting(new FakeModRegistry("leclair.bettercrafting"), monitor));
-        Assert.True(CjbAndBetterCrafting.IsBetterCraftingLoaded);
-        Assert.Single(monitor.Messages);
-
-        CjbAndBetterCrafting.ResetStateForTests();
     }
 
     [Fact]

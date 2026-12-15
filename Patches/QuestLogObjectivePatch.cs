@@ -228,35 +228,19 @@ public static class QuestLogObjectivePatch
             if (string.IsNullOrWhiteSpace(line))
                 continue;
 
-            StructuredTextComposition? comp = null;
-            if (order?.objectives != null && i < order.objectives.Count)
-            {
-                IReadOnlyList<string> perObjIds = ExtractObjectiveItemIds(order.objectives[i]);
-                if (perObjIds.Count > 0)
-                {
-                    var objCandidates = BuildCandidates(perObjIds, resolver, primarySource, secondarySource, cfg.FallbackToVanillaEnglish, isEnglishPrimary, out var objLiveAliases);
-                    string preparedLine = NormalizeObjectiveForLocalizedPrimary(line, objCandidates, objLiveAliases, cfg.SecondaryFirst, out var filteredObjCandidates);
-                    comp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
-                        preparedLine,
-                        filteredObjCandidates,
-                        cfg.SecondaryFirst,
-                        cfg.HideDuplicateNames,
-                        Math.Max(1f, wrapWidth),
-                        static c => CompositionLayout.MeasureCompositionSize(Game1.dialogueFont, c, 12f).X);
-                }
-            }
-
-            if (comp == null && questWideCandidates.Count > 0)
-            {
-                string preparedLine = NormalizeObjectiveForLocalizedPrimary(line, questWideCandidates, questWideLiveAliases, cfg.SecondaryFirst, out var filteredWideCandidates);
-                comp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
-                    preparedLine,
-                    filteredWideCandidates,
-                    cfg.SecondaryFirst,
-                    cfg.HideDuplicateNames,
-                    Math.Max(1f, wrapWidth),
-                    static c => CompositionLayout.MeasureCompositionSize(Game1.dialogueFont, c, 12f).X);
-            }
+            StructuredTextComposition? comp = BuildObjectiveRubyComposition(
+                line,
+                order,
+                i,
+                resolver,
+                primarySource,
+                secondarySource,
+                cfg,
+                isEnglishPrimary,
+                questWideCandidates,
+                questWideLiveAliases,
+                Math.Max(1f, wrapWidth),
+                MeasureObjectiveLineWidth);
 
             if (comp != null)
             {
@@ -272,6 +256,76 @@ public static class QuestLogObjectivePatch
         }
 
         return new QuestAuditPreview(summary, itemIds, results);
+    }
+
+    private static float MeasureObjectiveLineWidth(StructuredTextComposition comp) =>
+        CompositionLayout.MeasureCompositionSize(Game1.dialogueFont, comp, 12f).X;
+
+    private static StructuredTextComposition? BuildObjectiveRubyComposition(
+        string objectiveLine,
+        SpecialOrder? specialOrder,
+        int objectiveIndex,
+        IItemNameResolver resolver,
+        SourceId primarySource,
+        SourceId secondarySource,
+        ModConfig cfg,
+        bool isEnglishPrimary,
+        IReadOnlyList<(string Primary, string Secondary)> questWideCandidates,
+        IReadOnlyList<(string LiveDisplay, string LocalizedPrimary, string Secondary)> questWideAliases,
+        float maxWidth,
+        Func<StructuredTextComposition, float> measureLineWidth)
+    {
+        StructuredTextComposition? comp = null;
+
+        if (specialOrder?.objectives != null && objectiveIndex < specialOrder.objectives.Count)
+        {
+            IReadOnlyList<string> perObjIds = ExtractObjectiveItemIds(specialOrder.objectives[objectiveIndex]);
+            if (perObjIds.Count > 0)
+            {
+                var perObjCandidates = BuildCandidates(
+                    perObjIds,
+                    resolver,
+                    primarySource,
+                    secondarySource,
+                    cfg.FallbackToVanillaEnglish,
+                    isEnglishPrimary,
+                    out var perObjAliases);
+                string preparedPerObjLine = NormalizeObjectiveForLocalizedPrimary(
+                    objectiveLine,
+                    perObjCandidates,
+                    perObjAliases,
+                    cfg.SecondaryFirst,
+                    out var filteredPerObjCandidates);
+
+                comp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
+                    preparedPerObjLine,
+                    filteredPerObjCandidates,
+                    cfg.SecondaryFirst,
+                    cfg.HideDuplicateNames,
+                    maxWidth,
+                    measureLineWidth);
+            }
+        }
+
+        if (comp == null && (questWideCandidates.Count > 0 || questWideAliases.Count > 0))
+        {
+            string preparedWideLine = NormalizeObjectiveForLocalizedPrimary(
+                objectiveLine,
+                questWideCandidates,
+                questWideAliases,
+                cfg.SecondaryFirst,
+                out var filteredWideCandidates);
+
+            comp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
+                preparedWideLine,
+                filteredWideCandidates,
+                cfg.SecondaryFirst,
+                cfg.HideDuplicateNames,
+                maxWidth,
+                measureLineWidth);
+        }
+
+        return comp;
     }
 
     private static List<(string Primary, string Secondary)> BuildCandidates(
@@ -681,8 +735,6 @@ public static class QuestLogObjectivePatch
                 : null;
 
             float objectiveMaxWidth = Math.Max(1f, wrapWidth);
-            static float MeasureObjectiveLineWidth(StructuredTextComposition comp) =>
-                CompositionLayout.MeasureCompositionSize(Game1.dialogueFont, comp, 12f).X;
 
             var byKey = new Dictionary<string, StructuredTextComposition?>(StringComparer.Ordinal);
             var conflicts = new HashSet<string>(StringComparer.Ordinal);
@@ -699,54 +751,19 @@ public static class QuestLogObjectivePatch
                     continue;
 
                 string genderRawLine = ApplyGenderSwitchSafe(playerGender, rawLine);
-                StructuredTextComposition? rubyComp = null;
-
-                if (specialOrder?.objectives != null && i < specialOrder.objectives.Count)
-                {
-                    IReadOnlyList<string> perObjIds = ExtractObjectiveItemIds(specialOrder.objectives[i]);
-                    if (perObjIds.Count > 0)
-                    {
-                        var perObjCandidates = BuildCandidates(
-                            perObjIds,
-                            _resolver!,
-                            primarySource,
-                            secondarySource,
-                            cfg.FallbackToVanillaEnglish,
-                            isEnglishPrimary,
-                            out var perObjAliases);
-                        string preparedPerObjLine = NormalizeObjectiveForLocalizedPrimary(
-                            genderRawLine,
-                            perObjCandidates,
-                            perObjAliases,
-                            cfg.SecondaryFirst,
-                            out var filteredPerObjCandidates);
-
-                        rubyComp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
-                            preparedPerObjLine,
-                            filteredPerObjCandidates,
-                            cfg.SecondaryFirst,
-                            cfg.HideDuplicateNames,
-                            objectiveMaxWidth,
-                            MeasureObjectiveLineWidth);
-                    }
-                }
-
-                if (rubyComp == null && (questWideCandidates.Count > 0 || questWideAliases.Count > 0))
-                {
-                    string preparedWideLine = NormalizeObjectiveForLocalizedPrimary(
-                        genderRawLine,
-                        questWideCandidates,
-                        questWideAliases,
-                        cfg.SecondaryFirst,
-                        out var filteredWideCandidates);
-                    rubyComp = ItemNameInTextLayout.BuildQuestRubyObjectiveComposition(
-                        preparedWideLine,
-                        filteredWideCandidates,
-                        cfg.SecondaryFirst,
-                        cfg.HideDuplicateNames,
-                        objectiveMaxWidth,
-                        MeasureObjectiveLineWidth);
-                }
+                StructuredTextComposition? rubyComp = BuildObjectiveRubyComposition(
+                    genderRawLine,
+                    specialOrder,
+                    i,
+                    _resolver!,
+                    primarySource,
+                    secondarySource,
+                    cfg,
+                    isEnglishPrimary,
+                    questWideCandidates,
+                    questWideAliases,
+                    objectiveMaxWidth,
+                    MeasureObjectiveLineWidth);
 
                 if (byKey.TryGetValue(parsedText, out StructuredTextComposition? existing))
                 {

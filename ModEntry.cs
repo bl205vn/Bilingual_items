@@ -77,7 +77,7 @@ public sealed class ModEntry : Mod, IDisposable
         QuestLogObjectivePatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowQuestObjective, warnOnce);
         ItemHoverPatches.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
         ItemLabelPatches.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
-        CjbAndBetterCrafting.Configure(_itemResolver, _catalog, () => _config);
+        CjbItemSpawnerPatch.Configure(_itemResolver, _catalog, () => _config);
         BetterCraftingPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale);
 
         _diagnostics = new DiagnosticCommands(
@@ -119,8 +119,8 @@ public sealed class ModEntry : Mod, IDisposable
     {
         RefreshInstalledModsAndPacks();
 
-        CjbAndBetterCrafting.TryApply(_harmony, Helper.ModRegistry, Monitor);
-        CjbAndBetterCrafting.TryCheckBetterCrafting(Helper.ModRegistry, Monitor);
+        CjbItemSpawnerPatch.TryApply(_harmony, Helper.ModRegistry, Monitor);
+        BetterCraftingPatch.TryCheckLoaded(Helper.ModRegistry, Monitor);
         BetterCraftingPatch.TryApply(_harmony, Helper.ModRegistry, Monitor);
 
         var gmcm = Helper.ModRegistry.GetApi<IGenericModConfigMenuApi>("spacechase0.GenericModConfigMenu");

@@ -34,6 +34,24 @@ public sealed class BetterCraftingPatchTests
         protected override Item GetOneNew() => new FakeItem(ItemId, Name, _displayName);
     }
 
+    private sealed class FakeModRegistry : IModRegistry
+    {
+        private readonly HashSet<string> _loadedIds;
+
+        public FakeModRegistry(params string[] loadedIds)
+        {
+            _loadedIds = new HashSet<string>(loadedIds, StringComparer.OrdinalIgnoreCase);
+        }
+
+        public string ModID => "Test.BilingualItems";
+        public bool IsLoaded(string uniqueID) => _loadedIds.Contains(uniqueID);
+        public IEnumerable<IModInfo> GetAll() => Array.Empty<IModInfo>();
+        public IModInfo? Get(string uniqueID) => null;
+        public IModInfo? GetFromNamespacedId(string? namespacedId, bool requirePrefix = false) => null;
+        public TInterface? GetApi<TInterface>(string uniqueID) where TInterface : class => null;
+        public object? GetApi(string uniqueID) => null;
+    }
+
     private sealed class FakeMonitor : IMonitor
     {
         public List<(string Message, LogLevel Level)> Messages { get; } = new();
@@ -372,5 +390,25 @@ public sealed class BetterCraftingPatchTests
             harmony.UnpatchAll(harmony.Id);
             BetterCraftingPatch.ResetStateForTests();
         }
+    }
+
+    [Fact]
+    public void CompatBetterCrafting_AbsentAndPresent_HandlesCleanlyWithoutCrash()
+    {
+        BetterCraftingPatch.ResetStateForTests();
+        var monitor = new FakeMonitor();
+
+        Assert.False(BetterCraftingPatch.TryCheckLoaded(null, null));
+        Assert.False(BetterCraftingPatch.IsModLoaded);
+
+        Assert.False(BetterCraftingPatch.TryCheckLoaded(new FakeModRegistry("CJBok.ItemSpawner"), monitor));
+        Assert.False(BetterCraftingPatch.IsModLoaded);
+        Assert.Empty(monitor.Messages);
+
+        Assert.True(BetterCraftingPatch.TryCheckLoaded(new FakeModRegistry("leclair.bettercrafting"), monitor));
+        Assert.True(BetterCraftingPatch.IsModLoaded);
+        Assert.Single(monitor.Messages);
+
+        BetterCraftingPatch.ResetStateForTests();
     }
 }

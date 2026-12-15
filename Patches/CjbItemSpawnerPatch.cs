@@ -9,14 +9,12 @@ using StardewValley;
 namespace BilingualItems.Patches;
 
 /// <summary>
-/// Optional compatibility integrations for CJB Item Spawner (reflection-based bilingual &amp;
-/// diacritic-insensitive search without modifying CJB or using IL transpilers) and Better Crafting
-/// (peaceful coexistence via standard <c>IClickableMenu.drawToolTip</c>/<c>drawHoverText</c>).
+/// Optional compatibility integration for CJB Item Spawner (reflection-based bilingual &amp;
+/// diacritic-insensitive search without modifying CJB or using IL transpilers).
 /// </summary>
-public static class CjbAndBetterCrafting
+public static class CjbItemSpawnerPatch
 {
     private const string CjbModId = "CJBok.ItemSpawner";
-    private const string BetterCraftingModId = "leclair.bettercrafting";
 
     private static bool _initialized;
     private static bool _warnedUnsupportedShape;
@@ -37,8 +35,7 @@ public static class CjbAndBetterCrafting
     private static Func<bool>? _isEnabled;
     private static IMonitor? _monitor;
 
-    public static bool IsCjbPatched => _initialized;
-    public static bool IsBetterCraftingLoaded { get; private set; }
+    public static bool IsPatched => _initialized;
     public static bool WarnedUnsupportedShape => _warnedUnsupportedShape;
     public static bool LoggedFilterError => _loggedFilterError;
 
@@ -52,26 +49,6 @@ public static class CjbAndBetterCrafting
         _catalog = catalog;
         _getConfig = getConfig;
         _isEnabled = isEnabled;
-    }
-
-    /// <summary>
-    /// Checks whether Better Crafting (<c>leclair.bettercrafting</c>) is loaded.
-    /// Inventory tooltips inside Better Crafting use <c>IClickableMenu.drawToolTip</c>, while dedicated
-    /// recipe tooltip &amp; search hooks are applied by <see cref="BetterCraftingPatch"/>.
-    /// </summary>
-    public static bool TryCheckBetterCrafting(IModRegistry? modRegistry, IMonitor? monitor)
-    {
-        if (modRegistry == null || !modRegistry.IsLoaded(BetterCraftingModId))
-        {
-            IsBetterCraftingLoaded = false;
-            return false;
-        }
-
-        IsBetterCraftingLoaded = true;
-        monitor?.Log(
-            "Detected Better Crafting (leclair.bettercrafting); enabling bilingual compatibility hooks.",
-            LogLevel.Info);
-        return true;
     }
 
     /// <summary>
@@ -197,9 +174,9 @@ public static class CjbAndBetterCrafting
         {
             harmony.Patch(
                 original: searchItemsMethod,
-                prefix: new HarmonyMethod(typeof(CjbAndBetterCrafting), nameof(Prefix)),
-                postfix: new HarmonyMethod(typeof(CjbAndBetterCrafting), nameof(Postfix)),
-                finalizer: new HarmonyMethod(typeof(CjbAndBetterCrafting), nameof(Finalizer)));
+                prefix: new HarmonyMethod(typeof(CjbItemSpawnerPatch), nameof(Prefix)),
+                postfix: new HarmonyMethod(typeof(CjbItemSpawnerPatch), nameof(Postfix)),
+                finalizer: new HarmonyMethod(typeof(CjbItemSpawnerPatch), nameof(Finalizer)));
 
             _initialized = true;
             monitor?.Log("Successfully applied bilingual search integration to CJB Item Spawner.", LogLevel.Info);
@@ -349,7 +326,6 @@ public static class CjbAndBetterCrafting
         _initialized = false;
         _warnedUnsupportedShape = false;
         _loggedFilterError = false;
-        IsBetterCraftingLoaded = false;
 
         _searchBoxField = null;
         _textBoxTextProp = null;

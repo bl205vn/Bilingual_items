@@ -72,6 +72,7 @@ public static class BetterCraftingPatch
     private static IMonitor? _monitor;
 
     public static bool IsPatched => _initialized;
+    public static bool IsModLoaded { get; private set; }
     public static bool WarnedUnsupportedShape => _warnedUnsupportedShape;
     public static bool LoggedTooltipError => _loggedTooltipError;
     public static bool LoggedSearchError => _loggedSearchError;
@@ -96,6 +97,26 @@ public static class BetterCraftingPatch
         _isEnabled = isEnabled;
         _loggedTooltipError = false;
         _loggedSearchError = false;
+    }
+
+    /// <summary>
+    /// Checks whether Better Crafting (<c>leclair.bettercrafting</c>) is loaded.
+    /// Inventory tooltips inside Better Crafting use <c>IClickableMenu.drawToolTip</c>, while dedicated
+    /// recipe tooltip &amp; search hooks are applied by <see cref="TryApply"/>.
+    /// </summary>
+    public static bool TryCheckLoaded(IModRegistry? modRegistry, IMonitor? monitor)
+    {
+        if (modRegistry == null || !modRegistry.IsLoaded(ModId))
+        {
+            IsModLoaded = false;
+            return false;
+        }
+
+        IsModLoaded = true;
+        monitor?.Log(
+            "Detected Better Crafting (leclair.bettercrafting); enabling bilingual compatibility hooks.",
+            LogLevel.Info);
+        return true;
     }
 
     public static bool TryApply(Harmony? harmony, IModRegistry? modRegistry, IMonitor? monitor)
@@ -201,6 +222,7 @@ public static class BetterCraftingPatch
     public static void ResetStateForTests()
     {
         _initialized = false;
+        IsModLoaded = false;
         _warnedUnsupportedShape = false;
         _loggedTooltipError = false;
         _loggedSearchError = false;
