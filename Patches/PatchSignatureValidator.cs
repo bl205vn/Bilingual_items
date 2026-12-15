@@ -100,6 +100,8 @@ public static class PatchSignatureValidator
         };
 
         list.AddRange(MuseumGeodeStoragePatch.BuildDescriptors());
+        list.AddRange(MuseumPlaquePatch.BuildDescriptors());
+        list.AddRange(SpriteTextPatch.BuildDescriptors());
 
         list.AddRange(new PatchTargetDescriptor[]
         {

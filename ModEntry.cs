@@ -68,6 +68,12 @@ public sealed class ModEntry : Mod, IDisposable
             () => _config,
             getLiveLocale,
             () => _config.ShowMuseumAndContainers,
+            warnOnce);
+        MuseumPlaquePatch.Configure(
+            _itemResolver,
+            _catalog,
+            () => _config,
+            getLiveLocale,
             () => _config.ShowMuseumPlaque,
             warnOnce);
         CraftingRecipePatch.Configure(_itemResolver, _catalog, () => _config, () => _config.ShowCraftingIngredients, warnOnce, getLiveLocale);

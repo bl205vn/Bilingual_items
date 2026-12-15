@@ -17,7 +17,18 @@ public sealed class MuseumGeodeStorageTests
     [Fact]
     public void PatchSignatureValidator_MatchesAllPipelineBStardew1615Signatures()
     {
-        IReadOnlyList<PatchTargetDescriptor> descriptors = MuseumGeodeStoragePatch.BuildDescriptors();
+        IReadOnlyList<PatchTargetDescriptor> museumStorageDescriptors = MuseumGeodeStoragePatch.BuildDescriptors();
+        IReadOnlyList<PatchTargetDescriptor> plaqueDescriptors = MuseumPlaquePatch.BuildDescriptors();
+        IReadOnlyList<PatchTargetDescriptor> spriteTextDescriptors = SpriteTextPatch.BuildDescriptors();
+
+        Assert.Equal(6, museumStorageDescriptors.Count);
+        Assert.Equal(2, plaqueDescriptors.Count);
+        Assert.Single(spriteTextDescriptors);
+
+        var descriptors = new List<PatchTargetDescriptor>(9);
+        descriptors.AddRange(museumStorageDescriptors);
+        descriptors.AddRange(plaqueDescriptors);
+        descriptors.AddRange(spriteTextDescriptors);
         Assert.Equal(9, descriptors.Count);
 
         foreach (PatchTargetDescriptor desc in descriptors)
@@ -52,7 +63,7 @@ public sealed class MuseumGeodeStorageTests
         Assert.NotNull(drawString);
         Assert.Equal(14, drawString!.GetParameters().Length);
 
-        MethodInfo? prefix = typeof(MuseumGeodeStoragePatch.SpriteTextDrawStringPatch)
+        MethodInfo? prefix = typeof(SpriteTextPatch.SpriteTextDrawStringPatch)
             .GetMethod("Prefix", BindingFlags.Public | BindingFlags.Static);
         Assert.NotNull(prefix);
         Assert.Equal(14, prefix!.GetParameters().Length);
@@ -80,7 +91,7 @@ public sealed class MuseumGeodeStorageTests
     [Fact]
     public void BuildMuseumPlaqueComposition_FormatsAndAssignsExactRoleSpans()
     {
-        StructuredTextComposition? comp = MuseumGeodeStoragePatch.BuildMuseumPlaqueComposition(
+        StructuredTextComposition? comp = MuseumPlaquePatch.BuildMuseumPlaqueComposition(
             " Ancient Seed ",
             " Hạt giống cổ đại ",
             hideDuplicates: true);
@@ -105,7 +116,7 @@ public sealed class MuseumGeodeStorageTests
         Assert.Equal(FontRole.Primary, comp.GetRoleAt(primaryPrefix.Length + secondary.Length));
         Assert.Equal(FontRole.Primary, comp.GetRoleAt(expected.Length - 1));
 
-        StructuredTextComposition? swapped = MuseumGeodeStoragePatch.BuildMuseumPlaqueComposition(
+        StructuredTextComposition? swapped = MuseumPlaquePatch.BuildMuseumPlaqueComposition(
             "Ancient Seed", "Hạt giống cổ đại", hideDuplicates: true, secondaryFirst: true);
         Assert.NotNull(swapped);
         Assert.Equal(" - Hạt giống cổ đại - Ancient Seed - ", swapped!.FullText);
@@ -117,12 +128,12 @@ public sealed class MuseumGeodeStorageTests
     [Fact]
     public void BuildMuseumPlaqueComposition_SuppressesEmptyAndDuplicates()
     {
-        Assert.Null(MuseumGeodeStoragePatch.BuildMuseumPlaqueComposition("", "Hạt giống cổ đại", hideDuplicates: true));
-        Assert.Null(MuseumGeodeStoragePatch.BuildMuseumPlaqueComposition("Ancient Seed", null, hideDuplicates: true));
-        Assert.Null(MuseumGeodeStoragePatch.BuildMuseumPlaqueComposition("Ancient Seed", "   ", hideDuplicates: true));
-        Assert.Null(MuseumGeodeStoragePatch.BuildMuseumPlaqueComposition("Ancient Seed", "ancient seed", hideDuplicates: true));
+        Assert.Null(MuseumPlaquePatch.BuildMuseumPlaqueComposition("", "Hạt giống cổ đại", hideDuplicates: true));
+        Assert.Null(MuseumPlaquePatch.BuildMuseumPlaqueComposition("Ancient Seed", null, hideDuplicates: true));
+        Assert.Null(MuseumPlaquePatch.BuildMuseumPlaqueComposition("Ancient Seed", "   ", hideDuplicates: true));
+        Assert.Null(MuseumPlaquePatch.BuildMuseumPlaqueComposition("Ancient Seed", "ancient seed", hideDuplicates: true));
 
-        StructuredTextComposition? kept = MuseumGeodeStoragePatch.BuildMuseumPlaqueComposition(
+        StructuredTextComposition? kept = MuseumPlaquePatch.BuildMuseumPlaqueComposition(
             "Ancient Seed", "ancient seed", hideDuplicates: false);
         Assert.NotNull(kept);
         Assert.Equal(" - Ancient Seed - ancient seed - ", kept!.FullText);
@@ -214,7 +225,7 @@ public sealed class MuseumGeodeStorageTests
     [Fact]
     public void SlicePlaqueComposition_ClipsRoleSpansAcrossBoundaries()
     {
-        StructuredTextComposition? full = MuseumGeodeStoragePatch.BuildMuseumPlaqueComposition(
+        StructuredTextComposition? full = MuseumPlaquePatch.BuildMuseumPlaqueComposition(
             "Ruby", "Hồng ngọc", hideDuplicates: true);
         Assert.NotNull(full);
         // " - Ruby - Hồng ngọc - "
@@ -222,22 +233,22 @@ public sealed class MuseumGeodeStorageTests
         // 10..18: "Hồng ngọc"  (Secondary, len 9)
         // 19..21: " - "        (Primary, len 3)
 
-        Assert.Null(MuseumGeodeStoragePatch.SlicePlaqueComposition(full, 0));
+        Assert.Null(MuseumPlaquePatch.SlicePlaqueComposition(full, 0));
 
-        StructuredTextComposition? primaryOnly = MuseumGeodeStoragePatch.SlicePlaqueComposition(full, 5);
+        StructuredTextComposition? primaryOnly = MuseumPlaquePatch.SlicePlaqueComposition(full, 5);
         Assert.NotNull(primaryOnly);
         Assert.Equal(" - Ru", primaryOnly!.FullText);
         Assert.Single(primaryOnly.Spans);
         Assert.Equal(new RoleSpan(0, 5, FontRole.Primary), primaryOnly.Spans[0]);
 
-        StructuredTextComposition? intoSecondary = MuseumGeodeStoragePatch.SlicePlaqueComposition(full, 14);
+        StructuredTextComposition? intoSecondary = MuseumPlaquePatch.SlicePlaqueComposition(full, 14);
         Assert.NotNull(intoSecondary);
         Assert.Equal(" - Ruby - Hồng", intoSecondary!.FullText);
         Assert.Equal(2, intoSecondary.Spans.Count);
         Assert.Equal(new RoleSpan(0, 10, FontRole.Primary), intoSecondary.Spans[0]);
         Assert.Equal(new RoleSpan(10, 4, FontRole.Secondary), intoSecondary.Spans[1]);
 
-        StructuredTextComposition? fullResult = MuseumGeodeStoragePatch.SlicePlaqueComposition(full, 999);
+        StructuredTextComposition? fullResult = MuseumPlaquePatch.SlicePlaqueComposition(full, 999);
         Assert.Same(full, fullResult);
     }
 
@@ -247,7 +258,7 @@ public sealed class MuseumGeodeStorageTests
     [InlineData("^")]
     public void SplitPlaqueText_SplitsNewlineAndCaretAndTracksCharacterPosition(string separator)
     {
-        StructuredTextComposition? plaque = MuseumGeodeStoragePatch.BuildMuseumPlaqueComposition(
+        StructuredTextComposition? plaque = MuseumPlaquePatch.BuildMuseumPlaqueComposition(
             "Ruby", "Hồng ngọc", hideDuplicates: true);
         Assert.NotNull(plaque);
 
@@ -256,44 +267,44 @@ public sealed class MuseumGeodeStorageTests
         string fullInput = header + separator + body;
 
         // Typing inside header
-        Assert.True(MuseumGeodeStoragePatch.SplitPlaqueText(fullInput, header, 8, out var midHeader));
+        Assert.True(MuseumPlaquePatch.SplitPlaqueText(fullInput, header, 8, out var midHeader));
         Assert.Equal(header, midHeader.FirstLine);
         Assert.Equal(" - Ruby ", midHeader.VisibleHeader);
         Assert.Equal(string.Empty, midHeader.RemainingText);
         Assert.Equal(0, midHeader.RemainingCharacterPosition);
 
         // Typing right at end of header + separator (0 body characters visible yet)
-        Assert.True(MuseumGeodeStoragePatch.SplitPlaqueText(fullInput, header, header.Length + separator.Length, out var atBoundary));
+        Assert.True(MuseumPlaquePatch.SplitPlaqueText(fullInput, header, header.Length + separator.Length, out var atBoundary));
         Assert.Equal(header, atBoundary.VisibleHeader);
         Assert.Equal(string.Empty, atBoundary.RemainingText);
         Assert.Equal(0, atBoundary.RemainingCharacterPosition);
 
         // Typing into body
         int intoBodyPos = header.Length + separator.Length + 6;
-        Assert.True(MuseumGeodeStoragePatch.SplitPlaqueText(fullInput, header, intoBodyPos, out var inBody));
+        Assert.True(MuseumPlaquePatch.SplitPlaqueText(fullInput, header, intoBodyPos, out var inBody));
         Assert.Equal(header, inBody.FirstLine);
         Assert.Equal(header, inBody.VisibleHeader);
         Assert.Equal(body, inBody.RemainingText);
         Assert.Equal(6, inBody.RemainingCharacterPosition);
 
         // Non-matching string returns false
-        Assert.False(MuseumGeodeStoragePatch.SplitPlaqueText("Other dialogue text", header, 999, out _));
+        Assert.False(MuseumPlaquePatch.SplitPlaqueText("Other dialogue text", header, 999, out _));
 
         // Wrapped vanilla header (" - Ancient\nSeed - ^Body") matches unwrapped expected header (" - Ancient Seed - ")
         string wrappedInput = " - Ancient\nSeed - ^Body text";
-        Assert.True(MuseumGeodeStoragePatch.SplitPlaqueText(wrappedInput, " - Ancient Seed - ", 999, out var wrappedSplit));
+        Assert.True(MuseumPlaquePatch.SplitPlaqueText(wrappedInput, " - Ancient Seed - ", 999, out var wrappedSplit));
         Assert.Equal(" - Ancient\nSeed - ", wrappedSplit.FirstLine);
         Assert.Equal("Body text", wrappedSplit.RemainingText);
 
         // Game1.parseText strips leading space ("- Cuộn giấy Người lùn IV - ^Body")
         string trimmedInput = "- Cuộn giấy Người lùn IV - ^Một cuộn giấy da.";
-        Assert.True(MuseumGeodeStoragePatch.SplitPlaqueText(trimmedInput, " - Cuộn giấy Người lùn IV - ", 999, out var trimmedSplit));
+        Assert.True(MuseumPlaquePatch.SplitPlaqueText(trimmedInput, " - Cuộn giấy Người lùn IV - ", 999, out var trimmedSplit));
         Assert.Equal("- Cuộn giấy Người lùn IV - ", trimmedSplit.FirstLine);
         Assert.Equal("Một cuộn giấy da.", trimmedSplit.RemainingText);
 
         // Wrapped Game1.parseText trimmed header with no trailing space before '^'
         string wrappedTrimmed = "- Cuộn giấy\nNgười lùn IV -^Mô tả chi tiết.";
-        Assert.True(MuseumGeodeStoragePatch.SplitPlaqueText(wrappedTrimmed, " - Cuộn giấy Người lùn IV - ", 999, out var wrappedTrimmedSplit));
+        Assert.True(MuseumPlaquePatch.SplitPlaqueText(wrappedTrimmed, " - Cuộn giấy Người lùn IV - ", 999, out var wrappedTrimmedSplit));
         Assert.Equal("- Cuộn giấy\nNgười lùn IV -", wrappedTrimmedSplit.FirstLine);
         Assert.Equal("Mô tả chi tiết.", wrappedTrimmedSplit.RemainingText);
     }
@@ -316,7 +327,7 @@ public sealed class MuseumGeodeStorageTests
             SecondaryScaleFactor = 0.85f
         };
 
-        StructuredTextComposition trimmed = MuseumGeodeStoragePatch.TrimLeadingSpace(original);
+        StructuredTextComposition trimmed = MuseumPlaquePatch.TrimLeadingSpace(original);
         Assert.Equal("- Dwarf Scroll IV - Cuộn giấy Người lùn IV - ", trimmed.FullText);
         Assert.Equal(3, trimmed.Spans.Count);
         Assert.Equal(new RoleSpan(0, "- Dwarf Scroll IV - ".Length, FontRole.Primary), trimmed.Spans[0]);
@@ -331,8 +342,8 @@ public sealed class MuseumGeodeStorageTests
     [Fact]
     public void SpriteTextDrawStringPatch_FastPathReturnsTrueWhenNoActivePlaque()
     {
-        MuseumGeodeStoragePatch.ActivePlaque = null;
-        bool runOriginal = MuseumGeodeStoragePatch.SpriteTextDrawStringPatch.Prefix(
+        MuseumPlaquePatch.ActivePlaque = null;
+        bool runOriginal = SpriteTextPatch.SpriteTextDrawStringPatch.Prefix(
             b: null!,
             s: " - Ruby - Hồng ngọc - ^Description",
             x: 0,
@@ -356,7 +367,7 @@ public sealed class MuseumGeodeStorageTests
     {
         // Reproduces Game1.dialogueWidth == 0 where Game1.parseText emits "\r\n" at start and after every space (D7).
         string zeroWidthPlaque = " \r\n- \r\nCuộn \r\ngiấy \r\nNgười \r\nlùn \r\nI \r\n- \r\n^Một \r\ncuộn giấy cổ.";
-        Assert.True(MuseumGeodeStoragePatch.SplitPlaqueText(
+        Assert.True(MuseumPlaquePatch.SplitPlaqueText(
             zeroWidthPlaque,
             " - Cuộn giấy Người lùn I - ",
             999,
@@ -368,7 +379,7 @@ public sealed class MuseumGeodeStorageTests
         var comp = new StructuredTextComposition(
             "A\u0301BC",
             new[] { new RoleSpan(0, 4, FontRole.Primary) });
-        StructuredTextComposition? sliced = MuseumGeodeStoragePatch.SlicePlaqueComposition(comp, 1);
+        StructuredTextComposition? sliced = MuseumPlaquePatch.SlicePlaqueComposition(comp, 1);
         Assert.NotNull(sliced);
         Assert.Equal("A\u0301", sliced!.FullText);
     }
