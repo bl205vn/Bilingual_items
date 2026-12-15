@@ -15,7 +15,21 @@ public sealed class ItemHoverTests
     [Fact]
     public void PatchSignatureValidator_AndPrivateFields_MatchStardew1615()
     {
-        IReadOnlyList<PatchTargetDescriptor> descriptors = ItemHoverPatches.BuildDescriptors();
+        IReadOnlyList<PatchTargetDescriptor> shopDescriptors = ShopMenuPatch.BuildDescriptors();
+        IReadOnlyList<PatchTargetDescriptor> fishingDescriptors = FishingRodPatch.BuildDescriptors();
+        IReadOnlyList<PatchTargetDescriptor> masteryDescriptors = MasteryTrackerMenuPatch.BuildDescriptors();
+        IReadOnlyList<PatchTargetDescriptor> pondDescriptors = PondQueryMenuPatch.BuildDescriptors();
+
+        Assert.Equal(2, shopDescriptors.Count);
+        Assert.Single(fishingDescriptors);
+        Assert.Single(masteryDescriptors);
+        Assert.Single(pondDescriptors);
+
+        var descriptors = new List<PatchTargetDescriptor>();
+        descriptors.AddRange(shopDescriptors);
+        descriptors.AddRange(fishingDescriptors);
+        descriptors.AddRange(masteryDescriptors);
+        descriptors.AddRange(pondDescriptors);
         Assert.Equal(5, descriptors.Count);
 
         foreach (PatchTargetDescriptor desc in descriptors)
@@ -25,17 +39,17 @@ public sealed class ItemHoverTests
             Assert.NotNull(target);
         }
 
-        Assert.True(ItemHoverPatches.IsShopStorageBound);
-        Assert.True(ItemHoverPatches.IsConcessionDataBound);
-        Assert.True(ItemHoverPatches.AreMasteryFieldsBound);
-        Assert.True(ItemHoverPatches.ArePondFieldsBound);
+        Assert.True(ShopMenuPatch.IsShopStorageBound);
+        Assert.True(ShopMenuPatch.IsConcessionDataBound);
+        Assert.True(MasteryTrackerMenuPatch.AreMasteryFieldsBound);
+        Assert.True(PondQueryMenuPatch.ArePondFieldsBound);
     }
 
     [Fact]
     public void BuildShopSellHoverComposition_StacksVerticalWithoutParensAndPreservesDescription()
     {
         // Simple stack hover: "Khoai tây x5"
-        StructuredTextComposition? simple = ItemHoverPatches.BuildShopSellHoverComposition(
+        StructuredTextComposition? simple = ShopMenuPatch.BuildShopSellHoverComposition(
             "Khoai tây x5",
             "Khoai tây",
             "Potato",
@@ -48,7 +62,7 @@ public sealed class ItemHoverTests
         Assert.Equal(FontRole.Secondary, simple.GetRoleAt("Khoai tây x5\n".Length));
 
         // Museum-donatable hover with description suffix preserved below (SecondaryFirst swaps x2 onto prominent line 1)
-        StructuredTextComposition? donatable = ItemHoverPatches.BuildShopSellHoverComposition(
+        StructuredTextComposition? donatable = ShopMenuPatch.BuildShopSellHoverComposition(
             "Thạch anh x2\n\nGunther có thể biết thêm về thứ này.\n",
             "Thạch anh",
             "Quartz",
@@ -64,11 +78,11 @@ public sealed class ItemHoverTests
         Assert.Equal((FontRole.Primary, false), donatable.GetSpanAt(donatable.FullText.Length - 2));
 
         // Duplicate, "???", and unmatched prefix return null
-        Assert.Null(ItemHoverPatches.BuildShopSellHoverComposition(
+        Assert.Null(ShopMenuPatch.BuildShopSellHoverComposition(
             "Potato x1", "Potato", "potato", secondaryFirst: false, hideDuplicates: true));
-        Assert.Null(ItemHoverPatches.BuildShopSellHoverComposition(
+        Assert.Null(ShopMenuPatch.BuildShopSellHoverComposition(
             "???", "???", "Secret", secondaryFirst: false, hideDuplicates: true));
-        Assert.Null(ItemHoverPatches.BuildShopSellHoverComposition(
+        Assert.Null(ShopMenuPatch.BuildShopSellHoverComposition(
             "Unrelated text", "Khoai tây", "Potato", secondaryFirst: false, hideDuplicates: true));
     }
 
@@ -185,16 +199,16 @@ public sealed class ItemHoverTests
     [InlineData("(O)CustomModReward", "(O)CustomModReward")]
     public void TryResolveMasteryRewardItemId_MapsAllVanilla16Rewards(string hoverText, string expectedId)
     {
-        Assert.Equal(expectedId, ItemHoverPatches.TryResolveMasteryRewardItemId(hoverText));
+        Assert.Equal(expectedId, MasteryTrackerMenuPatch.TryResolveMasteryRewardItemId(hoverText));
     }
 
     [Fact]
     public void TryResolveMasteryRewardItemId_ReturnsNullForUnknownText_AndBuildTitleClampsWidth()
     {
-        Assert.Null(ItemHoverPatches.TryResolveMasteryRewardItemId(null));
-        Assert.Null(ItemHoverPatches.TryResolveMasteryRewardItemId("Farming Mastery"));
+        Assert.Null(MasteryTrackerMenuPatch.TryResolveMasteryRewardItemId(null));
+        Assert.Null(MasteryTrackerMenuPatch.TryResolveMasteryRewardItemId("Farming Mastery"));
 
-        StructuredTextComposition? title = ItemHoverPatches.BuildMasteryRewardTitleComposition(
+        StructuredTextComposition? title = MasteryTrackerMenuPatch.BuildMasteryRewardTitleComposition(
             "Lưỡi hái Iridium",
             "Iridium Scythe",
             hideDuplicates: true,
@@ -204,7 +218,7 @@ public sealed class ItemHoverTests
         Assert.NotNull(title);
         Assert.Equal("Lưỡi hái Iridium (Iridium Scythe)", title!.FullText);
 
-        StructuredTextComposition? wrapped = ItemHoverPatches.BuildMasteryRewardTitleComposition(
+        StructuredTextComposition? wrapped = MasteryTrackerMenuPatch.BuildMasteryRewardTitleComposition(
             "Tượng Ban Phước",
             "Very Long Statue Of Blessings Name",
             hideDuplicates: true,
@@ -221,7 +235,7 @@ public sealed class ItemHoverTests
         Assert.Contains("Tượng Ban Phước", wrapped.FullText);
         Assert.Contains("Blessings Name", wrapped.FullText);
         Assert.True(wrapped.FullText.Split('\n').Max(l => l.Length * 12f) <= 320f);
-        Assert.Null(ItemHoverPatches.BuildMasteryRewardTitleComposition(
+        Assert.Null(MasteryTrackerMenuPatch.BuildMasteryRewardTitleComposition(
             "Tượng Ban Phước", "Very Long Statue Of Blessings Name", true, 320f,
             c => new Vector2(c.FullText.Split('\n').Max(l => l.Length * 12f), c.FullText.Split('\n').Length * 24f)));
 
@@ -244,7 +258,7 @@ public sealed class ItemHoverTests
         }
 
         // "Tượng Vua người Lùn " (20*12=240) + "(Statue Of The Dwarf King)" (26*12*0.76=237) = 477 <= 500 -> full 1-line, NO "..."
-        StructuredTextComposition? dwarfStatue = ItemHoverPatches.BuildMasteryRewardTitleComposition(
+        StructuredTextComposition? dwarfStatue = MasteryTrackerMenuPatch.BuildMasteryRewardTitleComposition(
             "Tượng Vua người Lùn",
             "Statue Of The Dwarf King",
             hideDuplicates: true,
@@ -255,7 +269,7 @@ public sealed class ItemHoverTests
         Assert.DoesNotContain("...", dwarfStatue.FullText);
 
         // Ultra-narrow maxWidth (310f): 0.68f 1-line still exceeds 310f -> switches cleanly to 2-line without parens!
-        StructuredTextComposition? twoLine = ItemHoverPatches.BuildMasteryRewardTitleComposition(
+        StructuredTextComposition? twoLine = MasteryTrackerMenuPatch.BuildMasteryRewardTitleComposition(
             "Tượng Vua người Lùn",
             "Statue Of The Dwarf King",
             hideDuplicates: true,
@@ -289,7 +303,7 @@ public sealed class ItemHoverTests
             return new Vector2(maxW, h);
         }
 
-        StructuredTextComposition? tallTwoLine = ItemHoverPatches.BuildMasteryRewardTitleComposition(
+        StructuredTextComposition? tallTwoLine = MasteryTrackerMenuPatch.BuildMasteryRewardTitleComposition(
             "Tượng Vua người Lùn",
             "Statue Of The Dwarf King",
             hideDuplicates: true,
@@ -302,13 +316,13 @@ public sealed class ItemHoverTests
         Assert.DoesNotContain("...", tallTwoLine.FullText);
 
         // MasteryTrackerMenu width=800 allocates width-200=600px for labels; reward titles match that 600px budget so long names don't hug the right bevel.
-        Assert.Equal(600, ItemHoverPatches.ComputeMasteryTitleMaxWidth(800));
+        Assert.Equal(600, MasteryTrackerMenuPatch.ComputeMasteryTitleMaxWidth(800));
     }
 
     [Fact]
     public void BuildPondTitleAndStatusCompositions_AnnotateFishAndRequestedItemCleanly()
     {
-        StructuredTextComposition? pondTitle = ItemHoverPatches.BuildPondTitleComposition(
+        StructuredTextComposition? pondTitle = PondQueryMenuPatch.BuildPondTitleComposition(
             "Ao Cá Tầm",
             "Cá Tầm",
             "Sturgeon",
@@ -318,7 +332,7 @@ public sealed class ItemHoverTests
         Assert.Equal("Ao Cá Tầm (Sturgeon)", pondTitle!.FullText);
         Assert.Equal(FontRole.Secondary, pondTitle.GetRoleAt("Ao Cá Tầm ".Length));
 
-        StructuredTextComposition? status = ItemHoverPatches.BuildPondStatusComposition(
+        StructuredTextComposition? status = PondQueryMenuPatch.BuildPondStatusComposition(
             "Chúng tôi cần 2 Thạch anh!",
             new[] { ("Thạch anh", "Quartz"), ("Cá Tầm", "Sturgeon") },
             hideDuplicates: true,
@@ -331,7 +345,7 @@ public sealed class ItemHoverTests
         Assert.Equal(FontRole.Secondary, status.GetRoleAt(secIdx));
         Assert.Equal(FontRole.Primary, status.GetRoleAt(status.FullText.Length - 1));
 
-        StructuredTextComposition? swappedPondTitle = ItemHoverPatches.BuildPondTitleComposition(
+        StructuredTextComposition? swappedPondTitle = PondQueryMenuPatch.BuildPondTitleComposition(
             "Ao Cá Tầm",
             "Cá Tầm",
             "Sturgeon",
@@ -344,7 +358,7 @@ public sealed class ItemHoverTests
         Assert.Equal((FontRole.Primary, true), swappedPondTitle.GetSpanAt("Ao Sturgeon ".Length));
 
         // Unwrapped status text (before Game1.parseText inserts stale pre-bilingual newlines) wraps cleanly without orphan tail splits.
-        StructuredTextComposition? longStatus = ItemHoverPatches.BuildPondStatusComposition(
+        StructuredTextComposition? longStatus = PondQueryMenuPatch.BuildPondStatusComposition(
             "Cá Tầm trong ao này sẽ thấy hạnh phúc nếu bạn mang cho chúng Hoàng ngọc được không?",
             new[] { ("Hoàng ngọc", "Topaz"), ("Cá Tầm", "Sturgeon") },
             hideDuplicates: true,
@@ -367,10 +381,10 @@ public sealed class ItemHoverTests
 
         foreach (Func<IDisposable?, Exception?, Exception?> finalizer in new Func<IDisposable?, Exception?, Exception?>[]
         {
-            ItemHoverPatches.ShopMenuDrawPatch.Finalizer,
-            ItemHoverPatches.FishingRodDrawPatch.Finalizer,
-            ItemHoverPatches.MasteryTrackerMenuDrawPatch.Finalizer,
-            ItemHoverPatches.PondQueryMenuDrawPatch.Finalizer
+            ShopMenuPatch.ShopMenuDrawPatch.Finalizer,
+            FishingRodPatch.FishingRodDrawPatch.Finalizer,
+            MasteryTrackerMenuPatch.MasteryTrackerMenuDrawPatch.Finalizer,
+            PondQueryMenuPatch.PondQueryMenuDrawPatch.Finalizer
         })
         {
             IDisposable cookie = BilingualRenderScope.Begin();

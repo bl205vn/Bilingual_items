@@ -79,9 +79,9 @@ public sealed class DiagnosticCommands
         sb.AppendLine($"  - JunimoNoteMenu.singleBundleMenu: {FormatBinding(JunimoNotePatch.IsSingleBundleFieldBound)}");
         sb.AppendLine($"  - MuseumMenu.holdingMuseumPiece: {FormatBinding(MuseumGeodeStoragePatch.IsHoldingMuseumPieceFieldBound)}");
         sb.AppendLine($"  - QuestLog.questPage/_shownQuest/_objectiveText: {FormatBinding(QuestLogObjectivePatch.IsQuestPageBound && QuestLogObjectivePatch.IsShownQuestBound && QuestLogObjectivePatch.IsObjectiveTextBound)}");
-        sb.AppendLine($"  - ShopMenu._isStorageShop / MovieConcession.Data: {FormatBinding(ItemHoverPatches.IsShopStorageBound && ItemHoverPatches.IsConcessionDataBound)}");
-        sb.AppendLine($"  - MasteryTrackerMenu.which/rewards: {FormatBinding(ItemHoverPatches.AreMasteryFieldsBound)}");
-        sb.AppendLine($"  - PondQueryMenu._pond/_fishItem/_statusText: {FormatBinding(ItemHoverPatches.ArePondFieldsBound)}");
+        sb.AppendLine($"  - ShopMenu._isStorageShop / MovieConcession.Data: {FormatBinding(ShopMenuPatch.IsShopStorageBound && ShopMenuPatch.IsConcessionDataBound)}");
+        sb.AppendLine($"  - MasteryTrackerMenu.which/rewards: {FormatBinding(MasteryTrackerMenuPatch.AreMasteryFieldsBound)}");
+        sb.AppendLine($"  - PondQueryMenu._pond/_fishItem/_statusText: {FormatBinding(PondQueryMenuPatch.ArePondFieldsBound)}");
 
         return sb.ToString();
     }

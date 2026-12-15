@@ -81,7 +81,10 @@ public sealed class ModEntry : Mod, IDisposable
         HudMessagePatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowHudMessage, warnOnce);
         PowersTabPatch.Configure(_powerResolver, _catalog, () => _config, () => _config.ShowPowersTab, warnOnce, getLiveLocale);
         QuestLogObjectivePatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowQuestObjective, warnOnce);
-        ItemHoverPatches.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
+        ShopMenuPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
+        FishingRodPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
+        MasteryTrackerMenuPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
+        PondQueryMenuPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
         ItemLabelPatches.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
         CjbItemSpawnerPatch.Configure(_itemResolver, _catalog, () => _config);
         BetterCraftingPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale);
@@ -297,7 +300,9 @@ public sealed class ModEntry : Mod, IDisposable
         CarpenterMenuPatch.InvalidateCaches();
         CraftingRecipePatch.InvalidateCaches();
         HudMessagePatch.InvalidateCaches();
-        ItemHoverPatches.InvalidateCaches();
+        FishingRodPatch.InvalidateCaches();
+        MasteryTrackerMenuPatch.InvalidateCaches();
+        PondQueryMenuPatch.InvalidateCaches();
         ItemLabelPatches.InvalidateCaches();
         BetterCraftingPatch.InvalidateCaches();
     }

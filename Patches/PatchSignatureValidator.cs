@@ -134,7 +134,10 @@ public static class PatchSignatureValidator
         var all = new List<PatchTargetDescriptor>();
         all.AddRange(BuildFontAndTooltipDescriptors());
         all.AddRange(BuildMenuAndHudDescriptors());
-        all.AddRange(ItemHoverPatches.BuildDescriptors());
+        all.AddRange(ShopMenuPatch.BuildDescriptors());
+        all.AddRange(FishingRodPatch.BuildDescriptors());
+        all.AddRange(MasteryTrackerMenuPatch.BuildDescriptors());
+        all.AddRange(PondQueryMenuPatch.BuildDescriptors());
         all.AddRange(ItemLabelPatches.BuildDescriptors());
         return all;
     }
