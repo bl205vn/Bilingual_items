@@ -18,12 +18,9 @@ public static class MuseumGeodeStoragePatch
     private static readonly ConditionalWeakTable<IClickableMenu, Item> TrackedHoveredItems = new();
 
     private static readonly AccessTools.FieldRef<MuseumMenu, bool>? HoldingMuseumPieceRef =
-        TryCreateHoldingMuseumPieceRef();
+        PatchHelpers.TryCreateFieldRef<MuseumMenu, bool>("holdingMuseumPiece");
 
     internal static bool IsHoldingMuseumPieceFieldBound => HoldingMuseumPieceRef != null;
-
-    [ThreadStatic]
-    private static (string ExpectedHoverText, StructuredTextComposition TitleComp)? _activeDescriptionOnlyHover;
 
     private static IItemNameResolver? _resolver;
     private static ISourceCatalog? _catalog;
@@ -355,18 +352,6 @@ public static class MuseumGeodeStoragePatch
         }
     }
 
-    private static AccessTools.FieldRef<MuseumMenu, bool>? TryCreateHoldingMuseumPieceRef()
-    {
-        try
-        {
-            return AccessTools.FieldRefAccess<MuseumMenu, bool>("holdingMuseumPiece");
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
     private static bool CannotVerifyOrHoldingMuseumPiece(MuseumMenu menu) =>
         HoldingMuseumPieceRef == null || HoldingMuseumPieceRef(menu);
 
@@ -378,37 +363,18 @@ public static class MuseumGeodeStoragePatch
         _warnOnce?.Invoke(message);
     }
 
-    internal static bool TryConsumeDescriptionOnlyTitle(string? hoverText, out StructuredTextComposition? titleComp)
-    {
-        titleComp = null;
-        if (_activeDescriptionOnlyHover is not { } pending || string.IsNullOrEmpty(hoverText))
-            return false;
-
-        if (!string.Equals(hoverText, pending.ExpectedHoverText, StringComparison.Ordinal))
-            return false;
-
-        titleComp = pending.TitleComp;
-        _activeDescriptionOnlyHover = null;
-        return true;
-    }
-
-    internal static void SetDescriptionOnlyTitleForTest(string expectedHoverText, StructuredTextComposition titleComp) =>
-        _activeDescriptionOnlyHover = (expectedHoverText, titleComp);
-
-    internal static void ClearDescriptionOnlyTitle() => _activeDescriptionOnlyHover = null;
-
     private static StructuredTextComposition? BuildDescriptionOnlyTitle(Item item, ModConfig cfg)
     {
         BilingualNamePair? pair = ResolveItem(item, cfg);
         if (pair == null || string.IsNullOrWhiteSpace(pair.Secondary))
             return null;
 
-        float maxTitleW = TooltipPatch.ComputeMaxTooltipTitleWidth(null);
+        float maxTitleW = TooltipCompositionBuilder.ComputeMaxTooltipTitleWidth(null);
         string? overridePrimary = !string.IsNullOrWhiteSpace(pair.Primary) &&
             !ItemNameResolver.AreEquivalentNames(pair.Primary, item.DisplayName)
             ? pair.Primary
             : null;
-        return TooltipPatch.BuildTooltipComposition(
+        return TooltipCompositionBuilder.BuildTooltipComposition(
             item.DisplayName,
             pair.Secondary,
             cfg.SecondaryFirst,
@@ -423,7 +389,7 @@ public static class MuseumGeodeStoragePatch
         public static void Prefix(MuseumMenu __instance, out IDisposable? __state)
         {
             __state = null;
-            _activeDescriptionOnlyHover = null;
+            DescriptionOnlyHoverContext.Clear();
             try
             {
                 if (__instance == null || _isEnabled == null || !_isEnabled() ||
@@ -446,12 +412,12 @@ public static class MuseumGeodeStoragePatch
                 {
                     StructuredTextComposition? titleComp = BuildDescriptionOnlyTitle(__instance.hoveredItem, cfg);
                     if (titleComp != null)
-                        _activeDescriptionOnlyHover = (__instance.hoverText, titleComp);
+                        DescriptionOnlyHoverContext.Set(__instance.hoverText, titleComp);
                 }
             }
             catch (Exception ex)
             {
-                _activeDescriptionOnlyHover = null;
+                DescriptionOnlyHoverContext.Clear();
                 __state?.Dispose();
                 __state = null;
                 WarnOnce($"PipelineB MuseumMenu.draw error: {ex.Message}");
@@ -460,13 +426,13 @@ public static class MuseumGeodeStoragePatch
 
         public static void Postfix(IDisposable? __state)
         {
-            _activeDescriptionOnlyHover = null;
+            DescriptionOnlyHoverContext.Clear();
             __state?.Dispose();
         }
 
         public static Exception? Finalizer(IDisposable? __state, Exception? __exception)
         {
-            _activeDescriptionOnlyHover = null;
+            DescriptionOnlyHoverContext.Clear();
             __state?.Dispose();
             return __exception;
         }
@@ -549,7 +515,7 @@ public static class MuseumGeodeStoragePatch
         public static void Prefix(GeodeMenu __instance, out IDisposable? __state)
         {
             __state = null;
-            _activeDescriptionOnlyHover = null;
+            DescriptionOnlyHoverContext.Clear();
             try
             {
                 if (__instance == null || _isEnabled == null || !_isEnabled() ||
@@ -579,12 +545,12 @@ public static class MuseumGeodeStoragePatch
                 {
                     StructuredTextComposition? titleComp = BuildDescriptionOnlyTitle(targetItem, cfg);
                     if (titleComp != null)
-                        _activeDescriptionOnlyHover = (__instance.hoverText, titleComp);
+                        DescriptionOnlyHoverContext.Set(__instance.hoverText, titleComp);
                 }
             }
             catch (Exception ex)
             {
-                _activeDescriptionOnlyHover = null;
+                DescriptionOnlyHoverContext.Clear();
                 __state?.Dispose();
                 __state = null;
                 WarnOnce($"PipelineB GeodeMenu.draw error: {ex.Message}");
@@ -593,13 +559,13 @@ public static class MuseumGeodeStoragePatch
 
         public static void Postfix(IDisposable? __state)
         {
-            _activeDescriptionOnlyHover = null;
+            DescriptionOnlyHoverContext.Clear();
             __state?.Dispose();
         }
 
         public static Exception? Finalizer(IDisposable? __state, Exception? __exception)
         {
-            _activeDescriptionOnlyHover = null;
+            DescriptionOnlyHoverContext.Clear();
             __state?.Dispose();
             return __exception;
         }

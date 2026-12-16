@@ -12,6 +12,32 @@ namespace BilingualItems.Patches;
 /// </summary>
 public static class FontInterceptionPatches
 {
+    public static IReadOnlyList<PatchTargetDescriptor> BuildDescriptors() => new PatchTargetDescriptor[]
+    {
+        new("SpriteFont.MeasureString(string)", typeof(SpriteFont), nameof(SpriteFont.MeasureString),
+            new[] { typeof(string) }, typeof(SpriteFontMeasureStringPatch)),
+        new("SpriteFont.MeasureString(StringBuilder)", typeof(SpriteFont), nameof(SpriteFont.MeasureString),
+            new[] { typeof(StringBuilder) }, typeof(SpriteFontMeasureStringBuilderPatch)),
+        new("SpriteBatch.DrawString(string,Color)", typeof(SpriteBatch), nameof(SpriteBatch.DrawString),
+            new[] { typeof(SpriteFont), typeof(string), typeof(Vector2), typeof(Color) },
+            typeof(SpriteBatchDrawStringColorPatch)),
+        new("SpriteBatch.DrawString(string,floatScale)", typeof(SpriteBatch), nameof(SpriteBatch.DrawString),
+            new[] { typeof(SpriteFont), typeof(string), typeof(Vector2), typeof(Color), typeof(float), typeof(Vector2), typeof(float), typeof(SpriteEffects), typeof(float) },
+            typeof(SpriteBatchDrawStringFloatScalePatch)),
+        new("SpriteBatch.DrawString(string,vectorScale)", typeof(SpriteBatch), nameof(SpriteBatch.DrawString),
+            new[] { typeof(SpriteFont), typeof(string), typeof(Vector2), typeof(Color), typeof(float), typeof(Vector2), typeof(Vector2), typeof(SpriteEffects), typeof(float) },
+            typeof(SpriteBatchDrawStringVectorScalePatch)),
+        new("SpriteBatch.DrawString(StringBuilder,Color)", typeof(SpriteBatch), nameof(SpriteBatch.DrawString),
+            new[] { typeof(SpriteFont), typeof(StringBuilder), typeof(Vector2), typeof(Color) },
+            typeof(SpriteBatchDrawStringBuilderColorPatch)),
+        new("SpriteBatch.DrawString(StringBuilder,floatScale)", typeof(SpriteBatch), nameof(SpriteBatch.DrawString),
+            new[] { typeof(SpriteFont), typeof(StringBuilder), typeof(Vector2), typeof(Color), typeof(float), typeof(Vector2), typeof(float), typeof(SpriteEffects), typeof(float) },
+            typeof(SpriteBatchDrawStringBuilderFloatScalePatch)),
+        new("SpriteBatch.DrawString(StringBuilder,vectorScale)", typeof(SpriteBatch), nameof(SpriteBatch.DrawString),
+            new[] { typeof(SpriteFont), typeof(StringBuilder), typeof(Vector2), typeof(Color), typeof(float), typeof(Vector2), typeof(Vector2), typeof(SpriteEffects), typeof(float) },
+            typeof(SpriteBatchDrawStringBuilderVectorScalePatch))
+    };
+
     [HarmonyPatch(typeof(SpriteFont), nameof(SpriteFont.MeasureString), new[] { typeof(string) })]
     public static class SpriteFontMeasureStringPatch
     {

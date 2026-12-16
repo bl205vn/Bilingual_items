@@ -389,7 +389,7 @@ public sealed class MuseumGeodeStorageTests
     {
         string desc = "A glossy ancient mineral from deep underground.";
         var titleComp = StructuredTextComposition.CreateTwoLine("Ngọc bích", FontRole.Primary, "Jade", FontRole.Secondary);
-        MuseumGeodeStoragePatch.SetDescriptionOnlyTitleForTest(desc, titleComp);
+        DescriptionOnlyHoverContext.Set(desc, titleComp);
 
         string? boldTitle = null;
         string? extraIndex = null;
@@ -403,7 +403,7 @@ public sealed class MuseumGeodeStorageTests
         finally
         {
             scope?.Dispose();
-            MuseumGeodeStoragePatch.ClearDescriptionOnlyTitle();
+            DescriptionOnlyHoverContext.Clear();
         }
 
         Assert.Equal(new Microsoft.Xna.Framework.Color(86, 22, 12) * 0.5f, SpriteTextInterceptContext.ResolveSpriteFontColor(null, 0.5f));

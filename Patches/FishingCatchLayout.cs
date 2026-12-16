@@ -66,11 +66,11 @@ internal static class FishingCatchLayout
         if (string.IsNullOrWhiteSpace(primaryName) || string.IsNullOrWhiteSpace(secondaryName))
             return null;
 
-        string primary = primaryName.Trim().Normalize(NormalizationForm.FormC);
+        string primary = PatchHelpers.NormalizeNfc(primaryName.Trim());
         if (primary == "???")
             return null;
 
-        string secondary = secondaryName.Trim().Normalize(NormalizationForm.FormC);
+        string secondary = PatchHelpers.NormalizeNfc(secondaryName.Trim());
         if (hideDuplicates && ItemNameResolver.AreEquivalentNames(primary, secondary))
             return null;
 

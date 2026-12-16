@@ -60,6 +60,7 @@ ModEntry.cs / ModConfig.cs          SMAPI lifecycle, config persistence & migrat
 - `Patches/`, `Integration/`, and `PublicApi/` depend one-way on `Core/`.
 - `Core/` **never** references `Patches/`, `Integration/`, `PublicApi/`, or `ModEntry`.
 - Within `Core/Fonts/`, layout helpers keep clean one-way edges (`BilingualRunPlanner -> RubyOverhangLayout`, `QuestRubyTextLayout -> ItemNameInTextLayout`).
+- Within `Patches/`, the graph is strictly **acyclic**: shared tooltip title composition (`TooltipCompositionBuilder.cs`), pending description-only hover titles (`DescriptionOnlyHoverContext.cs`), and flat utilities (`PatchHelpers.cs`) sit below UI patch hooks without mutual cycles.
 
 ---
 
@@ -67,14 +68,15 @@ ModEntry.cs / ModConfig.cs          SMAPI lifecycle, config persistence & migrat
 
 | Screen or Feature | File(s) to Open |
 | :--- | :--- |
-| Standard tooltips & hover box sizing | `Patches/TooltipPatch.cs` |
+| Standard tooltips & hover box sizing | `Patches/TooltipPatch.cs`, `Patches/TooltipCompositionBuilder.cs` |
 | Tooltip barter requirements & Y clamping | `Patches/TooltipBarterHelper.cs` |
+| Shared flat patch helpers (`FieldRef`, NFC, font measure) | `Patches/PatchHelpers.cs` |
 | `SpriteFont` / `SpriteBatch` hooks (`8` descriptors) | `Patches/FontInterceptionPatches.cs`, `Core/Fonts/BilingualFontRenderer.cs` |
 | Multi-font line layout & True Ruby overhang solver | `Core/Fonts/BilingualRunPlanner.cs`, `Core/Fonts/RubyOverhangLayout.cs` |
 | `SpriteText.drawString` hook & intercept bridge | `Patches/SpriteTextPatch.cs`, `Core/Fonts/SpriteTextInterceptContext.cs` |
 | Collections page (`CollectionsPage`) | `Patches/CollectionsPatch.cs` |
 | Community Center bundles (`JunimoNoteMenu`) | `Patches/JunimoNotePatch.cs` |
-| Museum, Geode Crusher & containers (`MuseumMenu`, `GeodeMenu`, `StorageContainer`, `QuestContainerMenu`) | `Patches/MuseumGeodeStoragePatch.cs` |
+| Museum, Geode Crusher & containers (`MuseumMenu`, `GeodeMenu`, `StorageContainer`, `QuestContainerMenu`) | `Patches/MuseumGeodeStoragePatch.cs`, `Patches/DescriptionOnlyHoverContext.cs` |
 | Museum shelf plaque typewriter (`LibraryMuseum`, `DialogueBox`) | `Patches/MuseumPlaquePatch.cs` |
 | Crafting & cooking ingredients (`CraftingRecipe`) | `Patches/CraftingRecipePatch.cs` |
 | Robin & Wizard building ingredients (`CarpenterMenu`) | `Patches/CarpenterMenuPatch.cs` |

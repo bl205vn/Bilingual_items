@@ -1,10 +1,5 @@
 using System.Reflection;
-using System.Text;
 using HarmonyLib;
-using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
-using StardewValley;
-using StardewValley.Menus;
 
 namespace BilingualItems.Patches;
 
@@ -29,103 +24,27 @@ public sealed record PatchValidationReport(
 /// </summary>
 public static class PatchSignatureValidator
 {
-    public static IReadOnlyList<PatchTargetDescriptor> BuildFontAndTooltipDescriptors() => new PatchTargetDescriptor[]
+    public static IReadOnlyList<PatchTargetDescriptor> BuildFontAndTooltipDescriptors()
     {
-        new("SpriteFont.MeasureString(string)", typeof(SpriteFont), nameof(SpriteFont.MeasureString),
-            new[] { typeof(string) }, typeof(FontInterceptionPatches.SpriteFontMeasureStringPatch)),
-        new("SpriteFont.MeasureString(StringBuilder)", typeof(SpriteFont), nameof(SpriteFont.MeasureString),
-            new[] { typeof(StringBuilder) }, typeof(FontInterceptionPatches.SpriteFontMeasureStringBuilderPatch)),
-        new("SpriteBatch.DrawString(string,Color)", typeof(SpriteBatch), nameof(SpriteBatch.DrawString),
-            new[] { typeof(SpriteFont), typeof(string), typeof(Vector2), typeof(Color) },
-            typeof(FontInterceptionPatches.SpriteBatchDrawStringColorPatch)),
-        new("SpriteBatch.DrawString(string,floatScale)", typeof(SpriteBatch), nameof(SpriteBatch.DrawString),
-            new[] { typeof(SpriteFont), typeof(string), typeof(Vector2), typeof(Color), typeof(float), typeof(Vector2), typeof(float), typeof(SpriteEffects), typeof(float) },
-            typeof(FontInterceptionPatches.SpriteBatchDrawStringFloatScalePatch)),
-        new("SpriteBatch.DrawString(string,vectorScale)", typeof(SpriteBatch), nameof(SpriteBatch.DrawString),
-            new[] { typeof(SpriteFont), typeof(string), typeof(Vector2), typeof(Color), typeof(float), typeof(Vector2), typeof(Vector2), typeof(SpriteEffects), typeof(float) },
-            typeof(FontInterceptionPatches.SpriteBatchDrawStringVectorScalePatch)),
-        new("SpriteBatch.DrawString(StringBuilder,Color)", typeof(SpriteBatch), nameof(SpriteBatch.DrawString),
-            new[] { typeof(SpriteFont), typeof(StringBuilder), typeof(Vector2), typeof(Color) },
-            typeof(FontInterceptionPatches.SpriteBatchDrawStringBuilderColorPatch)),
-        new("SpriteBatch.DrawString(StringBuilder,floatScale)", typeof(SpriteBatch), nameof(SpriteBatch.DrawString),
-            new[] { typeof(SpriteFont), typeof(StringBuilder), typeof(Vector2), typeof(Color), typeof(float), typeof(Vector2), typeof(float), typeof(SpriteEffects), typeof(float) },
-            typeof(FontInterceptionPatches.SpriteBatchDrawStringBuilderFloatScalePatch)),
-        new("SpriteBatch.DrawString(StringBuilder,vectorScale)", typeof(SpriteBatch), nameof(SpriteBatch.DrawString),
-            new[] { typeof(SpriteFont), typeof(StringBuilder), typeof(Vector2), typeof(Color), typeof(float), typeof(Vector2), typeof(Vector2), typeof(SpriteEffects), typeof(float) },
-            typeof(FontInterceptionPatches.SpriteBatchDrawStringBuilderVectorScalePatch)),
-
-        new("IClickableMenu.drawToolTip", typeof(IClickableMenu), nameof(IClickableMenu.drawToolTip),
-            new[]
-            {
-                typeof(SpriteBatch), typeof(string), typeof(string), typeof(Item), typeof(bool),
-                typeof(int), typeof(int), typeof(string), typeof(int), typeof(CraftingRecipe),
-                typeof(int), typeof(IList<Item>)
-            },
-            typeof(TooltipPatch.DrawToolTipPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true),
-
-        new("IClickableMenu.drawHoverText(string)", typeof(IClickableMenu), nameof(IClickableMenu.drawHoverText),
-            new[]
-            {
-                typeof(SpriteBatch), typeof(string), typeof(SpriteFont), typeof(int), typeof(int),
-                typeof(int), typeof(string), typeof(int), typeof(string[]), typeof(Item),
-                typeof(int), typeof(string), typeof(int), typeof(int), typeof(int),
-                typeof(float), typeof(CraftingRecipe), typeof(IList<Item>), typeof(Texture2D), typeof(Rectangle?),
-                typeof(Color?), typeof(Color?), typeof(float), typeof(int), typeof(int)
-            },
-            typeof(TooltipPatch.DrawHoverTextStringPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true),
-
-        new("IClickableMenu.drawHoverText(StringBuilder)", typeof(IClickableMenu), nameof(IClickableMenu.drawHoverText),
-            new[]
-            {
-                typeof(SpriteBatch), typeof(StringBuilder), typeof(SpriteFont), typeof(int), typeof(int),
-                typeof(int), typeof(string), typeof(int), typeof(string[]), typeof(Item),
-                typeof(int), typeof(string), typeof(int), typeof(int), typeof(int),
-                typeof(float), typeof(CraftingRecipe), typeof(IList<Item>), typeof(Texture2D), typeof(Rectangle?),
-                typeof(Color?), typeof(Color?), typeof(float), typeof(int), typeof(int)
-            },
-            typeof(TooltipPatch.DrawHoverTextStringBuilderPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true)
-    };
+        var list = new List<PatchTargetDescriptor>(11);
+        list.AddRange(FontInterceptionPatches.BuildDescriptors());
+        list.AddRange(TooltipPatch.BuildDescriptors());
+        return list;
+    }
 
     public static IReadOnlyList<PatchTargetDescriptor> BuildMenuAndHudDescriptors()
     {
-        var list = new List<PatchTargetDescriptor>
-        {
-            new("CollectionsPage.createDescription", typeof(CollectionsPage), nameof(CollectionsPage.createDescription),
-                new[] { typeof(string) },
-                typeof(CollectionsPatch.CreateDescriptionPatch), HasPrefix: false, HasPostfix: true, HasFinalizer: false),
-
-            new("JunimoNoteMenu.performHoverAction", typeof(JunimoNoteMenu), nameof(JunimoNoteMenu.performHoverAction),
-                new[] { typeof(int), typeof(int) },
-                typeof(JunimoNotePatch.PerformHoverActionPatch), HasPrefix: false, HasPostfix: true, HasFinalizer: false)
-        };
-
+        var list = new List<PatchTargetDescriptor>(16);
+        list.AddRange(CollectionsPatch.BuildDescriptors());
+        list.AddRange(JunimoNotePatch.BuildDescriptors());
         list.AddRange(MuseumGeodeStoragePatch.BuildDescriptors());
         list.AddRange(MuseumPlaquePatch.BuildDescriptors());
         list.AddRange(SpriteTextPatch.BuildDescriptors());
-
-        list.AddRange(new PatchTargetDescriptor[]
-        {
-            new("CraftingRecipe.drawRecipeDescription", typeof(CraftingRecipe), nameof(CraftingRecipe.drawRecipeDescription),
-                new[] { typeof(SpriteBatch), typeof(Vector2), typeof(int), typeof(IList<Item>) },
-                typeof(CraftingRecipePatch.DrawRecipeDescriptionPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true),
-
-            new("CarpenterMenu.draw", typeof(CarpenterMenu), nameof(CarpenterMenu.draw),
-                new[] { typeof(SpriteBatch) },
-                typeof(CarpenterMenuPatch.CarpenterDrawPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true),
-
-            new("HUDMessage.draw", typeof(HUDMessage), nameof(HUDMessage.draw),
-                new[] { typeof(SpriteBatch), typeof(int), typeof(int).MakeByRefType() },
-                typeof(HudMessagePatch.HudMessageDrawPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true),
-
-            new("PowersTab.performHoverAction", typeof(PowersTab), nameof(PowersTab.performHoverAction),
-                new[] { typeof(int), typeof(int) },
-                typeof(PowersTabPatch.PerformHoverActionPatch), HasPrefix: false, HasPostfix: true, HasFinalizer: false),
-
-            new("QuestLog.draw", typeof(QuestLog), nameof(QuestLog.draw),
-                new[] { typeof(SpriteBatch) },
-                typeof(QuestLogObjectivePatch.QuestLogDrawPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true)
-        });
-
+        list.AddRange(CraftingRecipePatch.BuildDescriptors());
+        list.AddRange(CarpenterMenuPatch.BuildDescriptors());
+        list.AddRange(HudMessagePatch.BuildDescriptors());
+        list.AddRange(PowersTabPatch.BuildDescriptors());
+        list.AddRange(QuestLogObjectivePatch.BuildDescriptors());
         return list;
     }
 

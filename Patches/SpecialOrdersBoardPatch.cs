@@ -62,8 +62,8 @@ public static class SpecialOrdersBoardPatch
         if (string.IsNullOrWhiteSpace(primaryName) || string.IsNullOrWhiteSpace(secondaryName))
             return null;
 
-        string primary = primaryName.Trim().Normalize(NormalizationForm.FormC);
-        string secondary = secondaryName.Trim().Normalize(NormalizationForm.FormC);
+        string primary = PatchHelpers.NormalizeNfc(primaryName.Trim());
+        string secondary = PatchHelpers.NormalizeNfc(secondaryName.Trim());
         if (hideDuplicates && ItemNameResolver.AreEquivalentNames(primary, secondary))
             return null;
 
@@ -121,9 +121,6 @@ public static class SpecialOrdersBoardPatch
         pair = _resolver.Resolve(item, primarySource, secondarySource, cfg.FallbackToVanillaEnglish, cfg.HideDuplicateNames);
         return !string.IsNullOrWhiteSpace(pair.Secondary);
     }
-
-    private static Vector2 MeasureCompositionWithDialogueFont(StructuredTextComposition comp) =>
-        CompositionLayout.MeasureCompositionSize(Game1.dialogueFont, comp, 12f);
 
     private static void WarnOnce(string message)
     {
@@ -200,7 +197,7 @@ public static class SpecialOrdersBoardPatch
                 renderedPrimary,
                 pair.Secondary,
                 maxWidth: 360f,
-                MeasureCompositionWithDialogueFont,
+                PatchHelpers.MeasureDialogueFontOrEstimate,
                 cfg.HideDuplicateNames,
                 cfg.SecondaryFirst);
 

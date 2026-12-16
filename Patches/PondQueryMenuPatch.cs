@@ -17,11 +17,11 @@ public static class PondQueryMenuPatch
     private const int MaxMemoEntries = 256;
 
     private static readonly AccessTools.FieldRef<PondQueryMenu, FishPond?>? PondRef =
-        TryCreateFieldRef<PondQueryMenu, FishPond?>("_pond");
+        PatchHelpers.TryCreateFieldRef<PondQueryMenu, FishPond?>("_pond");
     private static readonly AccessTools.FieldRef<PondQueryMenu, StardewValley.Object?>? PondFishItemRef =
-        TryCreateFieldRef<PondQueryMenu, StardewValley.Object?>("_fishItem");
+        PatchHelpers.TryCreateFieldRef<PondQueryMenu, StardewValley.Object?>("_fishItem");
     private static readonly AccessTools.FieldRef<PondQueryMenu, string?>? PondStatusTextRef =
-        TryCreateFieldRef<PondQueryMenu, string?>("_statusText");
+        PatchHelpers.TryCreateFieldRef<PondQueryMenu, string?>("_statusText");
 
     internal static bool ArePondFieldsBound => PondRef != null && PondFishItemRef != null && PondStatusTextRef != null;
 
@@ -114,18 +114,6 @@ public static class PondQueryMenuPatch
             return null;
 
         return ItemNameInTextLayout.WrapInlineItemNames(comp, maxWidth, measureLineWidth);
-    }
-
-    private static AccessTools.FieldRef<TOwner, TField>? TryCreateFieldRef<TOwner, TField>(string fieldName)
-    {
-        try
-        {
-            return AccessTools.FieldRefAccess<TOwner, TField>(fieldName);
-        }
-        catch
-        {
-            return null;
-        }
     }
 
     private static void WarnOnce(string message)

@@ -15,8 +15,8 @@ public static class CollectionsPatch
     private static IItemNameResolver? _resolver;
     private static ISourceCatalog? _catalog;
     private static Func<ModConfig>? _getConfig;
-    private static Func<bool>? _isEnabled;
     private static Func<string>? _getLiveLocale;
+    private static Func<bool>? _isEnabled;
     private static Action<string>? _warnOnce;
     private static bool _loggedError;
 
@@ -24,18 +24,25 @@ public static class CollectionsPatch
         IItemNameResolver resolver,
         ISourceCatalog catalog,
         Func<ModConfig> getConfig,
+        Func<string> getLiveLocale,
         Func<bool> isEnabled,
-        Action<string>? warnOnce = null,
-        Func<string>? getLiveLocale = null)
+        Action<string>? warnOnce = null)
     {
         _resolver = resolver;
         _catalog = catalog;
         _getConfig = getConfig;
+        _getLiveLocale = getLiveLocale;
         _isEnabled = isEnabled;
         _warnOnce = warnOnce;
-        _getLiveLocale = getLiveLocale;
         _loggedError = false;
     }
+
+    public static IReadOnlyList<PatchTargetDescriptor> BuildDescriptors() => new PatchTargetDescriptor[]
+    {
+        new("CollectionsPage.createDescription", typeof(CollectionsPage), nameof(CollectionsPage.createDescription),
+            new[] { typeof(string) },
+            typeof(CreateDescriptionPatch), HasPrefix: false, HasPostfix: true, HasFinalizer: false)
+    };
 
     public static StructuredTextComposition? TryBuildCollectionsComposition(
         int currentTab,

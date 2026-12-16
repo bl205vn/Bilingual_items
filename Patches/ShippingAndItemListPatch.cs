@@ -19,21 +19,21 @@ public static class ShippingAndItemListPatch
 {
     // ShippingMenu fields
     private static readonly AccessTools.FieldRef<ShippingMenu, int>? ShippingIntroTimerRef =
-        TryCreateFieldRef<ShippingMenu, int>("introTimer");
+        PatchHelpers.TryCreateFieldRef<ShippingMenu, int>("introTimer");
     private static readonly AccessTools.FieldRef<ShippingMenu, bool>? ShippingOutroRef =
-        TryCreateFieldRef<ShippingMenu, bool>("outro");
+        PatchHelpers.TryCreateFieldRef<ShippingMenu, bool>("outro");
     private static readonly AccessTools.FieldRef<ShippingMenu, List<List<Item>>>? ShippingCategoryItemsRef =
-        TryCreateFieldRef<ShippingMenu, List<List<Item>>>("categoryItems");
+        PatchHelpers.TryCreateFieldRef<ShippingMenu, List<List<Item>>>("categoryItems");
     private static readonly AccessTools.FieldRef<ShippingMenu, Dictionary<Item, int>>? ShippingSingleValuesRef =
-        TryCreateFieldRef<ShippingMenu, Dictionary<Item, int>>("singleItemValues");
+        PatchHelpers.TryCreateFieldRef<ShippingMenu, Dictionary<Item, int>>("singleItemValues");
     private static readonly AccessTools.FieldRef<ShippingMenu, Dictionary<Item, int>>? ShippingItemValuesRef =
-        TryCreateFieldRef<ShippingMenu, Dictionary<Item, int>>("itemValues");
+        PatchHelpers.TryCreateFieldRef<ShippingMenu, Dictionary<Item, int>>("itemValues");
 
     // ItemListMenu fields
     private static readonly AccessTools.FieldRef<ItemListMenu, List<Item>>? ItemListItemsRef =
-        TryCreateFieldRef<ItemListMenu, List<Item>>("itemsToList");
+        PatchHelpers.TryCreateFieldRef<ItemListMenu, List<Item>>("itemsToList");
     private static readonly AccessTools.FieldRef<ItemListMenu, int>? ItemListCurrentTabRef =
-        TryCreateFieldRef<ItemListMenu, int>("currentTab");
+        PatchHelpers.TryCreateFieldRef<ItemListMenu, int>("currentTab");
 
     internal static bool AreShippingFieldsBound =>
         ShippingIntroTimerRef != null && ShippingOutroRef != null &&
@@ -89,11 +89,11 @@ public static class ShippingAndItemListPatch
         if (string.IsNullOrWhiteSpace(primaryName) || string.IsNullOrWhiteSpace(secondaryName))
             return null;
 
-        string primary = primaryName.Trim().Normalize(NormalizationForm.FormC);
+        string primary = PatchHelpers.NormalizeNfc(primaryName.Trim());
         if (primary == "???")
             return null;
 
-        string secondary = secondaryName.Trim().Normalize(NormalizationForm.FormC);
+        string secondary = PatchHelpers.NormalizeNfc(secondaryName.Trim());
         if (hideDuplicates && ItemNameResolver.AreEquivalentNames(primary, secondary))
             return null;
 
@@ -244,21 +244,6 @@ public static class ShippingAndItemListPatch
         return !string.IsNullOrWhiteSpace(pair.Secondary);
     }
 
-    private static Vector2 MeasureCompositionWithDialogueFont(StructuredTextComposition comp) =>
-        CompositionLayout.MeasureCompositionSize(Game1.dialogueFont, comp, 12f);
-
-    private static AccessTools.FieldRef<TOwner, TField>? TryCreateFieldRef<TOwner, TField>(string fieldName)
-    {
-        try
-        {
-            return AccessTools.FieldRefAccess<TOwner, TField>(fieldName);
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
     private static void WarnOnce(string message)
     {
         if (_loggedError)
@@ -328,7 +313,7 @@ public static class ShippingAndItemListPatch
                         " x" + singlePriceText,
                         availWidth,
                         58f,
-                        MeasureCompositionWithDialogueFont,
+                        PatchHelpers.MeasureDialogueFontOrEstimate,
                         cfg.HideDuplicateNames,
                         cfg.SecondaryFirst);
 
@@ -344,7 +329,7 @@ public static class ShippingAndItemListPatch
                             IgnoreCoordinates: false,
                             (b, _, drawX, _, alpha, layerDepth, color, _) =>
                             {
-                                Vector2 sz = MeasureCompositionWithDialogueFont(comp);
+                                Vector2 sz = PatchHelpers.MeasureDialogueFontOrEstimate(comp);
                                 float drawY = MathF.Round(rowCenterY - (sz.Y * 0.5f));
                                 SpriteTextInterceptContext.DrawCompositionAt(b, Game1.dialogueFont, comp, new Vector2(drawX, drawY), color, alpha, layerDepth);
 
@@ -422,7 +407,7 @@ public static class ShippingAndItemListPatch
                             string.Empty,
                             availWidth,
                             60f,
-                            MeasureCompositionWithDialogueFont,
+                            PatchHelpers.MeasureDialogueFontOrEstimate,
                             cfg.HideDuplicateNames,
                             cfg.SecondaryFirst);
 
@@ -439,7 +424,7 @@ public static class ShippingAndItemListPatch
                                 IgnoreCoordinates: false,
                                 (b, _, drawX, _, alpha, layerDepth, color, _) =>
                                 {
-                                    Vector2 sz = MeasureCompositionWithDialogueFont(comp);
+                                    Vector2 sz = PatchHelpers.MeasureDialogueFontOrEstimate(comp);
                                     float drawY = MathF.Round(rowCenterY - (sz.Y * 0.5f));
                                     SpriteTextInterceptContext.DrawCompositionAt(b, Game1.dialogueFont, comp, new Vector2(drawX, drawY), color, alpha, layerDepth);
                                     return true;

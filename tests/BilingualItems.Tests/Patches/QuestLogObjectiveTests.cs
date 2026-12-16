@@ -94,7 +94,7 @@ public sealed class QuestLogObjectiveTests
         var powerResolver = new PowerNameResolver(catalog);
         var cfg = new ModConfig { SecondaryLanguage = "vanilla:en", ShowSecondaryInTooltip = true };
 
-        PowersTabPatch.Configure(powerResolver, catalog, () => cfg, () => true);
+        PowersTabPatch.Configure(powerResolver, catalog, () => cfg, () => "en", () => true);
 
         var uninitTab = (PowersTab)RuntimeHelpers.GetUninitializedObject(typeof(PowersTab));
         typeof(IClickableMenu).GetField("hoverText", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)?

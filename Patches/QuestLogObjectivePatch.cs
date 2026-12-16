@@ -5,6 +5,7 @@ using BilingualItems.Core.Fonts;
 using BilingualItems.Core.Resolution;
 using BilingualItems.Core.Sources;
 using HarmonyLib;
+using Microsoft.Xna.Framework.Graphics;
 using StardewValley;
 using StardewValley.Menus;
 using StardewValley.Quests;
@@ -21,11 +22,11 @@ namespace BilingualItems.Patches;
 public static class QuestLogObjectivePatch
 {
     private static readonly AccessTools.FieldRef<QuestLog, int>? QuestPageRef =
-        TryCreateFieldRef<QuestLog, int>("questPage");
+        PatchHelpers.TryCreateFieldRef<QuestLog, int>("questPage");
     private static readonly AccessTools.FieldRef<QuestLog, IQuest?>? ShownQuestRef =
-        TryCreateFieldRef<QuestLog, IQuest?>("_shownQuest");
+        PatchHelpers.TryCreateFieldRef<QuestLog, IQuest?>("_shownQuest");
     private static readonly AccessTools.FieldRef<QuestLog, List<string>?>? ObjectiveTextRef =
-        TryCreateFieldRef<QuestLog, List<string>?>("_objectiveText");
+        PatchHelpers.TryCreateFieldRef<QuestLog, List<string>?>("_objectiveText");
 
     internal static bool IsQuestPageBound => QuestPageRef != null;
     internal static bool IsShownQuestBound => ShownQuestRef != null;
@@ -59,18 +60,6 @@ public static class QuestLogObjectivePatch
             _cachedQuest = null;
             _cachedObjectiveSnapshot = null;
             _cachedEntries = null;
-        }
-    }
-
-    private static AccessTools.FieldRef<TOwner, TField>? TryCreateFieldRef<TOwner, TField>(string fieldName)
-    {
-        try
-        {
-            return AccessTools.FieldRefAccess<TOwner, TField>(fieldName);
-        }
-        catch
-        {
-            return null;
         }
     }
 
@@ -114,6 +103,13 @@ public static class QuestLogObjectivePatch
         _warnOnce = warnOnce;
         _loggedError = false;
     }
+
+    public static IReadOnlyList<PatchTargetDescriptor> BuildDescriptors() => new PatchTargetDescriptor[]
+    {
+        new("QuestLog.draw", typeof(QuestLog), nameof(QuestLog.draw),
+            new[] { typeof(SpriteBatch) },
+            typeof(QuestLogDrawPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true)
+    };
 
     /// <summary>
     /// Extracts referenced item IDs from standard <see cref="Quest"/> subclasses and <see cref="SpecialOrder"/>s
@@ -259,7 +255,7 @@ public static class QuestLogObjectivePatch
     }
 
     private static float MeasureObjectiveLineWidth(StructuredTextComposition comp) =>
-        CompositionLayout.MeasureCompositionSize(Game1.dialogueFont, comp, 12f).X;
+        PatchHelpers.MeasureDialogueFontOrEstimate(comp).X;
 
     private static StructuredTextComposition? BuildObjectiveRubyComposition(
         string objectiveLine,

@@ -60,7 +60,7 @@ public sealed class ModEntry : Mod, IDisposable
         Action<string> warnOnce = msg => Monitor.Log(msg, LogLevel.Warn);
 
         TooltipPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, warnOnce);
-        CollectionsPatch.Configure(_itemResolver, _catalog, () => _config, () => _config.ShowCollectionsAndBundles, warnOnce, getLiveLocale);
+        CollectionsPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowCollectionsAndBundles, warnOnce);
         JunimoNotePatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowCollectionsAndBundles, warnOnce);
         MuseumGeodeStoragePatch.Configure(
             _itemResolver,
@@ -76,10 +76,10 @@ public sealed class ModEntry : Mod, IDisposable
             getLiveLocale,
             () => _config.ShowMuseumPlaque,
             warnOnce);
-        CraftingRecipePatch.Configure(_itemResolver, _catalog, () => _config, () => _config.ShowCraftingIngredients, warnOnce, getLiveLocale);
+        CraftingRecipePatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowCraftingIngredients, warnOnce);
         CarpenterMenuPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowCarpenterIngredients, warnOnce);
         HudMessagePatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowHudMessage, warnOnce);
-        PowersTabPatch.Configure(_powerResolver, _catalog, () => _config, () => _config.ShowPowersTab, warnOnce, getLiveLocale);
+        PowersTabPatch.Configure(_powerResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowPowersTab, warnOnce);
         QuestLogObjectivePatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowQuestObjective, warnOnce);
         ShopMenuPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);
         FishingRodPatch.Configure(_itemResolver, _catalog, () => _config, getLiveLocale, () => _config.ShowExtraItemSurfaces, warnOnce);

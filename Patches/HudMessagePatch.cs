@@ -3,6 +3,7 @@ using BilingualItems.Core.Fonts;
 using BilingualItems.Core.Resolution;
 using BilingualItems.Core.Sources;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using StardewValley;
 
 namespace BilingualItems.Patches;
@@ -67,6 +68,13 @@ public static class HudMessagePatch
         _warnOnce = warnOnce;
         _loggedError = false;
     }
+
+    public static IReadOnlyList<PatchTargetDescriptor> BuildDescriptors() => new PatchTargetDescriptor[]
+    {
+        new("HUDMessage.draw", typeof(HUDMessage), nameof(HUDMessage.draw),
+            new[] { typeof(SpriteBatch), typeof(int), typeof(int).MakeByRefType() },
+            typeof(HudMessageDrawPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true)
+    };
 
     public static float ComputeAvailableToastWidth()
     {
@@ -133,13 +141,11 @@ public static class HudMessagePatch
         if (string.IsNullOrWhiteSpace(messageText) || string.IsNullOrWhiteSpace(secondaryName))
             return null;
 
-        string primary = messageText.Trim();
-        primary = primary.IsNormalized(NormalizationForm.FormC) ? primary : primary.Normalize(NormalizationForm.FormC);
+        string primary = PatchHelpers.NormalizeNfc(messageText.Trim());
         if (primary == "???")
             return null;
 
-        string secondary = secondaryName.Trim();
-        secondary = secondary.IsNormalized(NormalizationForm.FormC) ? secondary : secondary.Normalize(NormalizationForm.FormC);
+        string secondary = PatchHelpers.NormalizeNfc(secondaryName.Trim());
         if (hideDuplicates && ItemNameResolver.AreEquivalentNames(primary, secondary))
             return null;
 

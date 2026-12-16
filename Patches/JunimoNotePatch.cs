@@ -16,7 +16,7 @@ namespace BilingualItems.Patches;
 public static class JunimoNotePatch
 {
     private static readonly AccessTools.FieldRef<JunimoNoteMenu, bool>? SingleBundleMenuRef =
-        TryCreateSingleBundleMenuRef();
+        PatchHelpers.TryCreateFieldRef<JunimoNoteMenu, bool>("singleBundleMenu");
 
     internal static bool IsSingleBundleFieldBound => SingleBundleMenuRef != null;
 
@@ -44,6 +44,13 @@ public static class JunimoNotePatch
         _warnOnce = warnOnce;
         _loggedError = false;
     }
+
+    public static IReadOnlyList<PatchTargetDescriptor> BuildDescriptors() => new PatchTargetDescriptor[]
+    {
+        new("JunimoNoteMenu.performHoverAction", typeof(JunimoNoteMenu), nameof(JunimoNoteMenu.performHoverAction),
+            new[] { typeof(int), typeof(int) },
+            typeof(PerformHoverActionPatch), HasPrefix: false, HasPostfix: true, HasFinalizer: false)
+    };
 
     public static StructuredTextComposition? TryBuildJunimoIngredientComposition(
         string? primaryHoverText,
@@ -73,18 +80,6 @@ public static class JunimoNotePatch
 
     private static bool IsSingleBundleMenu(JunimoNoteMenu menu) =>
         SingleBundleMenuRef != null && SingleBundleMenuRef(menu);
-
-    private static AccessTools.FieldRef<JunimoNoteMenu, bool>? TryCreateSingleBundleMenuRef()
-    {
-        try
-        {
-            return AccessTools.FieldRefAccess<JunimoNoteMenu, bool>("singleBundleMenu");
-        }
-        catch
-        {
-            return null;
-        }
-    }
 
     internal static class PerformHoverActionPatch
     {

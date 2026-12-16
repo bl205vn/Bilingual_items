@@ -20,7 +20,7 @@ public static class LevelUpAndLetterRecipePatch
 
     // LevelUpMenu fields
     private static readonly AccessTools.FieldRef<LevelUpMenu, List<CraftingRecipe>>? LevelUpRecipesRef =
-        TryCreateFieldRef<LevelUpMenu, List<CraftingRecipe>>("newCraftingRecipes");
+        PatchHelpers.TryCreateFieldRef<LevelUpMenu, List<CraftingRecipe>>("newCraftingRecipes");
 
     internal static bool AreLevelUpFieldsBound => LevelUpRecipesRef != null;
 
@@ -92,12 +92,12 @@ public static class LevelUpAndLetterRecipePatch
         if (string.IsNullOrEmpty(fullSentence) || string.IsNullOrWhiteSpace(primaryRecipeName) || string.IsNullOrWhiteSpace(secondaryName))
             return null;
 
-        string normSentence = fullSentence.Normalize(NormalizationForm.FormC);
-        string normMatchPrimary = primaryRecipeName.Trim().Normalize(NormalizationForm.FormC);
+        string normSentence = PatchHelpers.NormalizeNfc(fullSentence);
+        string normMatchPrimary = PatchHelpers.NormalizeNfc(primaryRecipeName.Trim());
         string normRenderedPrimary = !string.IsNullOrWhiteSpace(overridePrimaryRecipeName)
-            ? overridePrimaryRecipeName.Trim().Normalize(NormalizationForm.FormC)
+            ? PatchHelpers.NormalizeNfc(overridePrimaryRecipeName.Trim())
             : normMatchPrimary;
-        string normSecondary = secondaryName.Trim().Normalize(NormalizationForm.FormC);
+        string normSecondary = PatchHelpers.NormalizeNfc(secondaryName.Trim());
         if (hideDuplicates && ItemNameResolver.AreEquivalentNames(normRenderedPrimary, normSecondary))
             return null;
 
@@ -220,24 +220,6 @@ public static class LevelUpAndLetterRecipePatch
         return map;
     }
 
-    private static Vector2 MeasureCompositionWithDialogueFont(StructuredTextComposition comp) =>
-        CompositionLayout.MeasureCompositionSize(Game1.dialogueFont, comp, 12f);
-
-    private static Vector2 MeasureCompositionWithSmallFont(StructuredTextComposition comp) =>
-        CompositionLayout.MeasureCompositionSize(Game1.smallFont, comp, 10f);
-
-    private static AccessTools.FieldRef<TOwner, TField>? TryCreateFieldRef<TOwner, TField>(string fieldName)
-    {
-        try
-        {
-            return AccessTools.FieldRefAccess<TOwner, TField>(fieldName);
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
     private static void WarnOnce(string message)
     {
         if (_loggedError)
@@ -306,7 +288,7 @@ public static class LevelUpAndLetterRecipePatch
                             recipe.DisplayName,
                             secondary,
                             maxWidth,
-                            MeasureCompositionWithSmallFont,
+                            PatchHelpers.MeasureSmallFontOrEstimate,
                             cfg.HideDuplicateNames,
                             cfg.SecondaryFirst,
                             primaryOverride);
@@ -393,7 +375,7 @@ public static class LevelUpAndLetterRecipePatch
                         __instance.learnedRecipe,
                         secondary,
                         maxWidth,
-                        MeasureCompositionWithDialogueFont,
+                        PatchHelpers.MeasureDialogueFontOrEstimate,
                         cfg.HideDuplicateNames,
                         cfg.SecondaryFirst,
                         primaryOverride);
@@ -412,7 +394,7 @@ public static class LevelUpAndLetterRecipePatch
                     IgnoreCoordinates: true,
                     (b, _, _, drawY, alpha, layerDepth, color, _) =>
                     {
-                        Vector2 sz = MeasureCompositionWithDialogueFont(comp);
+                        Vector2 sz = PatchHelpers.MeasureDialogueFontOrEstimate(comp);
                         float drawX = MathF.Round(centerX - (sz.X * 0.5f));
                         float clampedY = Math.Min(drawY, __instance.yPositionOnScreen + __instance.height - 18f - sz.Y);
                         SpriteTextInterceptContext.DrawCompositionAt(b, Game1.dialogueFont, comp, new Vector2(drawX, clampedY), color, alpha, layerDepth);

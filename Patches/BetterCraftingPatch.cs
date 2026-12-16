@@ -546,14 +546,14 @@ public static class BetterCraftingPatch
         if (string.IsNullOrWhiteSpace(secondaryName))
             return null;
 
-        return TooltipPatch.BuildTooltipComposition(
+        return TooltipCompositionBuilder.BuildTooltipComposition(
             registeredTitleKey,
             secondaryName,
             cfg.SecondaryFirst,
             cfg.HideDuplicateNames,
             overridePrimaryName: renderedPrimary,
-            maxTitleWidth: TooltipPatch.ComputeMaxTooltipTitleWidth(craftingRecipe),
-            measureTitle: MeasureDialogueFontOrEstimate);
+            maxTitleWidth: TooltipCompositionBuilder.ComputeMaxTooltipTitleWidth(craftingRecipe),
+            measureTitle: PatchHelpers.MeasureDialogueFontOrEstimate);
     }
 
     private static Dictionary<string, StructuredTextComposition>? BuildIngredientSubstitutions(
@@ -692,14 +692,14 @@ public static class BetterCraftingPatch
                     renderedPrimary,
                     secondary,
                     maxWidth,
-                    MeasureSmallFontOrEstimate,
+                    PatchHelpers.MeasureSmallFontOrEstimate,
                     cfg.HideDuplicateNames,
                     cfg.SecondaryFirst)
                 : CraftingRecipePatch.BuildClampedCompactComposition(
                     renderedPrimary,
                     secondary,
                     maxWidth,
-                    MeasureSmallFontOrEstimate,
+                    PatchHelpers.MeasureSmallFontOrEstimate,
                     cfg.HideDuplicateNames,
                     cfg.SecondaryFirst);
             IngredientCache.Set(cacheKey, comp);
@@ -712,34 +712,6 @@ public static class BetterCraftingPatch
     {
         try { return Game1.options?.showAdvancedCraftingInformation == true; }
         catch { return false; }
-    }
-
-    private static Vector2 MeasureDialogueFontOrEstimate(StructuredTextComposition comp)
-    {
-        try
-        {
-            if (Game1.dialogueFont != null)
-                return CompositionLayout.MeasureCompositionSize(Game1.dialogueFont, comp, 12f);
-        }
-        catch
-        {
-            // Headless unit test fallback when Game1 static initializer is unavailable.
-        }
-        return new Vector2(comp.FullText.Length * 12f, 32f);
-    }
-
-    private static Vector2 MeasureSmallFontOrEstimate(StructuredTextComposition comp)
-    {
-        try
-        {
-            if (Game1.smallFont != null)
-                return CompositionLayout.MeasureCompositionSize(Game1.smallFont, comp, 10f);
-        }
-        catch
-        {
-            // Headless unit test fallback when Game1 static initializer is unavailable.
-        }
-        return new Vector2(comp.FullText.Length * 9f, 24f);
     }
 
     private static (string? Primary, string? Secondary) ResolveRecipeNames(

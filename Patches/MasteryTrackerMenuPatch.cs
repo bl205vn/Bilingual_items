@@ -33,9 +33,9 @@ public static class MasteryTrackerMenuPatch
     };
 
     private static readonly AccessTools.FieldRef<MasteryTrackerMenu, int>? MasteryWhichRef =
-        TryCreateFieldRef<MasteryTrackerMenu, int>("which");
+        PatchHelpers.TryCreateFieldRef<MasteryTrackerMenu, int>("which");
     private static readonly AccessTools.FieldRef<MasteryTrackerMenu, List<ClickableTextureComponent>>? MasteryRewardsRef =
-        TryCreateFieldRef<MasteryTrackerMenu, List<ClickableTextureComponent>>("rewards");
+        PatchHelpers.TryCreateFieldRef<MasteryTrackerMenu, List<ClickableTextureComponent>>("rewards");
 
     internal static bool AreMasteryFieldsBound => MasteryWhichRef != null && MasteryRewardsRef != null;
 
@@ -114,7 +114,7 @@ public static class MasteryTrackerMenuPatch
         if (primary == "???")
             return null;
 
-        string secondary = secondaryName.Trim().Normalize(NormalizationForm.FormC);
+        string secondary = PatchHelpers.NormalizeNfc(secondaryName.Trim());
         if (hideDuplicates && ItemNameResolver.AreEquivalentNames(primary, secondary))
             return null;
 
@@ -188,18 +188,6 @@ public static class MasteryTrackerMenuPatch
 
     public static int ComputeMasteryTitleMaxWidth(int menuWidth) =>
         (int)Math.Max(120f, menuWidth - 200f);
-
-    private static AccessTools.FieldRef<TOwner, TField>? TryCreateFieldRef<TOwner, TField>(string fieldName)
-    {
-        try
-        {
-            return AccessTools.FieldRefAccess<TOwner, TField>(fieldName);
-        }
-        catch
-        {
-            return null;
-        }
-    }
 
     private static void WarnOnce(string message)
     {

@@ -125,12 +125,12 @@ internal static class TooltipBarterHelper
         if (string.IsNullOrEmpty(fullReq) || string.IsNullOrWhiteSpace(primaryDisplay) || string.IsNullOrWhiteSpace(secondaryName))
             return null;
 
-        string normReq = NormalizeNfc(fullReq);
-        string normMatchPrimary = NormalizeNfc(primaryDisplay);
+        string normReq = PatchHelpers.NormalizeNfc(fullReq);
+        string normMatchPrimary = PatchHelpers.NormalizeNfc(primaryDisplay);
         string normPrimary = !string.IsNullOrWhiteSpace(overridePrimaryDisplay)
-            ? NormalizeNfc(overridePrimaryDisplay.Trim())
+            ? PatchHelpers.NormalizeNfc(overridePrimaryDisplay.Trim())
             : normMatchPrimary;
-        string normSecondary = NormalizeNfc(secondaryName.Trim());
+        string normSecondary = PatchHelpers.NormalizeNfc(secondaryName.Trim());
 
         int idx = normReq.LastIndexOf(normMatchPrimary, StringComparison.Ordinal);
         if (idx < 0)
@@ -610,7 +610,4 @@ internal static class TooltipBarterHelper
         }
         catch { /* headless tests without Game1.content */ }
     }
-
-    private static string NormalizeNfc(string value) =>
-        value.IsNormalized(NormalizationForm.FormC) ? value : value.Normalize(NormalizationForm.FormC);
 }

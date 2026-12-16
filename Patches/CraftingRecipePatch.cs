@@ -59,8 +59,8 @@ public static class CraftingRecipePatch
     private static IItemNameResolver? _resolver;
     private static ISourceCatalog? _catalog;
     private static Func<ModConfig>? _getConfig;
-    private static Func<bool>? _isEnabled;
     private static Func<string>? _getLiveLocale;
+    private static Func<bool>? _isEnabled;
     private static Action<string>? _warnOnce;
     private static bool _loggedError;
 
@@ -70,18 +70,25 @@ public static class CraftingRecipePatch
         IItemNameResolver resolver,
         ISourceCatalog catalog,
         Func<ModConfig> getConfig,
+        Func<string> getLiveLocale,
         Func<bool> isEnabled,
-        Action<string>? warnOnce = null,
-        Func<string>? getLiveLocale = null)
+        Action<string>? warnOnce = null)
     {
         _resolver = resolver;
         _catalog = catalog;
         _getConfig = getConfig;
+        _getLiveLocale = getLiveLocale;
         _isEnabled = isEnabled;
         _warnOnce = warnOnce;
-        _getLiveLocale = getLiveLocale;
         _loggedError = false;
     }
+
+    public static IReadOnlyList<PatchTargetDescriptor> BuildDescriptors() => new PatchTargetDescriptor[]
+    {
+        new("CraftingRecipe.drawRecipeDescription", typeof(CraftingRecipe), nameof(CraftingRecipe.drawRecipeDescription),
+            new[] { typeof(SpriteBatch), typeof(Vector2), typeof(int), typeof(IList<Item>) },
+            typeof(DrawRecipeDescriptionPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true)
+    };
 
     public static bool IsNegativeCategoryKey(string? ingredientKey) =>
         !string.IsNullOrWhiteSpace(ingredientKey) && NegativeCategoryStringKeys.ContainsKey(ingredientKey.Trim());
@@ -127,11 +134,11 @@ public static class CraftingRecipePatch
         if (string.IsNullOrWhiteSpace(primaryName) || string.IsNullOrWhiteSpace(secondaryName))
             return null;
 
-        string primary = primaryName.Trim().Normalize(NormalizationForm.FormC);
+        string primary = PatchHelpers.NormalizeNfc(primaryName.Trim());
         if (primary == "???")
             return null;
 
-        string secondary = secondaryName.Trim().Normalize(NormalizationForm.FormC);
+        string secondary = PatchHelpers.NormalizeNfc(secondaryName.Trim());
         if (hideDuplicates && ItemNameResolver.AreEquivalentNames(primary, secondary))
             return null;
 
@@ -294,11 +301,11 @@ public static class CraftingRecipePatch
         if (string.IsNullOrWhiteSpace(primaryName) || string.IsNullOrWhiteSpace(secondaryName))
             return null;
 
-        string primary = primaryName.Trim().Normalize(NormalizationForm.FormC);
+        string primary = PatchHelpers.NormalizeNfc(primaryName.Trim());
         if (primary == "???")
             return null;
 
-        string secondary = secondaryName.Trim().Normalize(NormalizationForm.FormC);
+        string secondary = PatchHelpers.NormalizeNfc(secondaryName.Trim());
         if (hideDuplicates && ItemNameResolver.AreEquivalentNames(primary, secondary))
             return null;
 

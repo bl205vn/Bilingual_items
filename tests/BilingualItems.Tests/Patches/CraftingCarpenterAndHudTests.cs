@@ -693,7 +693,7 @@ public sealed class CraftingCarpenterAndHudTests
         using var resolver = new ItemNameResolver(catalog);
         var cfg = new ModConfig { SecondaryLanguage = "api:Test.ViPack:vi", ShowSecondaryInTooltip = true };
 
-        CraftingRecipePatch.Configure(resolver, catalog, () => cfg, () => false);
+        CraftingRecipePatch.Configure(resolver, catalog, () => cfg, () => "en", () => false);
         BilingualRenderScope.Reset();
 
         // When disabled, Prefix returns null state and leaves scope inactive

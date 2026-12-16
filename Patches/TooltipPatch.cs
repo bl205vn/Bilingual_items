@@ -1,11 +1,11 @@
 using System.Text;
-using System.Text.RegularExpressions;
 using BilingualItems.Core.Fonts;
 using BilingualItems.Core.Resolution;
 using BilingualItems.Core.Sources;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using StardewValley;
+using StardewValley.Menus;
 
 namespace BilingualItems.Patches;
 
@@ -15,9 +15,6 @@ namespace BilingualItems.Patches;
 /// </summary>
 public static class TooltipPatch
 {
-    private static readonly Regex CountSuffixRegex = new(@"(\s+x\d+)$", RegexOptions.Compiled);
-    public const float SoftTooltipOuterTargetWidth = 480f;
-
     public static void InvalidateCaches() => TooltipBarterHelper.InvalidateCache();
 
     private static IItemNameResolver? _resolver;
@@ -43,152 +40,39 @@ public static class TooltipPatch
         TooltipBarterHelper.Configure(resolver, catalog, getConfig, getLiveLocale);
     }
 
-    public static float ComputeMaxTooltipTitleWidth(
-        CraftingRecipe? craftingIngredients = null,
-        IList<Item>? additionalCraftMaterials = null)
+    public static IReadOnlyList<PatchTargetDescriptor> BuildDescriptors() => new PatchTargetDescriptor[]
     {
-        float safeWidth = 1280f;
-        try
-        {
-            int w = Utility.getSafeArea().Width;
-            if (w > 0)
-                safeWidth = w;
-        }
-        catch
-        {
-            // Headless unit test fallback
-        }
-
-        float craftSubWidth = 0f;
-        try
-        {
-            if (craftingIngredients != null && Game1.options?.showAdvancedCraftingInformation == true && Game1.smallFont != null)
+        new("IClickableMenu.drawToolTip", typeof(IClickableMenu), nameof(IClickableMenu.drawToolTip),
+            new[]
             {
-                int craftableCount = craftingIngredients.getCraftableCount(additionalCraftMaterials);
-                if (craftableCount > 1)
-                    craftSubWidth = Game1.smallFont.MeasureString(" (" + craftableCount + ")").X + 12f;
-            }
-        }
-        catch
-        {
-            // Ignore in headless tests
-        }
+                typeof(SpriteBatch), typeof(string), typeof(string), typeof(Item), typeof(bool),
+                typeof(int), typeof(int), typeof(string), typeof(int), typeof(CraftingRecipe),
+                typeof(int), typeof(IList<Item>)
+            },
+            typeof(DrawToolTipPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true),
 
-        float targetOuter = Math.Clamp(SoftTooltipOuterTargetWidth, 320f, Math.Max(320f, safeWidth - 32f));
-        return Math.Clamp(targetOuter - 32f - craftSubWidth, 200f, Math.Max(200f, safeWidth - 68f - craftSubWidth));
-    }
-
-    public static StructuredTextComposition? BuildTooltipComposition(
-        string hoverTitle,
-        string? secondaryName,
-        bool secondaryFirst,
-        bool hideDuplicates,
-        string? overridePrimaryName = null,
-        string? localizedRecipeSuffix = null,
-        float maxTitleWidth = 0f,
-        Func<StructuredTextComposition, Vector2>? measureTitle = null)
-    {
-        if (string.IsNullOrEmpty(hoverTitle) || string.IsNullOrWhiteSpace(secondaryName))
-            return null;
-
-        SplitTooltipSuffix(hoverTitle, out string liveBase, out string countSuffix, out string recipeSuffix, localizedRecipeSuffix);
-        string suffix = countSuffix + recipeSuffix;
-        string renderedBase = !string.IsNullOrWhiteSpace(overridePrimaryName) ? overridePrimaryName.Trim() : liveBase;
-
-        if (hideDuplicates && ItemNameResolver.AreEquivalentNames(renderedBase, secondaryName))
-            return null;
-
-        string secondaryLine = secondaryName.Trim();
-        StructuredTextComposition comp;
-        if (!secondaryFirst)
-        {
-            string renderedPrimaryLine = string.IsNullOrEmpty(suffix) ? renderedBase : renderedBase + suffix;
-            StructuredTextComposition baseTwoLine = StructuredTextComposition.CreateTwoLine(renderedPrimaryLine, FontRole.Primary, secondaryLine, FontRole.Secondary);
-            comp = new StructuredTextComposition(baseTwoLine.FullText, baseTwoLine.Spans)
+        new("IClickableMenu.drawHoverText(string)", typeof(IClickableMenu), nameof(IClickableMenu.drawHoverText),
+            new[]
             {
-                ExtraBottomPadding = 4f
-            };
-        }
-        else
-        {
-            string secNorm = NormalizeNfc(secondaryLine);
-            string baseNorm = NormalizeNfc(renderedBase);
-            string line1Prefix = string.IsNullOrEmpty(countSuffix) ? secNorm : secNorm + countSuffix;
-            string fullText = string.Concat(line1Prefix, recipeSuffix, "\n", baseNorm);
+                typeof(SpriteBatch), typeof(string), typeof(SpriteFont), typeof(int), typeof(int),
+                typeof(int), typeof(string), typeof(int), typeof(string[]), typeof(Item),
+                typeof(int), typeof(string), typeof(int), typeof(int), typeof(int),
+                typeof(float), typeof(CraftingRecipe), typeof(IList<Item>), typeof(Texture2D), typeof(Rectangle?),
+                typeof(Color?), typeof(Color?), typeof(float), typeof(int), typeof(int)
+            },
+            typeof(DrawHoverTextStringPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true),
 
-            var spans = new List<RoleSpan>(3)
+        new("IClickableMenu.drawHoverText(StringBuilder)", typeof(IClickableMenu), nameof(IClickableMenu.drawHoverText),
+            new[]
             {
-                new(0, line1Prefix.Length, FontRole.Secondary, IsSubordinate: false)
-            };
-            if (!string.IsNullOrEmpty(recipeSuffix))
-                spans.Add(new(line1Prefix.Length, recipeSuffix.Length, FontRole.Primary, IsSubordinate: false));
-            spans.Add(new(line1Prefix.Length + recipeSuffix.Length + 1, baseNorm.Length, FontRole.Primary, IsSubordinate: true));
-
-            comp = new StructuredTextComposition(fullText, spans)
-            {
-                SwapRoleProminence = true,
-                ExtraBottomPadding = 4f
-            };
-        }
-
-        if (maxTitleWidth > 0f)
-        {
-            Func<StructuredTextComposition, Vector2> measureFn =
-                measureTitle ?? (static c => CompositionLayout.MeasureCompositionSize(Game1.dialogueFont, c, 12f));
-            if (measureFn(comp).X > maxTitleWidth)
-                comp = CompositionLayout.WrapTwoRoleCompositionToWidth(comp, maxTitleWidth, measureFn);
-        }
-
-        return comp;
-    }
-
-    public static void SplitTooltipSuffix(
-        string hoverTitle,
-        out string baseTitle,
-        out string suffix,
-        string? localizedRecipeSuffix = null)
-    {
-        SplitTooltipSuffix(hoverTitle, out baseTitle, out string countSuffix, out string recipeSuffix, localizedRecipeSuffix);
-        suffix = countSuffix + recipeSuffix;
-    }
-
-    private static void SplitTooltipSuffix(
-        string hoverTitle,
-        out string baseTitle,
-        out string countSuffix,
-        out string recipeSuffix,
-        string? localizedRecipeSuffix)
-    {
-        baseTitle = hoverTitle;
-        countSuffix = string.Empty;
-        recipeSuffix = string.Empty;
-        if (string.IsNullOrEmpty(hoverTitle))
-            return;
-
-        string[] recipeCandidates = !string.IsNullOrWhiteSpace(localizedRecipeSuffix) && localizedRecipeSuffix != " (Recipe)"
-            ? new[] { localizedRecipeSuffix, " (Recipe)" }
-            : new[] { " (Recipe)" };
-
-        foreach (string candidate in recipeCandidates)
-        {
-            if (baseTitle.EndsWith(candidate, StringComparison.Ordinal))
-            {
-                recipeSuffix = candidate;
-                baseTitle = baseTitle[..^candidate.Length];
-                break;
-            }
-        }
-
-        Match countMatch = CountSuffixRegex.Match(baseTitle);
-        if (countMatch.Success)
-        {
-            countSuffix = countMatch.Groups[1].Value;
-            baseTitle = baseTitle[..^countSuffix.Length];
-        }
-    }
-
-    private static string NormalizeNfc(string value) =>
-        value.IsNormalized(NormalizationForm.FormC) ? value : value.Normalize(NormalizationForm.FormC);
+                typeof(SpriteBatch), typeof(StringBuilder), typeof(SpriteFont), typeof(int), typeof(int),
+                typeof(int), typeof(string), typeof(int), typeof(string[]), typeof(Item),
+                typeof(int), typeof(string), typeof(int), typeof(int), typeof(int),
+                typeof(float), typeof(CraftingRecipe), typeof(IList<Item>), typeof(Texture2D), typeof(Rectangle?),
+                typeof(Color?), typeof(Color?), typeof(float), typeof(int), typeof(int)
+            },
+            typeof(DrawHoverTextStringBuilderPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true)
+    };
 
     private static string? TryLoadLiveRecipeSuffix()
     {
@@ -227,15 +111,15 @@ public static class TooltipPatch
                 BilingualNamePair pair = _resolver.Resolve(hoveredItem, primarySource, secondarySource, cfg.FallbackToVanillaEnglish, cfg.HideDuplicateNames);
 
                 string? recipeSuffix = TryLoadLiveRecipeSuffix();
-                SplitTooltipSuffix(hoverTitle, out string liveBase, out _, recipeSuffix);
+                TooltipCompositionBuilder.SplitTooltipSuffix(hoverTitle, out string liveBase, out _, recipeSuffix);
                 string? overridePrimary = !string.IsNullOrWhiteSpace(pair.Primary) &&
                     !ItemNameResolver.AreEquivalentNames(pair.Primary, hoveredItem.DisplayName) &&
                     ItemNameResolver.AreEquivalentNames(liveBase, hoveredItem.DisplayName)
                     ? pair.Primary
                     : null;
 
-                float maxTitleW = ComputeMaxTooltipTitleWidth(craftingIngredients, additionalCraftMaterials);
-                StructuredTextComposition? comp = BuildTooltipComposition(
+                float maxTitleW = TooltipCompositionBuilder.ComputeMaxTooltipTitleWidth(craftingIngredients, additionalCraftMaterials);
+                StructuredTextComposition? comp = TooltipCompositionBuilder.BuildTooltipComposition(
                     hoverTitle,
                     pair.Secondary,
                     cfg.SecondaryFirst,
@@ -286,7 +170,7 @@ public static class TooltipPatch
                 extraItemToShowIndex = TooltipBarterHelper.NormalizeBarterItemIdForVanillaSizing(extraItemToShowIndex);
 
             if (string.IsNullOrEmpty(boldTitleText) &&
-                MuseumGeodeStoragePatch.TryConsumeDescriptionOnlyTitle(text, out StructuredTextComposition? descTitleComp) &&
+                DescriptionOnlyHoverContext.TryConsume(text, out StructuredTextComposition? descTitleComp) &&
                 descTitleComp != null)
             {
                 boldTitleText = descTitleComp.FullText;
@@ -340,7 +224,7 @@ public static class TooltipPatch
                 extraItemToShowIndex = TooltipBarterHelper.NormalizeBarterItemIdForVanillaSizing(extraItemToShowIndex);
 
             if (string.IsNullOrEmpty(boldTitleText) && text != null && text.Length > 0 &&
-                MuseumGeodeStoragePatch.TryConsumeDescriptionOnlyTitle(text.ToString(), out StructuredTextComposition? descTitleComp) &&
+                DescriptionOnlyHoverContext.TryConsume(text.ToString(), out StructuredTextComposition? descTitleComp) &&
                 descTitleComp != null)
             {
                 boldTitleText = descTitleComp.FullText;

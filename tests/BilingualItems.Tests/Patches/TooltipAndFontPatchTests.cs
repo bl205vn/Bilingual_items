@@ -13,7 +13,7 @@ public sealed class TooltipAndFontPatchTests
     [Fact]
     public void BuildTooltipComposition_PreservesCountAndRecipeSuffixesAndRoles()
     {
-        StructuredTextComposition? comp = TooltipPatch.BuildTooltipComposition(
+        StructuredTextComposition? comp = TooltipCompositionBuilder.BuildTooltipComposition(
             "Chest (Recipe)", "Rương", secondaryFirst: false, hideDuplicates: true);
 
         Assert.NotNull(comp);
@@ -22,7 +22,7 @@ public sealed class TooltipAndFontPatchTests
         Assert.Equal(FontRole.Primary, comp.GetRoleAt(0));
         Assert.Equal(FontRole.Secondary, comp.GetRoleAt("Chest (Recipe)\n".Length));
 
-        StructuredTextComposition? countComp = TooltipPatch.BuildTooltipComposition(
+        StructuredTextComposition? countComp = TooltipCompositionBuilder.BuildTooltipComposition(
             "Parsnip x5", "Củ cải trắng", secondaryFirst: true, hideDuplicates: true);
         Assert.NotNull(countComp);
         Assert.Equal("Củ cải trắng x5\nParsnip", countComp!.FullText);
@@ -32,7 +32,7 @@ public sealed class TooltipAndFontPatchTests
         Assert.Equal((FontRole.Primary, true), countComp.GetSpanAt("Củ cải trắng x5\n".Length));
 
         // Localized recipe suffix stays FontRole.Primary even when SecondaryFirst=true so accented glyphs never fail on an English font.
-        var swappedRecipe = TooltipPatch.BuildTooltipComposition("Rương x2 (Công thức)", "Chest", secondaryFirst: true, hideDuplicates: true, overridePrimaryName: null, localizedRecipeSuffix: " (Công thức)");
+        var swappedRecipe = TooltipCompositionBuilder.BuildTooltipComposition("Rương x2 (Công thức)", "Chest", secondaryFirst: true, hideDuplicates: true, overridePrimaryName: null, localizedRecipeSuffix: " (Công thức)");
         Assert.NotNull(swappedRecipe);
         Assert.Equal("Chest x2 (Công thức)\nRương", swappedRecipe!.FullText);
         Assert.Equal((FontRole.Secondary, false), swappedRecipe.GetSpanAt(0));
@@ -40,15 +40,15 @@ public sealed class TooltipAndFontPatchTests
         Assert.Equal((FontRole.Primary, true), swappedRecipe.GetSpanAt("Chest x2 (Công thức)\n".Length));
 
         // Duplicate suppression strips "(Recipe)" and " xN" before comparing base name
-        Assert.Null(TooltipPatch.BuildTooltipComposition("Coffee Bean x3", "coffee bean", false, hideDuplicates: true));
+        Assert.Null(TooltipCompositionBuilder.BuildTooltipComposition("Coffee Bean x3", "coffee bean", false, hideDuplicates: true));
 
         // Primary override renders resolved English primary and deduplicates against IT (not Vietnamese hoverTitle)
-        Assert.Null(TooltipPatch.BuildTooltipComposition("Củ cải trắng", "Parsnip", false, hideDuplicates: true, overridePrimaryName: "Parsnip"));
-        var localizedRecipe = TooltipPatch.BuildTooltipComposition("Rương (Công thức)", "Chest", false, true, "Rương gỗ", " (Công thức)");
+        Assert.Null(TooltipCompositionBuilder.BuildTooltipComposition("Củ cải trắng", "Parsnip", false, hideDuplicates: true, overridePrimaryName: "Parsnip"));
+        var localizedRecipe = TooltipCompositionBuilder.BuildTooltipComposition("Rương (Công thức)", "Chest", false, true, "Rương gỗ", " (Công thức)");
         Assert.Equal("Rương gỗ (Công thức)\nChest", localizedRecipe!.FullText);
 
         // Width budget soft-wraps long bilingual titles onto multiple lines without "..." (D1)
-        StructuredTextComposition? wrappedTitle = TooltipPatch.BuildTooltipComposition(
+        StructuredTextComposition? wrappedTitle = TooltipCompositionBuilder.BuildTooltipComposition(
             "Quần đùi tím may mắn viền vàng cực kỳ lấp lánh",
             "Trimmed Lucky Purple Shorts Of Legend",
             secondaryFirst: false,

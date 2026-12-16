@@ -15,8 +15,8 @@ public static class PowersTabPatch
     private static PowerNameResolver? _powerResolver;
     private static ISourceCatalog? _catalog;
     private static Func<ModConfig>? _getConfig;
-    private static Func<bool>? _isEnabled;
     private static Func<string>? _getLiveLocale;
+    private static Func<bool>? _isEnabled;
     private static Action<string>? _warnOnce;
     private static bool _loggedError;
 
@@ -24,18 +24,25 @@ public static class PowersTabPatch
         PowerNameResolver powerResolver,
         ISourceCatalog catalog,
         Func<ModConfig> getConfig,
+        Func<string> getLiveLocale,
         Func<bool> isEnabled,
-        Action<string>? warnOnce = null,
-        Func<string>? getLiveLocale = null)
+        Action<string>? warnOnce = null)
     {
         _powerResolver = powerResolver;
         _catalog = catalog;
         _getConfig = getConfig;
+        _getLiveLocale = getLiveLocale;
         _isEnabled = isEnabled;
         _warnOnce = warnOnce;
-        _getLiveLocale = getLiveLocale;
         _loggedError = false;
     }
+
+    public static IReadOnlyList<PatchTargetDescriptor> BuildDescriptors() => new PatchTargetDescriptor[]
+    {
+        new("PowersTab.performHoverAction", typeof(PowersTab), nameof(PowersTab.performHoverAction),
+            new[] { typeof(int), typeof(int) },
+            typeof(PerformHoverActionPatch), HasPrefix: false, HasPostfix: true, HasFinalizer: false)
+    };
 
     /// <summary>
     /// Builds a 2-line bilingual title composition for a hovered unlocked power,

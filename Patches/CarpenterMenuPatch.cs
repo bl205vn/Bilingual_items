@@ -81,6 +81,13 @@ public static class CarpenterMenuPatch
         _loggedError = false;
     }
 
+    public static IReadOnlyList<PatchTargetDescriptor> BuildDescriptors() => new PatchTargetDescriptor[]
+    {
+        new("CarpenterMenu.draw", typeof(CarpenterMenu), nameof(CarpenterMenu.draw),
+            new[] { typeof(SpriteBatch) },
+            typeof(CarpenterDrawPatch), HasPrefix: true, HasPostfix: true, HasFinalizer: true)
+    };
+
     public static float ComputeAvailableIngredientWidth(CarpenterMenu? menu)
     {
         if (menu == null)
@@ -184,13 +191,11 @@ public static class CarpenterMenuPatch
         if (string.IsNullOrWhiteSpace(primaryName) || string.IsNullOrWhiteSpace(secondaryName))
             return null;
 
-        string primary = primaryName.Trim();
-        primary = primary.IsNormalized(NormalizationForm.FormC) ? primary : primary.Normalize(NormalizationForm.FormC);
+        string primary = PatchHelpers.NormalizeNfc(primaryName.Trim());
         if (primary == "???")
             return null;
 
-        string secondary = secondaryName.Trim();
-        secondary = secondary.IsNormalized(NormalizationForm.FormC) ? secondary : secondary.Normalize(NormalizationForm.FormC);
+        string secondary = PatchHelpers.NormalizeNfc(secondaryName.Trim());
         if (hideDuplicates && ItemNameResolver.AreEquivalentNames(primary, secondary))
             return null;
 

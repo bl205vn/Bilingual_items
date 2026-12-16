@@ -26,9 +26,9 @@ public static class ShopMenuPatch
     private static readonly ConditionalWeakTable<ShopMenu, Item> TrackedShopSellItems = new();
 
     private static readonly AccessTools.FieldRef<ShopMenu, bool>? ShopIsStorageRef =
-        TryCreateFieldRef<ShopMenu, bool>("_isStorageShop");
+        PatchHelpers.TryCreateFieldRef<ShopMenu, bool>("_isStorageShop");
     private static readonly AccessTools.FieldRef<MovieConcession, ConcessionItemData>? ConcessionDataRef =
-        TryCreateFieldRef<MovieConcession, ConcessionItemData>("Data");
+        PatchHelpers.TryCreateFieldRef<MovieConcession, ConcessionItemData>("Data");
 
     internal static bool IsShopStorageBound => ShopIsStorageRef != null;
     internal static bool IsConcessionDataBound => ConcessionDataRef != null;
@@ -192,18 +192,6 @@ public static class ShopMenuPatch
         return null;
     }
 
-    private static AccessTools.FieldRef<TOwner, TField>? TryCreateFieldRef<TOwner, TField>(string fieldName)
-    {
-        try
-        {
-            return AccessTools.FieldRefAccess<TOwner, TField>(fieldName);
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
     private static void WarnOnce(string message)
     {
         if (!_loggedError)
@@ -302,8 +290,8 @@ public static class ShopMenuPatch
                             if (!string.IsNullOrWhiteSpace(secondary) &&
                                 (!cfg.HideDuplicateNames || !ItemNameResolver.AreEquivalentNames(effectiveTitle, secondary)))
                             {
-                                float maxTitleW = TooltipPatch.ComputeMaxTooltipTitleWidth(null);
-                                StructuredTextComposition? titleComp = TooltipPatch.BuildTooltipComposition(
+                                float maxTitleW = TooltipCompositionBuilder.ComputeMaxTooltipTitleWidth(null);
+                                StructuredTextComposition? titleComp = TooltipCompositionBuilder.BuildTooltipComposition(
                                     boldTitle,
                                     secondary,
                                     cfg.SecondaryFirst,
