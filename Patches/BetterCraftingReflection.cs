@@ -50,6 +50,11 @@ internal static class BetterCraftingReflection
         _recipeOutputs = new ConditionalWeakTable<object, CachedRecipeOutput>();
     }
 
+    public static void InvalidateRecipeOutputs()
+    {
+        _recipeOutputs = new ConditionalWeakTable<object, CachedRecipeOutput>();
+    }
+
     public static CachedRecipeOutput GetOrCreateRecipeOutput(object recipe, RecipeTypeAccessor acc)
     {
         return _recipeOutputs.GetValue(recipe, r =>

@@ -198,4 +198,48 @@ public sealed class ItemAndPowerResolverTests
             Directory.Delete(tmp, true);
         }
     }
+
+    [Fact]
+    public void PowerNameResolver_VanillaFallbackResolvesAllTwelveStardew1615Powers()
+    {
+        using var catalog = new SourceCatalog(null, string.Empty);
+        SourceId vi = SourceId.Parse("api:Test.ViPack:vi");
+        catalog.ExternalRegistry.RegisterModTranslations("Test.ViPack", new Dictionary<string, string>
+        {
+            ["Strings/1_6_Strings:ForestMagic@vi"] = "Ma thuật Rừng",
+            ["Strings/Objects:DwarvishTranslationGuide_Name@vi"] = "Sách Dịch Tiếng Người Lùn",
+            ["Strings/StringsFromCSFiles:SkillsPage.cs.11588@vi"] = "Chìa khóa Gỉ sét",
+            ["Strings/StringsFromCSFiles:SkillsPage.cs.11589@vi"] = "Thẻ Câu lạc bộ",
+            ["Strings/StringsFromCSFiles:SkillsPage.cs.11590@vi"] = "Bùa Đặc biệt",
+            ["Strings/StringsFromCSFiles:SkillsPage.cs.11591@vi"] = "Chìa khóa Đầu lâu",
+            ["Strings/StringsFromCSFiles:SkillsPage.cs.magnifyingglass@vi"] = "Kính Lúp",
+            ["Strings/Objects:DarkTalisman@vi"] = "Bùa Hắc ám",
+            ["Strings/Objects:MagicInk@vi"] = "Mực Phép",
+            ["Strings/Objects:BearPaw@vi"] = "Kiến thức của Gấu",
+            ["Strings/Objects:SpringOnionBugs@vi"] = "Tinh thông Hành lá",
+            ["Strings/StringsFromCSFiles:KeyToTheTown@vi"] = "Chìa khóa Thị trấn"
+        },
+        new SourceDescriptor
+        {
+            Id = vi,
+            DisplayName = "Test VI",
+            LanguageCode = "vi",
+            PackId = "Test.ViPack"
+        });
+
+        var powers = new PowerNameResolver(catalog, powerDataOverride: null);
+        Assert.Null(powers.GetSecondaryPowerName("???", vi));
+        Assert.Equal("Ma thuật Rừng", powers.GetSecondaryPowerName("ForestMagic", vi));
+        Assert.Equal("Sách Dịch Tiếng Người Lùn", powers.GetSecondaryPowerName("DwarvishTranslationGuide", vi));
+        Assert.Equal("Chìa khóa Gỉ sét", powers.GetSecondaryPowerName("RustyKey", vi));
+        Assert.Equal("Thẻ Câu lạc bộ", powers.GetSecondaryPowerName("ClubCard", vi));
+        Assert.Equal("Bùa Đặc biệt", powers.GetSecondaryPowerName("SpecialCharm", vi));
+        Assert.Equal("Chìa khóa Đầu lâu", powers.GetSecondaryPowerName("SkullKey", vi));
+        Assert.Equal("Kính Lúp", powers.GetSecondaryPowerName("MagnifyingGlass", vi));
+        Assert.Equal("Bùa Hắc ám", powers.GetSecondaryPowerName("DarkTalisman", vi));
+        Assert.Equal("Mực Phép", powers.GetSecondaryPowerName("MagicInk", vi));
+        Assert.Equal("Kiến thức của Gấu", powers.GetSecondaryPowerName("BearPaw", vi));
+        Assert.Equal("Tinh thông Hành lá", powers.GetSecondaryPowerName("SpringOnionMastery", vi));
+        Assert.Equal("Chìa khóa Thị trấn", powers.GetSecondaryPowerName("KeyToTheTown", vi));
+    }
 }

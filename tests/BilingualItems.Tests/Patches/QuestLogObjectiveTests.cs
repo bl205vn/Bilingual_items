@@ -89,7 +89,7 @@ public sealed class QuestLogObjectiveTests
         using var catalog = new SourceCatalog(null, string.Empty);
         catalog.ExternalRegistry.RegisterModTranslations("Test.En", new Dictionary<string, string>
         {
-            ["Strings/1_6_Strings:Power_KeyToTheTown_Name@en"] = "Key to the Town"
+            ["Strings/StringsFromCSFiles:KeyToTheTown@en"] = "Key to the Town"
         });
         var powerResolver = new PowerNameResolver(catalog);
         var cfg = new ModConfig { SecondaryLanguage = "vanilla:en", ShowSecondaryInTooltip = true };

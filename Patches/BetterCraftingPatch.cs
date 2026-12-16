@@ -80,6 +80,7 @@ public static class BetterCraftingPatch
     public static void InvalidateCaches()
     {
         IngredientCache.Clear();
+        InvalidateRecipeOutputs();
         _lastStamp = default;
     }
 
@@ -99,13 +100,12 @@ public static class BetterCraftingPatch
         _loggedSearchError = false;
     }
 
-    /// <summary>
-    /// Checks whether Better Crafting (<c>leclair.bettercrafting</c>) is loaded.
-    /// Inventory tooltips inside Better Crafting use <c>IClickableMenu.drawToolTip</c>, while dedicated
-    /// recipe tooltip &amp; search hooks are applied by <see cref="TryApply"/>.
-    /// </summary>
-    public static bool TryCheckLoaded(IModRegistry? modRegistry, IMonitor? monitor)
+    public static bool TryApply(Harmony? harmony, IModRegistry? modRegistry, IMonitor? monitor)
     {
+        _monitor = monitor;
+        if (_initialized)
+            return true;
+
         if (modRegistry == null || !modRegistry.IsLoaded(ModId))
         {
             IsModLoaded = false;
@@ -113,19 +113,7 @@ public static class BetterCraftingPatch
         }
 
         IsModLoaded = true;
-        monitor?.Log(
-            "Detected Better Crafting (leclair.bettercrafting); enabling bilingual compatibility hooks.",
-            LogLevel.Info);
-        return true;
-    }
-
-    public static bool TryApply(Harmony? harmony, IModRegistry? modRegistry, IMonitor? monitor)
-    {
-        _monitor = monitor;
-        if (_initialized)
-            return true;
-
-        if (harmony == null || modRegistry == null || !modRegistry.IsLoaded(ModId))
+        if (harmony == null)
             return false;
 
         Type? pageType = Type.GetType("Leclair.Stardew.BetterCrafting.Menus.BetterCraftingPage, BetterCrafting");

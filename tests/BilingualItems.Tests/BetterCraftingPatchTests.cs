@@ -398,17 +398,18 @@ public sealed class BetterCraftingPatchTests
         BetterCraftingPatch.ResetStateForTests();
         var monitor = new FakeMonitor();
 
-        Assert.False(BetterCraftingPatch.TryCheckLoaded(null, null));
+        Assert.False(BetterCraftingPatch.TryApply(null, null, null));
         Assert.False(BetterCraftingPatch.IsModLoaded);
 
-        Assert.False(BetterCraftingPatch.TryCheckLoaded(new FakeModRegistry("CJBok.ItemSpawner"), monitor));
+        Assert.False(BetterCraftingPatch.TryApply(null, new FakeModRegistry("CJBok.ItemSpawner"), monitor));
         Assert.False(BetterCraftingPatch.IsModLoaded);
         Assert.Empty(monitor.Messages);
 
-        Assert.True(BetterCraftingPatch.TryCheckLoaded(new FakeModRegistry("leclair.bettercrafting"), monitor));
+        Assert.False(BetterCraftingPatch.TryApply(null, new FakeModRegistry("leclair.bettercrafting"), monitor));
         Assert.True(BetterCraftingPatch.IsModLoaded);
-        Assert.Single(monitor.Messages);
+        Assert.Empty(monitor.Messages);
 
+        BetterCraftingPatch.InvalidateCaches();
         BetterCraftingPatch.ResetStateForTests();
     }
 }

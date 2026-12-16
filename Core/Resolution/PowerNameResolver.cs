@@ -16,18 +16,18 @@ public sealed class PowerNameResolver
     private static readonly Dictionary<string, (string Asset, string Key)> VanillaPowerKeys =
         new(StringComparer.OrdinalIgnoreCase)
         {
-            ["ForestMagic"] = ("Strings/StringsFromCSFiles", "SkillsPage.cs.11608"),
-            ["DwarvishTranslationGuide"] = ("Strings/Objects", "326_Name"),
-            ["RustyKey"] = ("Strings/Objects", "424_Name"),
-            ["ClubCard"] = ("Strings/Objects", "417_Name"),
-            ["SpecialCharm"] = ("Strings/Objects", "787_Name"),
-            ["SkullKey"] = ("Strings/Objects", "787_Name"),
-            ["MagnifyingGlass"] = ("Strings/Objects", "787_Name"),
-            ["DarkTalisman"] = ("Strings/Objects", "787_Name"),
-            ["MagicInk"] = ("Strings/Objects", "787_Name"),
-            ["BearsKnowledge"] = ("Strings/1_6_Strings", "Power_BearsKnowledge_Name"),
-            ["SpringOnionMastery"] = ("Strings/1_6_Strings", "Power_SpringOnionMastery_Name"),
-            ["KeyToTheTown"] = ("Strings/1_6_Strings", "Power_KeyToTheTown_Name")
+            ["ForestMagic"] = ("Strings/1_6_Strings", "ForestMagic"),
+            ["DwarvishTranslationGuide"] = ("Strings/Objects", "DwarvishTranslationGuide_Name"),
+            ["RustyKey"] = ("Strings/StringsFromCSFiles", "SkillsPage.cs.11588"),
+            ["ClubCard"] = ("Strings/StringsFromCSFiles", "SkillsPage.cs.11589"),
+            ["SpecialCharm"] = ("Strings/StringsFromCSFiles", "SkillsPage.cs.11590"),
+            ["SkullKey"] = ("Strings/StringsFromCSFiles", "SkillsPage.cs.11591"),
+            ["MagnifyingGlass"] = ("Strings/StringsFromCSFiles", "SkillsPage.cs.magnifyingglass"),
+            ["DarkTalisman"] = ("Strings/Objects", "DarkTalisman"),
+            ["MagicInk"] = ("Strings/Objects", "MagicInk"),
+            ["BearPaw"] = ("Strings/Objects", "BearPaw"),
+            ["SpringOnionMastery"] = ("Strings/Objects", "SpringOnionBugs"),
+            ["KeyToTheTown"] = ("Strings/StringsFromCSFiles", "KeyToTheTown")
         };
 
     private readonly ISourceCatalog _catalog;

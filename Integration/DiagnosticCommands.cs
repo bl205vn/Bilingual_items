@@ -82,6 +82,9 @@ public sealed class DiagnosticCommands
         sb.AppendLine($"  - ShopMenu._isStorageShop / MovieConcession.Data: {FormatBinding(ShopMenuPatch.IsShopStorageBound && ShopMenuPatch.IsConcessionDataBound)}");
         sb.AppendLine($"  - MasteryTrackerMenu.which/rewards: {FormatBinding(MasteryTrackerMenuPatch.AreMasteryFieldsBound)}");
         sb.AppendLine($"  - PondQueryMenu._pond/_fishItem/_statusText: {FormatBinding(PondQueryMenuPatch.ArePondFieldsBound)}");
+        sb.AppendLine($"  - ShippingMenu.introTimer/outro/categoryItems/values: {FormatBinding(ShippingAndItemListPatch.AreShippingFieldsBound)}");
+        sb.AppendLine($"  - ItemListMenu.itemsToList/currentTab: {FormatBinding(ShippingAndItemListPatch.AreItemListFieldsBound)}");
+        sb.AppendLine($"  - LevelUpMenu.newCraftingRecipes: {FormatBinding(LevelUpAndLetterRecipePatch.AreLevelUpFieldsBound)}");
 
         return sb.ToString();
     }

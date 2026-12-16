@@ -131,7 +131,6 @@ public sealed class ModEntry : Mod, IDisposable
         RefreshInstalledModsAndPacks();
 
         CjbItemSpawnerPatch.TryApply(_harmony, Helper.ModRegistry, Monitor);
-        BetterCraftingPatch.TryCheckLoaded(Helper.ModRegistry, Monitor);
         BetterCraftingPatch.TryApply(_harmony, Helper.ModRegistry, Monitor);
 
         var gmcm = Helper.ModRegistry.GetApi<IGenericModConfigMenuApi>("spacechase0.GenericModConfigMenu");
@@ -203,7 +202,7 @@ public sealed class ModEntry : Mod, IDisposable
         {
             _catalog?.Invalidate();
             _itemResolver?.InvalidateCache();
-            ClearPatchCaches();
+            ClearRenderAndPatchCaches();
             _fontManager?.Invalidate();
         }
     }
@@ -321,7 +320,7 @@ public sealed class ModEntry : Mod, IDisposable
     private void SaveAndApplyConfig()
     {
         Helper.WriteConfig(_config);
-        ClearPatchCaches();
+        ClearRenderAndPatchCaches();
         _itemResolver?.InvalidateCache();
         _fontManager?.Reconfigure(
             SourceId.Parse(_config.SecondaryLanguage),

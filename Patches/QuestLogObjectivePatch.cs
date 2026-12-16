@@ -727,11 +727,11 @@ public static class QuestLogObjectivePatch
                 ? BuildCandidates(questWideIds, _resolver!, primarySource, secondarySource, cfg.FallbackToVanillaEnglish, isEnglishPrimary, out questWideAliases)
                 : new List<(string Primary, string Secondary)>();
 
-            string? questTitle = TrySafeRead(() => shownQuest.GetName());
-            string? questDesc = TrySafeRead(() => shownQuest.GetDescription());
+            string? questTitle = TrySafeReadString(() => shownQuest.GetName());
+            string? questDesc = TrySafeReadString(() => shownQuest.GetDescription());
             int descWrapWidth = Math.Max(1, instance.width - 128);
             string? parsedDesc = !string.IsNullOrWhiteSpace(questDesc)
-                ? TrySafeRead(() => Game1.parseText(questDesc, Game1.dialogueFont, descWrapWidth))
+                ? TrySafeReadString(() => Game1.parseText(questDesc, Game1.dialogueFont, descWrapWidth))
                 : null;
 
             float objectiveMaxWidth = Math.Max(1f, wrapWidth);
@@ -826,11 +826,5 @@ public static class QuestLogObjectivePatch
             string.Equals(text, title, StringComparison.Ordinal) ||
             string.Equals(text, desc, StringComparison.Ordinal) ||
             string.Equals(text, parsedDesc, StringComparison.Ordinal);
-
-        private static string? TrySafeRead(Func<string?> getter)
-        {
-            try { return getter(); }
-            catch { return null; }
-        }
     }
 }
