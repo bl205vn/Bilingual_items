@@ -207,33 +207,33 @@ public sealed class QuestLogObjectiveTests
     public void ExtractQuestItemIds_SupportsAllQuestSubclassesAndSpecialOrder()
     {
         var fq = new FishingQuest { ItemId = { Value = "(O)142" } };
-        Assert.Equal(new[] { "(O)142" }, QuestLogObjectivePatch.ExtractQuestItemIds(fq));
+        Assert.Equal(new[] { "(O)142" }, QuestObjectiveExtractor.ExtractQuestItemIds(fq));
 
         var dq = new ItemDeliveryQuest { ItemId = { Value = "(O)24" } };
-        Assert.Equal(new[] { "(O)24" }, QuestLogObjectivePatch.ExtractQuestItemIds(dq));
+        Assert.Equal(new[] { "(O)24" }, QuestObjectiveExtractor.ExtractQuestItemIds(dq));
 
         var rq = new ResourceCollectionQuest { ItemId = { Value = "(O)378" } };
-        Assert.Equal(new[] { "(O)378" }, QuestLogObjectivePatch.ExtractQuestItemIds(rq));
+        Assert.Equal(new[] { "(O)378" }, QuestObjectiveExtractor.ExtractQuestItemIds(rq));
 
         var hq = new ItemHarvestQuest { ItemId = { Value = "(O)258" } };
-        Assert.Equal(new[] { "(O)258" }, QuestLogObjectivePatch.ExtractQuestItemIds(hq));
+        Assert.Equal(new[] { "(O)258" }, QuestObjectiveExtractor.ExtractQuestItemIds(hq));
 
         var cq = new CraftingQuest { ItemId = { Value = "(BC)12" } };
-        Assert.Equal(new[] { "(BC)12" }, QuestLogObjectivePatch.ExtractQuestItemIds(cq));
+        Assert.Equal(new[] { "(BC)12" }, QuestObjectiveExtractor.ExtractQuestItemIds(cq));
 
         var lq = new LostItemQuest { ItemId = { Value = "(O)789" } };
-        Assert.Equal(new[] { "(O)789" }, QuestLogObjectivePatch.ExtractQuestItemIds(lq));
+        Assert.Equal(new[] { "(O)789" }, QuestObjectiveExtractor.ExtractQuestItemIds(lq));
 
         var slq = new SecretLostItemQuest { ItemId = { Value = "(O)107" } };
-        Assert.Equal(new[] { "(O)107" }, QuestLogObjectivePatch.ExtractQuestItemIds(slq));
+        Assert.Equal(new[] { "(O)107" }, QuestObjectiveExtractor.ExtractQuestItemIds(slq));
 
         // Read-only Basic Mr. Qi story quests ("2" Rainbow Shell, "3" Beets; skip "4" sand dragon riddle)
         var qi2 = new StardewValley.Quests.Quest { id = { Value = "2" } };
         var qi3 = new StardewValley.Quests.Quest { id = { Value = "3" } };
         var qi4 = new StardewValley.Quests.Quest { id = { Value = "4" } };
-        Assert.Equal(new[] { "(O)394" }, QuestLogObjectivePatch.ExtractQuestItemIds(qi2));
-        Assert.Equal(new[] { "(O)284" }, QuestLogObjectivePatch.ExtractQuestItemIds(qi3));
-        Assert.Empty(QuestLogObjectivePatch.ExtractQuestItemIds(qi4));
+        Assert.Equal(new[] { "(O)394" }, QuestObjectiveExtractor.ExtractQuestItemIds(qi2));
+        Assert.Equal(new[] { "(O)284" }, QuestObjectiveExtractor.ExtractQuestItemIds(qi3));
+        Assert.Empty(QuestObjectiveExtractor.ExtractQuestItemIds(qi4));
 
         var order = new SpecialOrder();
         order.preSelectedItems["TargetFish"] = "(O)128";
@@ -242,8 +242,8 @@ public sealed class QuestLogObjectiveTests
         collectObj.acceptableContextTagSets.Add("id_o_390");
         order.objectives.Add(collectObj);
 
-        Assert.Equal(new[] { "(O)390" }, QuestLogObjectivePatch.ExtractObjectiveItemIds(collectObj));
-        IReadOnlyList<string> orderIds = QuestLogObjectivePatch.ExtractQuestItemIds(order);
+        Assert.Equal(new[] { "(O)390" }, QuestObjectiveExtractor.ExtractObjectiveItemIds(collectObj));
+        IReadOnlyList<string> orderIds = QuestObjectiveExtractor.ExtractQuestItemIds(order);
         Assert.Contains("(O)128", orderIds);
         Assert.Contains("(O)867", orderIds);
         Assert.Contains("(O)390", orderIds);

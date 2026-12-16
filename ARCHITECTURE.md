@@ -52,7 +52,7 @@ ModEntry.cs / ModConfig.cs          SMAPI lifecycle, config persistence & migrat
 ├── Patches/                        Flat directory of 37 validated Harmony hooks + 2 soft mod-compat patches
 ├── Integration/                    GMCM UI registration (GmcmRegistrar) & console commands (bilingual_audit / bilingual_quests)
 ├── PublicApi/                      Cross-mod read-only & diagnostic override API (IBilingualItemsApi)
-├── tests/BilingualItems.Tests/     198 xUnit unit & signature-validation tests
+├── tests/BilingualItems.Tests/     199 xUnit unit & signature-validation tests
 └── tools/BilingualItems.DebugHarness/ Automated SMAPI scenario runner + UI screenshot/hash harness
 ```
 
@@ -82,7 +82,7 @@ ModEntry.cs / ModConfig.cs          SMAPI lifecycle, config persistence & migrat
 | Robin & Wizard building ingredients (`CarpenterMenu`) | `Patches/CarpenterMenuPatch.cs` |
 | Item pickup HUD toast (`HUDMessage`) | `Patches/HudMessagePatch.cs` |
 | Special Items & Powers tab (`PowersTab`) | `Patches/PowersTabPatch.cs` |
-| Quest log & special order objectives (True Ruby) | `Patches/QuestLogObjectivePatch.cs`, `Core/Fonts/QuestRubyTextLayout.cs` |
+| Quest log & special order objectives (True Ruby) | `Patches/QuestLogObjectivePatch.cs`, `Patches/QuestObjectiveExtractor.cs`, `Core/Fonts/QuestRubyTextLayout.cs` |
 | Shop sell hover, long row fit & movie concessions (`ShopMenu`) | `Patches/ShopMenuPatch.cs` |
 | Caught-fish popup (`FishingRod`) | `Patches/FishingRodPatch.cs`, `Patches/FishingCatchLayout.cs` |
 | Mastery Cave reward titles (`MasteryTrackerMenu`) | `Patches/MasteryTrackerMenuPatch.cs` |
@@ -91,7 +91,7 @@ ModEntry.cs / ModConfig.cs          SMAPI lifecycle, config persistence & migrat
 | Level-up & mail learned-recipe sentences (`LevelUpMenu`, `LetterViewerMenu`) | `Patches/LevelUpAndLetterRecipePatch.cs` |
 | Special Orders Board reward titles (`SpecialOrdersBoard`) | `Patches/SpecialOrdersBoardPatch.cs` |
 | CJB Item Spawner bilingual search (`CJBok.ItemSpawner`) | `Patches/CjbItemSpawnerPatch.cs`, `Core/Resolution/SearchMatcher.cs` |
-| Better Crafting recipe tooltips & search (`leclair.bettercrafting`) | `Patches/BetterCraftingPatch.cs`, `Patches/BetterCraftingReflection.cs` |
+| Better Crafting recipe tooltips & search (`leclair.bettercrafting`) | `Patches/BetterCraftingPatch.cs`, `Patches/BetterCraftingSearchPatch.cs`, `Patches/BetterCraftingReflection.cs` |
 | Harmony signature validator (`37` descriptors) | `Patches/PatchSignatureValidator.cs` |
 | Content pack scanning & source catalog | `Core/Sources/SourceCatalog.cs`, `Core/Sources/CpPackScanner.cs`, `Core/Sources/ItemOwnerTracker.cs` |
 | Name resolution, pluralization & power names | `Core/Resolution/ItemNameResolver.cs`, `Core/Resolution/PowerNameResolver.cs` |
